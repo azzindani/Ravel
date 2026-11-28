@@ -33,7 +33,11 @@ exact source file, plus structured signals: what it cites, the part's authority 
 its amendment history, effective-date notes, the terms it defines, and the paragraphs it
 spans.
 
-- **366,005 chunks** from 246 volumes covering all 49 titles (title 35 is reserved).
+- **275,628 chunks** from 246 volumes covering all 49 titles (title 35 is reserved).
+- **One chunk per unit.** A section is split only when it is longer than 4,096 tokens,
+  counted in the embedder's own tokenizer (Qwen3); 16,263 chunks are one part of several.
+  Every corpus in this family is built to the same standard (Ravel
+  `docs/pipeline/STANDARD.md`).
 - **231,037 sections** and **4,152 appendices** read as structure; 6,655 sections and 186
   appendices are `[Reserved]` and carry no text. A further 368 `SECTION` and 26 `APPENDIX`
   elements are amendment text quoted inside an effective-date note, and are read as that
@@ -70,7 +74,7 @@ older revision date (41 CFR vol. 2 is "Revised as of July 1, 2017"). Each chunk'
 |---|---|---|
 | `identifier` | `40 CFR 52.21` | citation of the section, appendix or part the chunk is from |
 | `body` | `(a)(1) Plan disapproval. ...` | the text, verbatim from the XML |
-| `part_n`, `part_of` | `1`, `39` | long sections are split on paragraph boundaries (max 1,024 tokens) |
+| `part_n`, `part_of` | `1`, `3` | a section longer than 4,096 tokens is split on paragraph boundaries, a long table by rows |
 | `heading_path` | `Title 40—Protection of Environment › CHAPTER I—... › § 52.21 ...` | full location, joined by ` › ` |
 | `regulation_number` | `40 CFR Part 52` | the part |
 | `enacting_body` | `ENVIRONMENTAL PROTECTION AGENCY` | the agency (the chapter's name); empty where a part has no chapter |
@@ -86,8 +90,8 @@ older revision date (41 CFR vol. 2 is "Revised as of July 1, 2017"). Each chunk'
 | `source_title` | `CFR-2024-title40-vol3` | the volume |
 | `embedding` | 1,024 x float16 | the chunk's dense vector, unit length (see Embeddings) |
 | `attrs` | `{"unit": "section"}` or `{"unit": "section", "kind": "table", "table_id": "t0012"}` | JSON; tables are their own chunks, rendered as Markdown |
-| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the volume, token count |
-| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.0`, ..., `us_cfr@1.1` | how it was built |
+| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the volume, token count (Qwen3's tokenizer) |
+| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `us_cfr@1.0` | how it was built |
 
 ### Signals
 
@@ -96,18 +100,18 @@ order of first appearance; an empty list means none was found.
 
 | column | type | example | share of chunks |
 |---|---|---|---|
-| `cfr_references` | list | `["40 CFR 52.21", "40 CFR Part 51"]`; a bare `§ 52.21` is read in the chunk's own title; the chunk's own citation is left out | 42.4% |
-| `usc_references` | list | `["42 U.S.C. 7401"]` | 13.9% |
-| `public_laws` | list | `["Pub. L. 104-191"]` | 2.1% |
-| `fr_references` | list | `["89 FR 37052"]` (Federal Register volume and page) | 32.4% |
+| `cfr_references` | list | `["40 CFR 52.21", "40 CFR Part 51"]`; a bare `§ 52.21` is read in the chunk's own title; the chunk's own citation is left out | 42.1% |
+| `usc_references` | list | `["42 U.S.C. 7401"]` | 16.3% |
+| `public_laws` | list | `["Pub. L. 104-191"]` | 2.7% |
+| `fr_references` | list | `["89 FR 37052"]` (Federal Register volume and page) | 43.0% |
 | `authority` | string | the part's `Authority:` note, as printed | 99.8% |
-| `authority_usc` | list | the U.S.C. sections that note cites | 98.0% |
-| `source` | string | the `Source:` note of the deepest unit enclosing the chunk: a subpart's own, else the part's | 97.1% |
-| `amendments` | list | `["54 FR 36119, Aug. 31, 1989", "60 FR 13893, Mar. 15, 1995"]`, from the section's bracketed citation | 57.0% |
-| `amendments_latest` | string | `1995-03-15`: the latest of those dates, when the section last changed | 57.0% |
-| `effective_date_note` | string | the section's effective-date note (`Effective Date Note: At 89 FR ..., § 3280.2 was amended, effective ...`) | 1.9% |
-| `defined_terms` | list | `["Act", "Dealer"]`: `X means ...` where `X` is set in italics in the XML | 4.3% |
-| `paragraph_first`, `paragraph_last` | string | `(b)(1)`, `(b)(23)`: the designations the chunk runs from and to | 64.5% |
+| `authority_usc` | list | the U.S.C. sections that note cites | 97.7% |
+| `source` | string | the `Source:` note of the deepest unit enclosing the chunk: a subpart's own, else the part's | 97.6% |
+| `amendments` | list | `["54 FR 36119, Aug. 31, 1989", "60 FR 13893, Mar. 15, 1995"]`, from the section's bracketed citation | 48.5% |
+| `amendments_latest` | string | `1995-03-15`: the latest of those dates, when the section last changed | 48.5% |
+| `effective_date_note` | string | the section's effective-date note (`Effective Date Note: At 89 FR ..., § 3280.2 was amended, effective ...`) | 1.2% |
+| `defined_terms` | list | `["Act", "Dealer"]`: `X means ...` where `X` is set in italics in the XML | 3.8% |
+| `paragraph_first`, `paragraph_last` | string | `(b)(1)`, `(b)(23)`: the designations the chunk runs from and to | 57.7% |
 
 `paragraph_*` resolve each paragraph marker by what is in force: `(i)` after `(h)` is a letter,
 after `(1)` a numeral; where both are possible, the next marker decides. About 0.5% of ranges
@@ -148,29 +152,34 @@ Query: ` (the model card's format) |
 
 The vectors are unit length, so cosine similarity is a dot product. Five random rows,
 re-embedded from the template above through vLLM, reproduce their stored vector at cosine
-1.0000.
+1.00000 (rebuilt 2026-11-29); before the run, vLLM agreed with the `transformers` reference
+at min cosine 0.99999.
 
 ## How it was built
 
 Built with [Ravel](https://github.com/azzindani/Ravel):
 
 ```
-ravel sources fetch us_cfr                       # govinfo bulk listing -> newest complete edition per title
-ravel extract us_cfr -w work/us_cfr/2026-11-21   # xml extractor + gpo_cfr dialect, strict parse
-ravel chunk   us_cfr -w work/us_cfr/2026-11-21   # markup chunker, profile us_cfr@1.1
-ravel signals us_cfr -w work/us_cfr/2026-11-21   # the signal columns
-ravel embed   us_cfr -w work/us_cfr/2026-11-21 --base-url http://localhost:8000/v1   # vLLM
-ravel publish us_cfr -w work/us_cfr/2026-11-21 --repo Azzindani/US_CFR_2611   # this dataset
+ravel sources fetch us_cfr      # govinfo bulk listing -> newest complete edition per title
+ravel build us_cfr --no-fetch -w work/std --out work/std/bundles/us_cfr --base-url http://localhost:8000/v1
+                                # extract (xml, gpo_cfr dialect) · chunk (markup, us_cfr@1.0, 4,096 Qwen3 tokens)
+                                # · signals · sparse · verify-backend · embed (vLLM) · bundle
+ravel publish us_cfr -w work/std --repo Azzindani/US_CFR_2611   # this dataset
 ```
 
 Every element name, heading location and marker rule is declared in YAML
 (`registry/dialects/gpo_cfr@1.0.yaml`), not in code; the signal patterns are in the profile
-(`registry/profiles/us_cfr@1.1.yaml`). Rerun the fetch to take editions published since; it
+(`registry/profiles/us_cfr@1.0.yaml`). Rerun the fetch to take editions published since; it
 never overwrites a file. The method is in Ravel's `docs/sources/SOURCE_US_CFR.md`.
 
 ## Changes
 
-**2026-11-22, us_cfr@1.1, embeddings** (this version)
+**2026-11-29, rebuilt to the standard** (this version)
+- One chunk per unit, split only over 4,096 Qwen3 tokens (was 1,024, estimated): 366,005 ->
+  275,628 chunks. Same sources, same text. The profile versions collapse to `us_cfr@1.0`,
+  chunker `markup` 1.2. Signal shares are re-measured on the new chunks.
+
+**2026-11-22, us_cfr@1.1, embeddings**
 - `embedding` column added: the same 366,005 chunks, text and signals unchanged.
 
 **2026-11-21, us_cfr@1.1**
