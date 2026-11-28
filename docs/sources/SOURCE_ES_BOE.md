@@ -73,7 +73,24 @@ Through the real extractor and chunker, at the standard (`docs/pipeline/STANDARD
 | dispositions | 222, none under a chapter |
 | cited as the law itself | 52: preambles, signatures, notes |
 
-✗ Not yet: the full fetch, build, dataset and eval.
+## 5a. The full corpus (2026-11-29)
+
+| | |
+|---|---|
+| fetch | 12,498 laws listed, 12,498 fetched, 0 failed, 2,631 MB, 13,885 s at 2 in flight |
+| extract | 12,498, 0 failed, 890 s |
+| chunks | 525,866, every one with an identifier and a location; median 206 tokens (Qwen3) |
+| over the budget | 1 over 4,096 (one block kept whole), 1 over 8,192 |
+| facts | `regulation_type` 100%, `regulation_number` 91.1% (the rest cite by date), year 100% |
+| cited as the law itself | 17,148 (3.3%): preambles, signatures, editor's notes |
+| ranks | Ley 224,534 · Real Decreto 138,197 · Orden 52,177 · Decreto Legislativo 16,870 · Resolución 15,970 · Ley Foral 11,378 · Ley Orgánica 11,011 · Real Decreto-ley 10,961 · Decreto 10,250 · Acuerdo Internacional 9,594 |
+
+! A treaty states neither a number nor a date in its title, so its whole title is the
+citation (`Acuerdo sobre intercambio de información en materia tributaria entre el Reino de
+España y la Commonwealth de las Bahamas, Artículo 3`). Measured with
+`work/std/tokstats.py` and a facts count over `work/std/chunks/es_boe`.
+
+✗ Not yet: embed, bundle, dataset and eval.
 
 ## 6. Reproduce
 
