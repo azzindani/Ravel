@@ -19,7 +19,7 @@ STAGES = (
     "chunk_cmd",
     "signals_cmd",
     "sparse_cmd",
-    "verify_backend_cmd",
+    "verify_backend_apart",
     "embed_cmd",
     "bundle_build",
     "load_cmd",
@@ -69,7 +69,7 @@ def test_an_endpoint_is_verified_before_anything_is_embedded_through_it(
     )
     names = [name for name, _ in ran]
     assert "sources_fetch" not in names
-    assert names.index("verify_backend_cmd") < names.index("embed_cmd")
+    assert names.index("verify_backend_apart") < names.index("embed_cmd")
     assert names[-1] == "load_cmd" and dict(ran)["load_cmd"]["replace"] is True
 
 

@@ -1387,7 +1387,7 @@ def build_cmd(
     sparse_cmd(corpus_id, workspace=workspace)
     if base_url:
         step("verify the endpoint")
-        verify_backend_cmd(corpus_id, workspace=workspace, base_url=base_url)
+        verify_backend_apart(corpus_id, workspace=workspace, base_url=base_url)
     step("embed")
     embed_cmd(
         corpus_id,
@@ -1793,6 +1793,32 @@ def verify_backend_cmd(
             "[red]this endpoint is not the model the manifest declares · check its pooling, "
             "end-of-text handling, padding side and truncation[/red]"
         )
+        raise typer.Exit(1)
+
+
+def verify_backend_apart(corpus_id: str, *, workspace: Path, base_url: str) -> None:
+    """`verify-backend` in a process of its own, for `build`.
+
+    ! The reference model it loads stays on the GPU for as long as its process lives: torch
+    keeps the CUDA context and its cached blocks after the model is collected. In `build`
+    that was the embed's process, so 2.7 GB of an 8 GB card sat beside the serving engine
+    for the whole run (measured on eu_lex, 2026-11-29) and pushed it into system memory. A
+    child process returns all of it when it exits.
+    """
+    import subprocess
+
+    argv = [
+        sys.executable,
+        "-c",
+        "from cli import app; app()",
+        "verify-backend",
+        corpus_id,
+        "--workspace",
+        str(workspace),
+        "--base-url",
+        base_url,
+    ]
+    if subprocess.run(argv, check=False).returncode != 0:
         raise typer.Exit(1)
 
 
