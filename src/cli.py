@@ -1311,8 +1311,9 @@ def update_cmd(
     extract(corpus_id, workspace=workspace)
     step("chunk")
     chunk_cmd(corpus_id, workspace=workspace)
-    step("signals")
-    signals_cmd(corpus_id, workspace=workspace)
+    if _declares_signals(spec):
+        step("signals")
+        signals_cmd(corpus_id, workspace=workspace)
     step("sparse, with the previous vocabulary")
     sparse_cmd(corpus_id, workspace=workspace, vocab=vocab)
     step("embed, reusing the previous vectors")
@@ -1381,8 +1382,9 @@ def build_cmd(
     extract(corpus_id, workspace=workspace)
     step("chunk")
     chunk_cmd(corpus_id, workspace=workspace)
-    step("signals")
-    signals_cmd(corpus_id, workspace=workspace)
+    if _declares_signals(spec):
+        step("signals")
+        signals_cmd(corpus_id, workspace=workspace)
     step("sparse")
     sparse_cmd(corpus_id, workspace=workspace)
     if base_url:
@@ -1794,6 +1796,13 @@ def verify_backend_cmd(
             "end-of-text handling, padding side and truncation[/red]"
         )
         raise typer.Exit(1)
+
+
+def _declares_signals(spec: CorpusSpec) -> bool:
+    """! `signals` refuses a profile that declares none, so `build` and `update` skip the
+    stage for one: called anyway, it stopped the id_reg_markdown build after its chunks,
+    with nothing embedded (2026-11-29)."""
+    return default_registry().get(spec.extract.profile).spec.signals is not None
 
 
 def verify_backend_apart(corpus_id: str, *, workspace: Path, base_url: str) -> None:

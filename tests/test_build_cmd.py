@@ -73,6 +73,17 @@ def test_an_endpoint_is_verified_before_anything_is_embedded_through_it(
     assert names[-1] == "load_cmd" and dict(ran)["load_cmd"]["replace"] is True
 
 
+def test_a_corpus_with_no_signals_skips_the_stage_and_is_still_embedded(
+    ran: list[tuple[str, dict[str, Any]]], tmp_path: Path
+) -> None:
+    cli.build_cmd(
+        "id_reg_markdown", tmp_path / "bundle", workspace=tmp_path / "ws", fetch=False
+    )
+    names = [name for name, _ in ran]
+    assert "signals_cmd" not in names
+    assert names[-3:] == ["sparse_cmd", "embed_cmd", "bundle_build"]
+
+
 def test_a_sealed_bundle_is_never_built_over(
     ran: list[tuple[str, dict[str, Any]]], tmp_path: Path
 ) -> None:
