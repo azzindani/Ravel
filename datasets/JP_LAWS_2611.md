@@ -33,13 +33,16 @@ XML bulk download. The data is split into retrieval-ready chunks. Each chunk car
 citation, the law it belongs to, its location in that law and a link to the exact version
 it was read from, plus the laws it cites.
 
-- **603,782 chunks** from **8,994 laws**: 2,103 Acts (法律), 2,314 Cabinet orders (政令),
+- **519,066 chunks** from **8,994 laws**: 2,103 Acts (法律), 2,314 Cabinet orders (政令),
   4,101 ministerial ordinances (省令), 409 rules (規則), 66 Imperial orders (勅令) and the
   Constitution.
-- By unit: 301,024 article chunks (条), 159,790 articles of supplementary provisions (附則),
-  103,023 supplementary provisions without articles, 30,901 appendices (別表 and the like),
-  1,474 appendices of supplementary provisions, and 7,570 chunks of text outside all of
+- By unit: 244,643 article chunks (条), 144,425 articles of supplementary provisions (附則),
+  100,247 supplementary provisions without articles, 21,776 appendices (別表 and the like),
+  910 appendices of supplementary provisions, and 7,065 chunks of text outside all of
   these (a law with no articles, a preamble).
+- **One chunk per unit.** A unit is split only when it is longer than 4,096 tokens, counted
+  in the embedder's own tokenizer (Qwen3); 5,316 chunks are one part of several. Every
+  corpus in this family is built to the same standard (Ravel `docs/pipeline/STANDARD.md`).
 - Every chunk has a citation (`identifier`, e.g. `博物館法第二条`).
 - The snapshot is the versions the publisher's own index (`all_law_list.csv`) lists as in
   force on 2026-11-22, the day the archive was fetched: the archive states no date.
@@ -53,20 +56,20 @@ it was read from, plus the laws it cites.
 |---|---|---|
 | `identifier` | `博物館法第二条` · `博物館法附則（令和四年四月一五日法律第二四号）第一条` · `博物館法附則（制定時）` · `消防法別表第一` · `博物館法施行規則別記第1号様式` | the citation of the article, supplementary provision or appendix the chunk is from |
 | `body` | `この法律において「博物館」とは、歴史、芸術、...` | the text, verbatim from the XML; ruby readings are dropped |
-| `part_n`, `part_of` | `1`, `3` | long units are split on paragraph boundaries (max 1,024 tokens); 127,073 chunks are one part of several |
+| `part_n`, `part_of` | `1`, `3` | a unit longer than 4,096 tokens is split on paragraph boundaries; 5,316 chunks are one part of several |
 | `heading_path` | `博物館法 › 第一章 総則 › 第二条 (定義)` | full location, joined by ` › ` |
 | `regulation_type` | `Act`, `CabinetOrder`, `MinisterialOrdinance`, `Rule`, `ImperialOrder`, `Constitution` | the law type as the XML states it |
 | `regulation_number` | `昭和二十六年法律第二百八十五号` | the law's number |
 | `about` | `博物館法` | the law's title |
-| `chapter` | `第一章 総則` | the chapter the chunk is in, where the law has chapters (35.2%) |
-| `article` | `第二条` | the article number (81.7%) |
+| `chapter` | `第一章 総則` | the chapter the chunk is in, where the law has chapters (33.2%) |
+| `article` | `第二条` | the article number (79.3%) |
 | `locator_section` | `第二条` | the chunk's own heading |
 | `source_url` | `https://laws.e-gov.go.jp/law/326AC1000000285/20230401_504AC0000000024` | the e-Gov page of the exact version read, from the publisher's index |
 | `source_sha256` | | SHA-256 of the XML file |
 | `source_title` | | the file |
 | `attrs` | `{"unit": "suppl_article"}` | JSON: `law`, `article`, `suppl`, `suppl_article`, `appendix`, `suppl_appendix` |
-| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the law, token count (each CJK character counts as one) |
-| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.1`, ..., `jp_law@1.0` | how it was built |
+| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the law, token count (Qwen3's tokenizer, the embedder's own) |
+| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `jp_law@1.0` | how it was built |
 | `embedding` | 1,024 x float16 | the chunk's dense vector, unit length (see Embeddings) |
 | `year`, `effective_date`, `enacting_body`, `locator_page` | | empty: not read from this source |
 
@@ -117,8 +120,8 @@ Location: {heading_path}
 
 The vectors are unit length, so cosine similarity is a dot product. They are in the same
 space as `Azzindani/CA_LAWS_2611` and `Azzindani/US_CFR_2611`, so one index can hold all three.
-Five random rows, re-embedded from the template above, reproduce their stored vector at
-cosine 1.0000.
+Five random rows, re-embedded through vLLM from the template above, reproduce their stored
+vector at cosine 1.00000 (rebuilt 2026-11-29).
 
 ## How it was built
 
@@ -126,11 +129,10 @@ Built with [Ravel](https://github.com/azzindani/Ravel):
 
 ```
 ravel sources fetch jp_egov                        # the bulk archive and the publisher's index: 8,994 laws in force
-ravel extract jp_egov -w work/jp_egov/20261122     # xml extractor + jp_law dialect, 0 failed
-ravel chunk   jp_egov -w work/jp_egov/20261122     # markup chunker, profile jp_law@1.0
-ravel signals jp_egov -w work/jp_egov/20261122     # law_references
-ravel embed   jp_egov -w work/jp_egov/20261122 --base-url http://localhost:8000/v1   # vLLM
-ravel publish jp_egov -w work/jp_egov/20261122 --repo Azzindani/JP_LAWS_2611        # this dataset
+ravel build jp_egov --no-fetch -w work/std --out work/std/bundles/jp_egov --base-url http://localhost:8000/v1
+                                                   # extract (0 failed) · chunk (markup, jp_law@1.0, 4,096 Qwen3 tokens)
+                                                   # · signals · sparse · verify-backend · embed (vLLM) · bundle
+ravel publish jp_egov -w work/std --repo Azzindani/JP_LAWS_2611   # this dataset: chunks, signals, vectors
 ```
 
 There is no code specific to Japan. Every element name, heading location and number rule is

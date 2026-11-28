@@ -36,14 +36,18 @@ location and a link to the exact source file at a fixed commit, plus structured 
 the Acts a regulation is made under, the section's amendment history, the instrument's
 recent amendments with dates, cited enactments, defined terms and the provisions it spans.
 
-- **166,569 chunks** from **5,874 instruments**: 973 Acts and 4,901 regulations. By type, the
-  chunks come from Acts (70,998), SOR regulations (85,117), SI orders (10,448) and 6
+- **154,094 chunks** from **5,874 instruments**: 973 Acts and 4,901 regulations. By type, the
+  chunks come from Acts (64,937), SOR regulations (78,934), SI orders (10,217) and 6
   directions typed `DATED`.
-- **122,123 sections** and **5,071 schedules**, under 65,000 Part, Division and Subdivision
-  headings.
+- **123,199 section chunks** and **7,383 schedule chunks**; 16,085 chunks are the text of a
+  Part, Division or Subdivision heading itself.
+- **One chunk per unit.** A section is split only when it is longer than 4,096 tokens,
+  counted in the embedder's own tokenizer (Qwen3); 2,186 chunks are one part of several.
+  Every corpus in this family is built to the same standard (Ravel
+  `docs/pipeline/STANDARD.md`).
 - Every chunk has a citation (`identifier`, e.g. `C-46, s. 718.2` or `SOR/2018-108, s. 5`).
 - Read at commit `855cdfc65207a6906c414e09a77d7f93267c5356` (2026-11-16). Each instrument
-  is current to the date in its own `effective_date`, most of them 2026-10-19.
+  is current to the date in its own `effective_date`: 5,297 of them 2025-07-24.
 
 **Not the official version.** Under the Legislation Revision and Consolidation Act, a
 consolidation is official only as that Act provides. Use the Justice Laws Website or the
@@ -55,7 +59,7 @@ Canada Gazette where a citation must hold.
 |---|---|---|
 | `identifier` | `SOR/2018-108, s. 5` · `C-46, s. 718.2` · `A-1, Schedule I` | the citation of the section or schedule the chunk is from; the instrument's alone for text outside both |
 | `body` | `(1) For the purposes of subsection 10(1) of the Act, ...` | the text, verbatim from the XML; each provision opens with its label |
-| `part_n`, `part_of` | `1`, `14` | long sections are split on provision boundaries (max 1,024 tokens); long tables by rows, with the header repeated |
+| `part_n`, `part_of` | `1`, `14` | a section longer than 4,096 tokens is split on provision boundaries; a long table by rows, with the header repeated |
 | `heading_path` | `Safe Food for Canadians Regulations › PART 2 Trade › 5 Subsection 10(1) of Act` | full location, joined by ` › ` |
 | `regulation_type` | `Act`, `SOR`, `SI`, `C.R.C.`, `DATED` | the instrument type as the XML states it; an Act states none and is `Act` |
 | `regulation_number` | `SOR/2018-108`, `C-46`, `C.R.C., c. 870` | the instrument's Justice Laws number |
@@ -68,8 +72,8 @@ Canada Gazette where a citation must hold.
 | `source_sha256` | | SHA-256 of that file |
 | `source_title` | `SOR-2018-108` | the file |
 | `attrs` | `{"unit": "section"}` or `{"unit": "schedule", "kind": "table", "table_id": "t0001"}` | JSON; tables are their own chunks, rendered as Markdown |
-| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the instrument, token count |
-| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.1`, ..., `ca_laws@1.0` | how it was built |
+| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the instrument, token count (Qwen3's tokenizer) |
+| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `ca_laws@1.0` | how it was built |
 | `embedding` | 1,024 x float16 | the chunk's dense vector, unit length (see Embeddings) |
 | `enacting_body`, `locator_page` | | empty: the XML states neither |
 
@@ -80,14 +84,14 @@ distinct, in order of first appearance. An empty list means none was found.
 
 | column | type | example | share of chunks |
 |---|---|---|---|
-| `authority` | list | `["FOOD AND DRUGS ACT", "SAFE FOOD FOR CANADIANS ACT"]`: the Acts the regulation is made under, for every chunk of it | 57.9% (regulations only) |
-| `amendments` | list | `["R.S., 1985, c. A-1, s. 4", "2006, c. 9, s. 143", "2019, c. 18, s. 39"]`: the section's historical note | 39.8% |
-| `recent_amendments` | list | `["SOR/2025-192, 2025-09-19", "SOR/2024-244, 2024-12-18"]`: the instrument's recent amendments, with the dates they came into force | 56.6% |
-| `recent_amendments_latest` | string | `2025-09-19`: the latest of those dates | 56.6% |
-| `regulation_references` | list | `["SOR/2016-12", "C.R.C., c. 870"]` cited in the text | 26.6% |
-| `statute_references` | list | `["R.S., 1985, c. A-1"]` cited in the text | 5.4% |
-| `defined_terms` | list | `["barrier", "Canadian carrier"]`: `X means ...` where `X` is marked as a defined term in the XML | 3.2% |
-| `paragraph_first`, `paragraph_last` | string | `(1)`, `(2)(a)(i)`: the provisions the chunk runs from and to (subsection, paragraph, subparagraph, clause) | 41.6% |
+| `authority` | list | `["FOOD AND DRUGS ACT", "SAFE FOOD FOR CANADIANS ACT"]`: the Acts the regulation is made under, for every chunk of it | 58.4% (regulations only) |
+| `amendments` | list | `["R.S., 1985, c. A-1, s. 4", "2006, c. 9, s. 143", "2019, c. 18, s. 39"]`: the section's historical note | 37.0% |
+| `recent_amendments` | list | `["SOR/2025-192, 2025-09-19", "SOR/2024-244, 2024-12-18"]`: the instrument's recent amendments, with the dates they came into force | 55.4% |
+| `recent_amendments_latest` | string | `2025-09-19`: the latest of those dates | 55.4% |
+| `regulation_references` | list | `["SOR/2016-12", "C.R.C., c. 870"]` cited in the text | 28.3% |
+| `statute_references` | list | `["R.S., 1985, c. A-1"]` cited in the text | 5.9% |
+| `defined_terms` | list | `["barrier", "Canadian carrier"]`: `X means ...` where `X` is marked as a defined term in the XML | 2.9% |
+| `paragraph_first`, `paragraph_last` | string | `(1)`, `(2)(a)(i)`: the provisions the chunk runs from and to (subsection, paragraph, subparagraph, clause) | 39.9% |
 
 `sources/manifest.jsonl` lists every file used (path, URL, bytes, SHA-256), and
 `sources/current.txt` is the snapshot list. Both can be checked against the repository at the
@@ -132,7 +136,8 @@ Location: {heading_path}
 | served by | vLLM, checked against the `transformers` reference before the run (min cosine 0.99999) |
 
 The vectors are unit length, so cosine similarity is a dot product. Five random rows,
-re-embedded from the template above, reproduce their stored vector at cosine 1.0000.
+re-embedded through vLLM from the template above, reproduce their stored vector at cosine
+1.00000 (rebuilt 2026-11-29).
 
 ## How it was built
 
@@ -140,11 +145,10 @@ Built with [Ravel](https://github.com/azzindani/Ravel):
 
 ```
 ravel sources fetch ca_laws                          # the repository tree at one commit, 5,874 files
-ravel extract ca_laws -w work/ca_laws/2026-11-16     # xml extractor + justice_ca dialect, strict parse
-ravel chunk   ca_laws -w work/ca_laws/2026-11-16     # markup chunker, profile ca_laws@1.0
-ravel signals ca_laws -w work/ca_laws/2026-11-16     # the signal columns
-ravel embed   ca_laws -w work/ca_laws/2026-11-16 --base-url http://localhost:8000/v1   # vLLM
-ravel export  ca_laws -w work/ca_laws/2026-11-16 --out . --vectors   # this dataset
+ravel build ca_laws --no-fetch -w work/std --out work/std/bundles/ca_laws --base-url http://localhost:8000/v1
+                                                     # extract (strict parse) · chunk (markup, ca_laws@1.0, 4,096 Qwen3 tokens)
+                                                     # · signals · sparse · verify-backend · embed (vLLM) · bundle
+ravel publish ca_laws -w work/std --repo Azzindani/CA_LAWS_2611   # this dataset: chunks, signals, vectors
 ```
 
 There is no code specific to Canada. Every element name, heading location and number rule is

@@ -34,12 +34,15 @@ citation as German practice writes it, the law it belongs to, its location in th
 a link to the exact file it was read from, plus the Federal Law Gazette and other laws it
 cites.
 
-- **136,284 chunks** from **6,146 laws and ordinances** with text (6,150 in the publisher's
+- **126,041 chunks** from **6,146 laws and ordinances** with text (6,150 in the publisher's
   index; 4 state no text: two notices and two amending laws now merged into the law they
   amended).
-- By unit: 129,342 provision chunks (`§`, `Art`, `Anlage`, `Eingangsformel` …), 6,148 chunks
-  of a law's own text (its footnotes and notes), and 794 chunks of text an outline heading
-  holds itself. 17,984 chunks are tables.
+- By unit: 119,128 provision chunks (`§`, `Art`, `Anlage`, `Eingangsformel` …), 6,128 chunks
+  of a law's own text (its footnotes and notes), and 785 chunks of text an outline heading
+  holds itself. 13,240 chunks are tables.
+- **One chunk per unit.** A provision is split only when it is longer than 4,096 tokens,
+  counted in the embedder's own tokenizer (Qwen3). Every corpus in this family is built to
+  the same standard (Ravel `docs/pipeline/STANDARD.md`).
 - Every chunk has a citation (`identifier`, e.g. `§ 7 BGB`, `Art 229 § 6 BGBEG`).
 - Fetched on 2026-11-22: the publisher replaces a law's file in place, so the snapshot is
   the day it was read.
@@ -53,20 +56,20 @@ in the Bundesgesetzblatt. Use it where a citation must hold.
 |---|---|---|
 | `identifier` | `§ 7 BGB` · `Art 3 GG` · `Art 229 § 6 BGBEG` · `Art 2 BGBEG` · `Anlage 2 ÄApprO 2002` · `Eingangsformel ÄApprO 2002` · `BGB` | the citation of the provision the chunk is from; the law's abbreviation alone for its own text and for a provision the law prints without a number (`(XXXX)`) |
 | `body` | `(1) Wer sich an einem Orte ständig niederlässt, begründet an diesem Orte seinen Wohnsitz. ...` | the text, verbatim from the XML, with the provision's footnotes |
-| `part_n`, `part_of` | `1`, `3` | long provisions are split on paragraph boundaries (max 1,024 tokens), long tables by rows; 17,848 chunks are one part of several |
+| `part_n`, `part_of` | `1`, `3` | a provision longer than 4,096 tokens is split on paragraph boundaries, a long table by rows; 3,131 chunks are one part of several |
 | `heading_path` | `Bürgerliches Gesetzbuch › Buch 1 Allgemeiner Teil › Abschnitt 1 Personen › Titel 1 Natürliche Personen, Verbraucher, Unternehmer › § 7 Wohnsitz; Begründung und Aufhebung` | full location, joined by ` › ` |
 | `regulation_number` | `BGB` | the law's abbreviation, the official one where it has one |
 | `about` | `Bürgerliches Gesetzbuch` | the law's full title |
-| `chapter` | `Buch 1 Allgemeiner Teil` | the outermost outline heading the chunk is in (61.6%) |
-| `article` | `§ 7` | the provision's number (94.9%) |
+| `chapter` | `Buch 1 Allgemeiner Teil` | the outermost outline heading the chunk is in (62.2%) |
+| `article` | `§ 7` | the provision's number (94.5%) |
 | `locator_section` | `§ 7 Wohnsitz; Begründung und Aufhebung` | the chunk's own heading |
 | `year` | `1896` | the year the law was signed (`Ausfertigungsdatum`), ✗ the year it came into force |
 | `source_url` | `http://www.gesetze-im-internet.de/bgb/xml.zip#BJNR001950896.xml` | the archive the text was read from and the file in it, as the publisher's index prints it |
 | `source_sha256` | | SHA-256 of the XML file |
 | `source_title` | `BJNR001950896` | the file |
 | `attrs` | `{"unit": "article"}` or `{"unit": "article", "kind": "table", "table_id": "t0000"}` | JSON; tables are their own chunks, rendered as Markdown |
-| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the law, token count |
-| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.1`, ..., `de_gii@1.0` | how it was built |
+| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the law, token count (Qwen3's tokenizer) |
+| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `de_gii@1.0` | how it was built |
 | `embedding` | 1,024 x float16 | the chunk's dense vector, unit length (see Embeddings) |
 | `regulation_type`, `effective_date`, `enacting_body`, `locator_page` | | empty: the XML states none of them |
 
@@ -86,8 +89,8 @@ order of first appearance; an empty list means none was found.
 
 | column | type | example | share of chunks |
 |---|---|---|---|
-| `gazette_references` | list | `["BGBl. I S. 2402"]`, `["BGBl. 1991 II S. 1007"]`: Federal Law Gazette citations | 8.2% |
-| `law_references` | list | `["§ 77 Absatz 3 SGB IX", "§ 145 Absatz 1 Satz 3 SGB IX"]`: provisions of a law cited by its abbreviation | 2.5% |
+| `gazette_references` | list | `["BGBl. I S. 2402"]`, `["BGBl. 1991 II S. 1007"]`: Federal Law Gazette citations | 8.7% |
+| `law_references` | list | `["§ 77 Absatz 3 SGB IX", "§ 145 Absatz 1 Satz 3 SGB IX"]`: provisions of a law cited by its abbreviation | 2.3% |
 
 `sources/manifest.jsonl` lists every file used (path, URL, bytes, SHA-256), and
 `sources/current.txt` is the snapshot list.
@@ -116,13 +119,13 @@ Location: {heading_path}
 | documents | embedded bare, no instruction |
 | queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it\nQuery: ` (the model card's format) |
 | precision | float16 |
-| served by | vLLM, checked against the `transformers` reference before the run (min cosine 1.00000) |
+| served by | vLLM, checked against the `transformers` reference before the run (min cosine 0.99999) |
 
 The vectors are unit length, so cosine similarity is a dot product. They are in the same
 space as `Azzindani/CA_LAWS_2611`, `Azzindani/US_CFR_2611` and `Azzindani/JP_LAWS_2611`, so
 one index can hold all four.
-Five random rows, re-embedded from the template above, reproduce their stored vector at
-cosine 1.0000.
+Five random rows, re-embedded through vLLM from the template above, reproduce their stored
+vector at cosine 1.00000 (rebuilt 2026-11-29).
 
 ## How it was built
 
@@ -130,11 +133,10 @@ Built with [Ravel](https://github.com/azzindani/Ravel):
 
 ```
 ravel sources fetch de_gii                        # the publisher's index, one archive per law: 6,150
-ravel extract de_gii -w work/de_gii/20261122      # xml extractor + de_gii dialect: 6,146 extracted, 4 empty, 0 failed
-ravel chunk   de_gii -w work/de_gii/20261122      # markup chunker, profile de_gii@1.0
-ravel signals de_gii -w work/de_gii/20261122      # gazette_references, law_references
-ravel embed   de_gii -w work/de_gii/20261122 --base-url http://localhost:8000/v1   # vLLM
-ravel publish de_gii -w work/de_gii/20261122 --repo Azzindani/DE_LAWS_2611        # this dataset
+ravel build de_gii --no-fetch -w work/std --out work/std/bundles/de_gii --base-url http://localhost:8000/v1
+                                                  # extract (6,146, 4 empty, 0 failed) · chunk (markup, de_gii@1.0,
+                                                  # 4,096 Qwen3 tokens) · signals · sparse · verify-backend · embed · bundle
+ravel publish de_gii -w work/std --repo Azzindani/DE_LAWS_2611   # this dataset: chunks, signals, vectors
 ```
 
 There is no code specific to Germany. Every element name, the outline depth rule and the
