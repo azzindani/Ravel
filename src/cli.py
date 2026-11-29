@@ -1444,6 +1444,7 @@ def build_cmd(
     try:
         with Queue(workspace).prepare(spec.id, seal):
             prepare()
+            _verify_before_queue(spec.id, Path(workspace), base_url, step)
     except Busy as exc:
         err.print(f"[red]{spec.id} is already preparing or queued in {workspace} · {exc}[/red]")
         raise typer.Exit(1) from exc
@@ -1549,6 +1550,9 @@ def queue_add(
         "batch_bytes": batch_bytes,
         "dsn": dsn,
     }
+    _verify_before_queue(
+        spec.id, ws, base_url, lambda name: err.print(f"[bold]queue {spec.id}[/bold] · {name}")
+    )
     try:
         Queue(ws).add(spec.id, seal)
     except Busy as exc:
@@ -2138,6 +2142,22 @@ def _already_verified(corpus_id: str, workspace: Path, base_url: str) -> dict[st
         and note.get("chunks") == _chunk_generation(corpus_id, workspace)
     )
     return note if same else None
+
+
+def _verify_before_queue(
+    corpus_id: str, workspace: Path, base_url: str, step: Callable[[str], None]
+) -> None:
+    """! A corpus joins the queue verified and marked: its CPU stages saved, then the
+    endpoint check (CPU, ~1 min), so the embed starts the moment the GPU is free. Before,
+    corpora sat checked but unqueued while the GPU idled (2026-11-29)."""
+    if not base_url:
+        return
+    done = _already_verified(corpus_id, workspace, base_url)
+    if done is not None:
+        step(f"endpoint already verified, min cosine {done['worst_cosine']:.5f}")
+        return
+    step("verify the endpoint (CPU), then queue")
+    verify_backend_apart(corpus_id, workspace=workspace, base_url=base_url)
 
 
 def verify_backend_ahead(corpus_id: str, *, workspace: Path, base_url: str) -> Any:

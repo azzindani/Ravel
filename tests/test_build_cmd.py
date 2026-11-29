@@ -131,7 +131,14 @@ def test_build_queue_saves_the_cpu_stages_and_queues_the_rest(
         base_url="http://localhost:8000/v1",
         queue=True,
     )
-    assert [name for name, _ in ran] == ["extract", "chunk_cmd", "signals_cmd", "sparse_cmd"]
+    # ! It joins the queue verified: the check runs on the CPU before the corpus is queued.
+    assert [name for name, _ in ran] == [
+        "extract",
+        "chunk_cmd",
+        "signals_cmd",
+        "sparse_cmd",
+        "verify_backend_apart",
+    ]
     [entry] = Queue(ws).ready()
     assert entry.corpus == "ca_laws"
     assert entry.args["base_url"] == "http://localhost:8000/v1"
