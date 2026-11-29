@@ -1643,6 +1643,22 @@ def queue_status(workspace: WORKSPACE = Path(".")) -> None:
         table.add_row("[red]failed[/red]", row["corpus"], row["note"][:120])
     out.print(table)
 
+    marks = RichTable(show_header=True, box=None, title="endpoint checks")
+    for col in ("corpus", "verified", "min cosine", "chunks", "at"):
+        marks.add_column(col)
+    for path in sorted(Path(workspace).glob("state/*/verify-backend.json")):
+        corpus = path.parent.name
+        note = json.loads(path.read_text(encoding="utf-8"))
+        ok = _already_verified(corpus, Path(workspace), note.get("base_url", "")) is not None
+        marks.add_row(
+            corpus,
+            "[green]yes[/green]" if ok else "[yellow]stale, re-check[/yellow]",
+            f"{note.get('worst_cosine', 0):.5f}",
+            note.get("chunks", ""),
+            time.strftime("%m-%d %H:%M", time.localtime(note.get("at", 0))),
+        )
+    out.print(marks)
+
 
 @app.command(name="load")
 def load_cmd(
@@ -2048,7 +2064,9 @@ def verify_backend_cmd(
     out.print(result.describe())
     err.print(f"[dim]checked in {time.time() - started:.0f}s[/dim]")
     if result.passed and base_url:
-        _record_verified(spec.id, Path(workspace), base_url, result.min_cosine)
+        _record_verified(
+            spec.id, Path(workspace), base_url, result.min_cosine, serving_cfg.model
+        )
     if not result.passed:
         err.print(f"[red]worst: {result.worst_text!r}[/red]")
         err.print(
@@ -2065,8 +2083,9 @@ def _declares_signals(spec: CorpusSpec) -> bool:
     return default_registry().get(spec.extract.profile).spec.signals is not None
 
 
-VERIFIED_FOR_HOURS = 24.0
-"""How long a passed endpoint check stands for the same endpoint and chunk generation."""
+SERVER_FILE = Path(__file__).resolve().parents[1] / "docker" / "compose.vllm.yml"
+"""What the local embedding server is: image digest, flags. A passed check stands until it,
+the served model or the corpus's chunks change; a rest in between does not undo it."""
 
 
 def _verified_path(corpus_id: str, workspace: Path) -> Path:
@@ -2080,11 +2099,24 @@ def _chunk_generation(corpus_id: str, workspace: Path) -> str:
     return gen.name if gen is not None else ""
 
 
-def _record_verified(corpus_id: str, workspace: Path, base_url: str, worst: float) -> None:
+def _server_identity() -> str:
+    import hashlib
+
+    try:
+        return hashlib.sha256(SERVER_FILE.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return ""
+
+
+def _record_verified(
+    corpus_id: str, workspace: Path, base_url: str, worst: float, model: str
+) -> None:
     path = _verified_path(corpus_id, workspace)
     path.parent.mkdir(parents=True, exist_ok=True)
     note = {
         "base_url": base_url,
+        "server": _server_identity(),
+        "model": model,
         "chunks": _chunk_generation(corpus_id, workspace),
         "worst_cosine": worst,
         "at": time.time(),
@@ -2093,18 +2125,19 @@ def _record_verified(corpus_id: str, workspace: Path, base_url: str, worst: floa
 
 
 def _already_verified(corpus_id: str, workspace: Path, base_url: str) -> dict[str, Any] | None:
-    """The passed check for this endpoint and these chunks, if it is recent enough."""
+    """The passed check for this endpoint, this server definition and these chunks."""
     try:
         note: dict[str, Any] = json.loads(
             _verified_path(corpus_id, workspace).read_text(encoding="utf-8")
         )
     except OSError, ValueError:
         return None
-    fresh = time.time() - float(note.get("at", 0)) < VERIFIED_FOR_HOURS * 3600
-    same = note.get("base_url") == base_url and note.get("chunks") == _chunk_generation(
-        corpus_id, workspace
+    same = (
+        note.get("base_url") == base_url
+        and note.get("server") == _server_identity()
+        and note.get("chunks") == _chunk_generation(corpus_id, workspace)
     )
-    return note if fresh and same else None
+    return note if same else None
 
 
 def verify_backend_ahead(corpus_id: str, *, workspace: Path, base_url: str) -> Any:
