@@ -64,8 +64,10 @@ def compare_backends(
     queries: Sequence[str] = (),
     *,
     floor: float = DEFAULT_MIN_COSINE,
+    batch: int = 4,
 ) -> BackendComparison:
-    """Row-by-row cosine between two backends, documents and queries both.
+    """Row-by-row cosine between two backends, documents and queries both, `batch` texts
+    at a time.
 
     Raises rather than compares when the two are the same implementation: that is the
     unfalsifiable gate this module exists to avoid.
@@ -76,15 +78,24 @@ def compare_backends(
     if not texts:
         raise ValueError("nothing to compare: no texts")
 
+    def by(embed: Any, items: Sequence[str]) -> np.ndarray[Any, Any]:
+        # ! In batches of `batch`. The sample is texts up to the chunk budget (4,096
+        # tokens), and 64 of them at once padded to the longest needed far more than an
+        # 8 GB card: on Windows the driver spills to system memory instead of failing, so
+        # the reference took 5.3 GB on the card and 8.5 GB of RAM, and pushed the serving
+        # engine beside it off the card (id_reg_markdown, 2026-11-29).
+        rows = [_rows(embed(list(items[i : i + batch]))) for i in range(0, len(items), batch)]
+        return np.concatenate(rows)
+
     pairs: list[tuple[str, np.ndarray[Any, Any], np.ndarray[Any, Any]]] = []
     for label, a, b in (
-        ("doc", serving.embed_documents(list(texts)), reference.embed_documents(list(texts))),
+        ("doc", by(serving.embed_documents, texts), by(reference.embed_documents, texts)),
         *(
             [
                 (
                     "query",
-                    serving.embed_queries(list(queries)),
-                    reference.embed_queries(list(queries)),
+                    by(serving.embed_queries, queries),
+                    by(reference.embed_queries, queries),
                 )
             ]
             if queries
