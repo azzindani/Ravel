@@ -111,6 +111,7 @@ CI. What is built and what is not: `PROGRESS.md`.
 |---|---|---|
 | add a source | corpus YAML + profile + dialect, by the process | `ADDING_A_SOURCE.md` |
 | build from nothing | `ravel build <corpus> -w <ws> --out <bundle> --base-url <vLLM>` | `DATABASE.md` §4a |
+| several at once | `ravel build ... --queue` per corpus (CPU, parallel), then one `ravel queue run -w <ws> --follow` (embed, one at a time) | `DATABASE.md` §4a |
 | one stage | `ravel sources fetch` · `extract` · `chunk` · `signals` · `sparse` · `embed` · `bundle build` | `PIPELINE.md` |
 | check the embedding server | `ravel verify-backend <corpus> --base-url ...` | `EMBED_VERIFICATION.md` |
 | serve it | `ravel db prepare <bundle> --dsn ...` | `DATABASE.md` |

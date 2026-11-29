@@ -113,3 +113,12 @@ def doc() -> CanonicalDoc:
         blocks=blocks,
         tables=[table],
     )
+
+
+@pytest.fixture(autouse=True)
+def _embed_lock_apart(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each test its own embed lock, never the machine's (`runtime.embed_queue`)."""
+    monkeypatch.setenv("RAVEL_EMBED_LOCK", str(tmp_path_factory.mktemp("lock") / "embed.lock"))
+    monkeypatch.delenv("RAVEL_EMBED_LOCK_HELD", raising=False)

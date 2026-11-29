@@ -9,10 +9,12 @@ idiom, it keeps the annotation honest, and it does not trip B008.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any
@@ -504,6 +506,14 @@ def embed_cmd(
             "Repeatable.",
         ),
     ] = None,
+    wait: Annotated[
+        bool,
+        typer.Option(
+            "--wait",
+            help="If another embed holds the machine's embed lock, wait for it instead of "
+            "refusing.",
+        ),
+    ] = False,
 ) -> None:
     """Phase B: chunks into vectors, by the embedder the corpus names.
 
@@ -511,6 +521,9 @@ def embed_cmd(
     Resumable to the shard: a run that dies costs at most `embed.shard_rows` vectors.
     Prints a progress line every `--every` seconds and keeps `embed-progress-<variant>.json`
     current; `--status` reads that file from another terminal.
+    ! One embed at a time on a machine: it holds the embed lock (`runtime.embed_queue`), and
+    a second is refused, or waits with `--wait`. To prepare several corpora at once, use
+    `ravel build --queue` and `ravel queue run`.
     Needs the `embed` extra (`uv sync --extra embed`) for a real model.
     """
     from embed import (
@@ -589,57 +602,66 @@ def embed_cmd(
         except ValueError:
             err.print(f"[red]--worker takes i/N, e.g. 0/4; got {worker!r}[/red]")
             raise typer.Exit(2) from None
-    embedder = build_embedder(cfg)
-    run = Embedding(
-        spec,
-        workspace=workspace,
-        embedder=embedder,
-        config=cfg,
-        variant=variant,
-        worker=share,
-        reuse=reuse or (),
-    )
-    if run.reuse is not None:
-        err.print(f"[dim]reuse: {len(run.reuse):,} earlier vectors indexed by embed text[/dim]")
-
-    with _mirrored(
-        Path(workspace),
-        remote,
-        spec.id,
-        pull_ledgers=("ledger.db", run.ledger_path.name),
-        push_ledgers=(run.ledger_path.name,),
-    ) as pusher:
-
-        def progress(r: EmbedReport) -> None:
-            err.print(f"[dim]sealed: {r.vectors:,} vectors in {r.shards:,} shards[/dim]")
-            if pusher is not None:
-                pusher.submit()  # the upload overlaps the next window's compute
-
-        def line(p: Progress) -> None:
-            err.print(format_progress(p), highlight=False)
-
-        report = run.run(
-            limit=limit, force=force, on_progress=progress, on_status=line, status_every=every
+    with _embed_slot(f"embed {spec.id}", wait=wait):
+        embedder = build_embedder(cfg)
+        run = Embedding(
+            spec,
+            workspace=workspace,
+            embedder=embedder,
+            config=cfg,
+            variant=variant,
+            worker=share,
+            reuse=reuse or (),
         )
+        if run.reuse is not None:
+            err.print(
+                f"[dim]reuse: {len(run.reuse):,} earlier vectors indexed by embed text[/dim]"
+            )
 
-    summary = RichTable(show_header=False, box=None)
-    summary.add_row("corpus", f"{spec.id}  [dim]{report.variant}[/dim]")
-    summary.add_row("embedder", f"{embedder.spec.id}  [dim]{embedder.spec.fingerprint()}[/dim]")
-    summary.add_row("model", f"{embedder.spec.model} @ {embedder.spec.model_version[:12]}")
-    summary.add_row(
-        "windows", f"{report.windows:,}  [dim]({report.skipped_done:,} already done)[/dim]"
-    )
-    summary.add_row("vectors", f"[bold]{report.vectors:,}[/bold]")
-    if run.reuse is not None:
+        with _mirrored(
+            Path(workspace),
+            remote,
+            spec.id,
+            pull_ledgers=("ledger.db", run.ledger_path.name),
+            push_ledgers=(run.ledger_path.name,),
+        ) as pusher:
+
+            def progress(r: EmbedReport) -> None:
+                err.print(f"[dim]sealed: {r.vectors:,} vectors in {r.shards:,} shards[/dim]")
+                if pusher is not None:
+                    pusher.submit()  # the upload overlaps the next window's compute
+
+            def line(p: Progress) -> None:
+                err.print(format_progress(p), highlight=False)
+
+            report = run.run(
+                limit=limit,
+                force=force,
+                on_progress=progress,
+                on_status=line,
+                status_every=every,
+            )
+
+        summary = RichTable(show_header=False, box=None)
+        summary.add_row("corpus", f"{spec.id}  [dim]{report.variant}[/dim]")
         summary.add_row(
-            "reused",
-            f"{report.reused:,}  [dim](reproduced at cosine "
-            f">= {report.reuse_cosine:.5f})[/dim]",
+            "embedder", f"{embedder.spec.id}  [dim]{embedder.spec.fingerprint()}[/dim]"
         )
-    summary.add_row("shards", f"{report.shards:,}  ({report.bytes_written / 1e6:.1f} MB)")
-    summary.add_row("speed", f"{report.per_second:,.0f} vectors/s")
-    summary.add_row("output", str(run.vector_dir))
-    out.print(summary)
+        summary.add_row("model", f"{embedder.spec.model} @ {embedder.spec.model_version[:12]}")
+        summary.add_row(
+            "windows", f"{report.windows:,}  [dim]({report.skipped_done:,} already done)[/dim]"
+        )
+        summary.add_row("vectors", f"[bold]{report.vectors:,}[/bold]")
+        if run.reuse is not None:
+            summary.add_row(
+                "reused",
+                f"{report.reused:,}  [dim](reproduced at cosine "
+                f">= {report.reuse_cosine:.5f})[/dim]",
+            )
+        summary.add_row("shards", f"{report.shards:,}  ({report.bytes_written / 1e6:.1f} MB)")
+        summary.add_row("speed", f"{report.per_second:,.0f} vectors/s")
+        summary.add_row("output", str(run.vector_dir))
+        out.print(summary)
 
 
 @app.command()
@@ -1325,6 +1347,7 @@ def update_cmd(
         batch_items=batch_items,
         batch_bytes=batch_bytes,
         reuse=[Path(previous)],
+        wait=True,
     )
     step("bundle")
     bundle_build(corpus_id, bundle_dir, workspace=workspace)
@@ -1353,10 +1376,19 @@ def build_cmd(
         str,
         typer.Option("--dsn", help="Load the bundle into this database, replacing the corpus."),
     ] = "",
+    queue: Annotated[
+        bool,
+        typer.Option(
+            "--queue",
+            help="Run only the CPU stages, save them, and put the corpus in the workspace's "
+            "embed queue for `ravel queue run`. Safe to run for many corpora at once.",
+        ),
+    ] = False,
 ) -> None:
     """A corpus from nothing: every stage, from the publisher to a sealed bundle.
 
-        fetch -> extract -> chunk -> signals -> sparse -> (verify-backend) -> embed
+        fetch -> extract -> chunk -> signals -> sparse         CPU: parallel-safe
+              -> (verify-backend) -> embed                     GPU: one at a time
               -> bundle build -> (load, with --dsn)
 
     Everything it needs is in git: the corpus's `fetch:` block says where the publisher
@@ -1366,6 +1398,10 @@ def build_cmd(
     rebuild is today's law; only a pinned `edition:` reproduces an earlier snapshot. With
     `--base-url`, the endpoint is checked against the reference model before anything is
     embedded through it. A corpus that already has a bundle is updated with `ravel update`.
+
+    ! Several corpora: `build --queue` for each, side by side, then one `ravel queue run
+    --follow`. Without `--queue` the embed half waits for the machine's embed lock, so
+    parallel builds never embed together (2026-11-29: five did, and stalled vLLM).
     """
     spec = CorpusSpec.find(corpus_id)
     if Path(bundle_dir).exists():
@@ -1375,35 +1411,152 @@ def build_cmd(
     def step(name: str) -> None:
         err.print(f"[bold]build {spec.id}[/bold] · {name}")
 
-    if fetch:
-        step("fetch")
-        sources_fetch(corpus_id)
-    step("extract")
-    extract(corpus_id, workspace=workspace)
-    step("chunk")
-    chunk_cmd(corpus_id, workspace=workspace)
-    if _declares_signals(spec):
-        step("signals")
-        signals_cmd(corpus_id, workspace=workspace)
-    step("sparse")
-    sparse_cmd(corpus_id, workspace=workspace)
-    if base_url:
-        step("verify the endpoint")
-        verify_backend_apart(corpus_id, workspace=workspace, base_url=base_url)
-    step("embed")
-    embed_cmd(
-        corpus_id,
-        workspace=workspace,
-        base_url=base_url,
-        concurrency=concurrency,
-        batch_items=batch_items,
-        batch_bytes=batch_bytes,
-    )
+    def prepare() -> None:
+        if fetch:
+            step("fetch")
+            sources_fetch(corpus_id)
+        step("extract")
+        extract(corpus_id, workspace=workspace)
+        step("chunk")
+        chunk_cmd(corpus_id, workspace=workspace)
+        if _declares_signals(spec):
+            step("signals")
+            signals_cmd(corpus_id, workspace=workspace)
+        step("sparse")
+        sparse_cmd(corpus_id, workspace=workspace)
+
+    seal: dict[str, Any] = {
+        "bundle_dir": str(Path(bundle_dir).resolve()),
+        "workspace": str(Path(workspace).resolve()),
+        "base_url": base_url,
+        "concurrency": concurrency,
+        "batch_items": batch_items,
+        "batch_bytes": batch_bytes,
+        "dsn": dsn,
+    }
+    if not queue:
+        prepare()
+        _embed_and_seal(spec.id, step=step, wait=True, **seal)
+        return
+
+    from runtime.embed_queue import Busy, Queue
+
+    try:
+        with Queue(workspace).prepare(spec.id, seal):
+            prepare()
+    except Busy as exc:
+        err.print(f"[red]{spec.id} is already preparing or queued in {workspace} · {exc}[/red]")
+        raise typer.Exit(1) from exc
+    step("saved · queued for embedding (`ravel queue run`)")
+
+
+def _embed_and_seal(
+    corpus_id: str,
+    *,
+    bundle_dir: str,
+    workspace: str,
+    base_url: str,
+    concurrency: int,
+    batch_items: int,
+    batch_bytes: int,
+    dsn: str,
+    step: Callable[[str], None],
+    wait: bool,
+) -> None:
+    """The GPU half of a build: verify -> embed under the embed lock, then bundle -> load."""
+    ws = Path(workspace)
+    with _embed_slot(f"build {corpus_id}", wait=wait):
+        if base_url:
+            step("verify the endpoint")
+            verify_backend_apart(corpus_id, workspace=ws, base_url=base_url)
+        step("embed")
+        embed_cmd(
+            corpus_id,
+            workspace=ws,
+            base_url=base_url,
+            concurrency=concurrency,
+            batch_items=batch_items,
+            batch_bytes=batch_bytes,
+            wait=wait,
+        )
     step("bundle")
-    bundle_build(corpus_id, bundle_dir, workspace=workspace)
+    bundle_build(corpus_id, Path(bundle_dir), workspace=ws)
     if dsn:
         step("load")
-        load_cmd(bundle_dir, dsn=dsn, replace=True)
+        load_cmd(Path(bundle_dir), dsn=dsn, replace=True)
+
+
+queue_app = typer.Typer(help="The embed queue: corpora whose CPU stages are saved.")
+app.add_typer(queue_app, name="queue")
+
+
+@queue_app.command("run")
+def queue_run(
+    workspace: WORKSPACE = Path("."),
+    follow: Annotated[
+        bool,
+        typer.Option(
+            "--follow", help="Keep going while a corpus is still preparing (`build --queue`)."
+        ),
+    ] = False,
+    poll: Annotated[float, typer.Option("--poll", help="Seconds between looks.")] = 30.0,
+) -> None:
+    """Embed the queue one corpus at a time, oldest first: verify -> embed -> bundle -> load.
+
+    Holds the machine's embed lock for the whole run. A corpus that fails goes to
+    `queue/failed/` with its error and the next one starts; re-queue it with `build
+    --queue` (every finished stage is skipped by its ledger).
+    """
+    from runtime.embed_queue import Entry, Queue
+
+    q = Queue(workspace)
+
+    def run(entry: Entry) -> None:
+        def step(name: str) -> None:
+            err.print(f"[bold]queue {entry.corpus}[/bold] · {name}")
+
+        if Path(entry.args["bundle_dir"]).exists():
+            raise RuntimeError(f"{entry.args['bundle_dir']} exists · a bundle is sealed once")
+        _embed_and_seal(entry.corpus, step=step, wait=True, **entry.args)
+
+    def event(msg: str) -> None:
+        err.print(f"[dim]{time.strftime('%H:%M:%S')} queue · {msg}[/dim]")
+
+    with _embed_slot("queue run", wait=True):
+        done, failed = q.drain(run, follow=follow, poll=poll, on_event=event)
+    out.print(f"queue: {done} done, {failed} failed")
+    if failed:
+        raise typer.Exit(1)
+
+
+@queue_app.command("status")
+def queue_status(workspace: WORKSPACE = Path(".")) -> None:
+    """What is preparing, waiting, done and failed, and who holds the embed lock."""
+    from runtime.embed_queue import (
+        Queue,
+        default_lock_path,
+        describe_holder,
+        is_held,
+        read_holder,
+    )
+
+    q = Queue(workspace)
+    lock = default_lock_path()
+    table = RichTable(show_header=True, box=None)
+    for col in ("state", "corpus", "note"):
+        table.add_column(col)
+    holder = read_holder(lock) if is_held(lock) else None
+    table.add_row("embed lock", "-", describe_holder(holder) if holder else "free")
+    for corpus, alive in q.preparing().items():
+        table.add_row("preparing", corpus, "running" if alive else "[yellow]stopped[/yellow]")
+    for i, e in enumerate(q.ready(), 1):
+        when = time.strftime("%m-%d %H:%M", time.localtime(e.ready_at))
+        table.add_row(f"ready #{i}", e.corpus, when)
+    for row in q.finished("done"):
+        table.add_row("done", row["corpus"], f"{row['seconds'] / 60:.1f} min")
+    for row in q.finished("failed"):
+        table.add_row("[red]failed[/red]", row["corpus"], row["note"][:120])
+    out.print(table)
 
 
 @app.command(name="load")
@@ -1787,13 +1940,15 @@ def verify_backend_cmd(
         "Apa sanksi bagi yang tidak membayar pajak daerah?",
         "Berapa lama jangka waktu pengajuan keberatan?",
     ]
-    result = compare_backends(
-        build_embedder(serving_cfg),
-        build_embedder(reference_cfg),
-        texts,
-        queries,
-        floor=min_cosine,
-    )
+    # ! A check beside a running embed hung vLLM (2026-11-29): it holds the lock as well.
+    with _embed_slot(f"verify-backend {spec.id}", wait=False):
+        result = compare_backends(
+            build_embedder(serving_cfg),
+            build_embedder(reference_cfg),
+            texts,
+            queries,
+            floor=min_cosine,
+        )
     out.print(result.describe())
     if not result.passed:
         err.print(f"[red]worst: {result.worst_text!r}[/red]")
@@ -1840,8 +1995,34 @@ def verify_backend_apart(corpus_id: str, *, workspace: Path, base_url: str) -> N
         "--device",
         "cpu",
     ]
-    if subprocess.run(argv, check=False).returncode != 0:
+    from runtime.embed_queue import HELD_ENV
+
+    # The caller holds the embed lock; the child must not wait on its own parent.
+    env = {**os.environ, HELD_ENV: "1"}
+    if subprocess.run(argv, check=False, env=env).returncode != 0:
         raise typer.Exit(1)
+
+
+@contextlib.contextmanager
+def _embed_slot(what: str, *, wait: bool) -> Iterator[None]:
+    """The machine's embed lock, as a CLI step: refused loudly, or waited for."""
+    from runtime.embed_queue import Busy, describe_holder, embed_lock
+
+    def told(holder: dict[str, Any] | None) -> None:
+        err.print(
+            f"[yellow]waiting for the embed lock · {describe_holder(holder or {})}[/yellow]"
+        )
+
+    with contextlib.ExitStack() as stack:
+        try:
+            stack.enter_context(embed_lock(what, wait=wait, on_wait=told))
+        except Busy as exc:
+            err.print(
+                f"[red]another embed is running · {describe_holder(exc.holder)} · one at a "
+                f"time on a machine: pass --wait, or queue it (`ravel build --queue`)[/red]"
+            )
+            raise typer.Exit(1) from exc
+        yield
 
 
 sync_app = typer.Typer(help="Mirror a workspace to and from a remote URI.")

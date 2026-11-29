@@ -5,6 +5,8 @@ on here is the order, and the steps that run only when asked for."""
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -113,3 +115,61 @@ def test_publish_takes_its_card_from_git_and_stages_it_beside_the_data(
 def test_publish_without_a_card_in_git_is_refused(tmp_path: Path) -> None:
     with pytest.raises(typer.Exit):
         cli.publish_cmd("ca_laws", "Owner/NO_CARD_2611", workspace=tmp_path, dry_run=True)
+
+
+def test_build_queue_saves_the_cpu_stages_and_queues_the_rest(
+    ran: list[tuple[str, dict[str, Any]]], tmp_path: Path
+) -> None:
+    from runtime.embed_queue import Queue
+
+    ws = tmp_path / "ws"
+    cli.build_cmd(
+        "ca_laws",
+        tmp_path / "bundle",
+        workspace=ws,
+        fetch=False,
+        base_url="http://localhost:8000/v1",
+        queue=True,
+    )
+    assert [name for name, _ in ran] == ["extract", "chunk_cmd", "signals_cmd", "sparse_cmd"]
+    [entry] = Queue(ws).ready()
+    assert entry.corpus == "ca_laws"
+    assert entry.args["base_url"] == "http://localhost:8000/v1"
+
+    ran.clear()
+    cli.queue_run(workspace=ws)
+    assert [name for name, _ in ran] == ["verify_backend_apart", "embed_cmd", "bundle_build"]
+    assert dict(ran)["embed_cmd"]["wait"] is True
+    assert Queue(ws).ready() == [] and len(Queue(ws).finished("done")) == 1
+
+
+def test_a_corpus_already_queued_is_not_queued_again(
+    ran: list[tuple[str, dict[str, Any]]], tmp_path: Path
+) -> None:
+    ws = tmp_path / "ws"
+    cli.build_cmd("ca_laws", tmp_path / "b1", workspace=ws, fetch=False, queue=True)
+    with pytest.raises(typer.Exit):
+        cli.build_cmd("ca_laws", tmp_path / "b2", workspace=ws, fetch=False, queue=True)
+
+
+def test_an_embed_beside_a_running_one_is_refused() -> None:
+    hold = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys\nfrom runtime.embed_queue import embed_lock\n"
+            "with embed_lock('embed es_boe'):\n    print('held', flush=True)\n"
+            "    sys.stdin.read()\n",
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert hold.stdout is not None and hold.stdout.readline().strip() == "held"
+        with pytest.raises(typer.Exit), cli._embed_slot("embed eu_lex", wait=False):
+            pass
+    finally:
+        hold.communicate("")
+    with cli._embed_slot("embed eu_lex", wait=False):
+        pass

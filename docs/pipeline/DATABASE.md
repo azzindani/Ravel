@@ -115,6 +115,24 @@ the corpus file says where the publisher is, the profile and dialect how to read
 `embed:` block the vector space, the compose file the server. Each stage keeps a ledger in
 the workspace, so a build that stopped resumes by running the same command.
 
+**Several corpora at once: the CPU half in parallel, the embed one at a time.**
+
+```
+ravel build <corpus> -w <ws> --out <bundle> --base-url http://localhost:8000/v1 --queue   # one per corpus, side by side
+EMBED_API_KEY=local ravel queue run -w <ws> --follow                                       # one, the only embed
+ravel queue status -w <ws>
+```
+
+`--queue` runs fetch, extract, chunk, signals and sparse, saves them, and puts the corpus in
+`<ws>/queue/ready/`. `queue run` takes the queue oldest first and runs verify, embed, bundle
+and load for each; `--follow` keeps it going while a corpus is still preparing. A corpus
+that fails goes to `queue/failed/` and the next one starts. Every embed holds the
+machine's embed lock (`~/.ravel/embed.lock`, `RAVEL_EMBED_LOCK`), and so does
+`verify-backend`: a second `ravel embed` is refused (`--wait` waits), and a plain `build`
+waits its turn. ! The lock exists because five `build`s run side by side on 2026-11-29 all
+embedded at once on one 8 GB card and stalled vLLM; it is an OS file lock, so a process that
+dies releases it.
+
 ! A rebuild fetches **today's** edition. It reproduces an earlier snapshot only where the
 publisher keeps it and the corpus pins it with `edition:`:
 
