@@ -13,7 +13,7 @@ never generated at publish time.
 | `CA_LAWS_2611` | `ca_laws` | published, with embeddings |
 | `US_CFR_2611` | `us_cfr` | published, with embeddings |
 | `JP_LAWS_2611` | `jp_egov` | published, with embeddings |
-| `FR_LAWS_2611` | `fr_legi` | published, with embeddings |
+| `FR_LAWS_2611` | `fr_legi` | rebuilt to the standard and republished without embeddings (2026-11-29); they follow once embedded |
 | `DE_LAWS_2611` | `de_gii` | published, with embeddings |
 | `EU_LAWS_2611` | `eu_lex` | published, with embeddings |
 | `ES_LAWS_2611` | `es_boe` | published without embeddings (2026-11-29); they follow once embedded |

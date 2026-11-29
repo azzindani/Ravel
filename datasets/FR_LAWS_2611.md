@@ -34,16 +34,25 @@ the version of each article in force is read. The data is split into retrieval-r
 chunks. Each chunk carries its citation, the text it belongs to, its location in that text
 and a link to the exact file it was read from, plus the articles, laws and EU acts it cites.
 
-- **841,034 chunks** from **121,463 texts**: 71,204 arrêtés, 45,859 décrets, 2,751 lois,
+- **787,485 chunks** from **121,463 texts**: 71,204 arrêtés, 45,859 décrets, 2,751 lois,
   1,334 ordonnances, 80 lois organiques, 78 codes and 157 others (the Constitution,
   délibérations, décisions, avis …).
-- By unit: 788,094 article chunks, 52,005 chunks of text a section holds outside any
-  numbered article (annexes above all), and 935 chunks of a text's own text. 79,443 chunks
+- By unit: 752,551 article chunks, 34,279 chunks of text a section holds outside any
+  numbered article (annexes above all), and 655 chunks of a text's own text. 61,026 chunks
   are tables.
+- **One chunk per unit.** An article is split only when it is longer than 4,096 tokens,
+  counted in the embedder's own tokenizer (Qwen3); 13,699 chunks are one part of several.
+  Every corpus in this family is built to the same standard (Ravel
+  `docs/pipeline/STANDARD.md`).
 - Every chunk has a citation (`identifier`, e.g. `Code civil, art. 1240`).
 - The snapshot is DILA's full dump `Freemium_legi_global_20261108-140000`: the texts it
-  files as in force, 122,944, of which 1,380 hold no article in force and 60 could not be
+  files as in force, 122,944, of which 1,421 hold no article in force and 60 could not be
   read (below).
+
+**Rebuilt 2026-11-29 to the standard, without vectors yet.** This version replaces the
+earlier 1,024-token build (841,034 chunks, with embeddings). It has the text, citations and
+signals; the `embedding` column is being computed and will be added as a later commit with
+the same rows and ids.
 
 **Not the official text.** Légifrance is the official reading of consolidated French law,
 and the Journal officiel its official publication. Use them where a citation must hold.
@@ -54,23 +63,24 @@ and the Journal officiel its official publication. Use them where a citation mus
 |---|---|---|
 | `identifier` | `Code civil, art. 1240` · `Code de commerce, art. L233-3` · `Constitution du 4 octobre 1958, art. 1` · `Arrêté du 25 avril 1990, art. 1` · `Décret n°95-1077 du 28 septembre 1995, Annexe` · `Arrêté du 23 février 2006` | the citation of the article the chunk is from; a section's chunk cites the sections over it; a text's own text cites the text |
 | `body` | `Tout fait quelconque de l'homme, qui cause à autrui un dommage, oblige celui par la faute duquel il est arrivé à le réparer.` | the text, verbatim from the XML, with the article's `Nota` |
-| `part_n`, `part_of` | `1`, `3` | long articles are split on paragraph boundaries (max 1,024 tokens), long tables by rows; 85,714 chunks are one part of several |
+| `part_n`, `part_of` | `1`, `3` | an article longer than 4,096 tokens is split on paragraph boundaries, a long table by rows; 13,699 chunks are one part of several |
 | `heading_path` | `Code civil › Livre III : Des différentes manières dont on acquiert la propriété › Titre III : Des sources d'obligations › Sous-titre II : La responsabilité extracontractuelle › Chapitre Ier : La responsabilité extracontractuelle en général › 1240` | full location, joined by ` › ` |
 | `regulation_type` | `CODE`, `LOI`, `DECRET`, `ORDONNANCE`, `ARRETE`, `LOI_ORGANIQUE`, `CONSTITUTION` … | the text's nature as the XML states it |
 | `regulation_number` | `LEGITEXT000006070721` | the text's LEGI id, what Légifrance names it by; a law's own number is in its title |
 | `about` | `Code civil` | the text's title as cited |
-| `chapter` | `Livre III : Des différentes manières dont on acquiert la propriété` | the outermost section the chunk is in (55.1%) |
-| `article` | `1240` | the article's number (93.7%) |
+| `chapter` | `Livre III : Des différentes manières dont on acquiert la propriété` | the outermost section the chunk is in (52.9%) |
+| `article` | `1240` | the article's number (95.6%) |
 | `locator_section` | `1240` | the chunk's own heading |
 | `year`, `effective_date` | `2026`, `2026-07-29` | the text's last modification (`DERNIERE_MODIFICATION`), ✗ the day it was signed, which is in its title |
 | `source_url` | `https://echanges.dila.gouv.fr/OPENDATA/LEGI/Freemium_legi_global_20261108-140000.tar.gz#legi/global/code_et_TNC_en_vigueur/code_en_vigueur/LEGI/TEXT/00/00/06/07/07/LEGITEXT000006070721/texte/struct/LEGITEXT000006070721.xml` | the dump the text was read from and its table of contents in it |
 | `source_sha256` | | SHA-256 of the text as read: its table of contents and every file it links, each by path and digest |
 | `source_title` | `LEGITEXT000006070721` | the text's file |
 | `attrs` | `{"unit": "article"}` or `{"unit": "section1", "kind": "table", "table_id": "t0000"}` | JSON; `unit` is `article`, `section1` .. `section8` or `text`; tables are their own chunks, rendered as Markdown |
-| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the text, token count |
-| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.1`, ..., `fr_legi@1.0` | how it was built |
-| `embedding` | 1,024 x float16 | the chunk's dense vector, unit length (see Embeddings) |
+| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the text, token count (Qwen3's tokenizer) |
+| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `fr_legi@1.0` | how it was built |
 | `enacting_body`, `locator_page` | | empty: not read from this source |
+
+**No `embedding` column yet** (see Embeddings).
 
 ### How a text is read
 
@@ -86,10 +96,10 @@ order of first appearance; an empty list means none was found.
 
 | column | type | example | share of chunks |
 |---|---|---|---|
-| `article_references` | list | `["L138-1"]`, `["L3113-1"]`: articles cited by number (`article L. 233-3` becomes `L233-3`) | 20.3% |
-| `law_references` | list | `["Loi n° 83-663"]`, `["Décret n° 2003-1014"]`: laws, ordinances and decrees cited by number | 10.8% |
-| `eu_references` | list | `["règlement 458/2011"]`: EU regulations, directives and decisions cited by number | 1.5% |
-| `nota` | text | the `Nota` under the chunk's citation: `Loi n° 2003-706 du 1er août 2003 article 46 V 1° et 2° : …` | 13.4% |
+| `article_references` | list | `["L138-1"]`, `["L3113-1"]`: articles cited by number (`article L. 233-3` becomes `L233-3`) | 20.7% |
+| `law_references` | list | `["Loi n° 83-663"]`, `["Décret n° 2003-1014"]`: laws, ordinances and decrees cited by number | 11.2% |
+| `eu_references` | list | `["règlement 458/2011"]`: EU regulations, directives and decisions cited by number | 1.4% |
+| `nota` | text | the `Nota` under the chunk's citation: `Loi n° 2003-706 du 1er août 2003 article 46 V 1° et 2° : …` | 12.9% |
 
 `sources/manifest.jsonl` lists every file used (path, URL, bytes, SHA-256), and
 `sources/current.txt` is the snapshot list.
@@ -105,7 +115,8 @@ order of first appearance; an empty list means none was found.
 
 ## Embeddings
 
-Every chunk carries its embedding. `embedding` is the vector of exactly this text:
+**Not in this version.** They are queued on the build machine and will be added in a later
+commit. Each chunk's `embedding` will be the vector of exactly this text:
 
 ```
 Citation: {identifier}
@@ -117,17 +128,26 @@ Location: {heading_path}
 | | |
 |---|---|
 | model | [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) at revision `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` |
-| pooling | last token, left padding, L2-normalised; max length 8,192 tokens (7 texts were longer and are embedded cut to it) |
+| pooling | last token, left padding, L2-normalised; max length 8,192 tokens (7 chunks are longer and will be embedded cut to it) |
 | documents | embedded bare, no instruction |
 | queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it\nQuery: ` (the model card's format) |
 | precision | float16 |
-| served by | vLLM, checked against the `transformers` reference before the run (min cosine 1.00000) |
+| served by | vLLM, checked against the `transformers` reference (float32, on the CPU) on 64 of this build's chunks and 3 queries: min cosine 1.00000 |
 
-The vectors are unit length, so cosine similarity is a dot product. They are in the same
-space as `Azzindani/CA_LAWS_2611`, `Azzindani/US_CFR_2611`, `Azzindani/JP_LAWS_2611` and
-`Azzindani/DE_LAWS_2611`, so one index can hold all five.
-Five random rows, re-embedded from the template above, reproduce their stored vector at
-cosine 1.0000.
+The vectors will be unit length, in the same space as `Azzindani/CA_LAWS_2611`,
+`Azzindani/US_CFR_2611`, `Azzindani/JP_LAWS_2611`, `Azzindani/DE_LAWS_2611` and
+`Azzindani/EU_LAWS_2611`, so one index can hold them all.
+
+## Technical details
+
+| | |
+|---|---|
+| build | extraction `b2639aa222c0`, chunks `e4b7936ef1bd`; chunker `markup 1.2`, profile `fr_legi@1.0`, dialect `legi@1.0` |
+| size | 787,485 chunks, 121,463 texts, 209,419,170 tokens (Qwen3) |
+| chunk length (Qwen3 tokens) | median 115 · p90 503 · p99 3,936 · max 27,392 |
+| over the budget | 38 chunks are longer than 4,096 tokens: a single paragraph or table row with nowhere to split. 7 of them are longer than 8,192 |
+| files | `data/train-*.parquet`, 9 shards |
+| sparse index | the build also fits BM25 for hybrid search. It is not in this dataset |
 
 ## How it was built
 
@@ -135,11 +155,11 @@ Built with [Ravel](https://github.com/azzindani/Ravel):
 
 ```
 ravel sources fetch fr_legi                        # the newest full dump: 122,944 texts in force
-ravel extract fr_legi -w work/fr_legi/20261108     # xml extractor + legi dialect: 121,463 extracted, 1,380 empty
-ravel chunk   fr_legi -w work/fr_legi/20261108     # markup chunker, profile fr_legi@1.0
-ravel signals fr_legi -w work/fr_legi/20261108     # article, law and EU references, nota
-ravel embed   fr_legi -w work/fr_legi/20261108 --base-url http://localhost:8000/v1   # vLLM
-ravel publish fr_legi -w work/fr_legi/20261108 --repo Azzindani/FR_LAWS_2611        # this dataset
+ravel build fr_legi --no-fetch -w work/std --out work/std/bundles/fr_legi \
+      --base-url http://localhost:8000/v1 --queue   # extract (121,463, 1,421 empty, 60 unread) · chunk
+                                                    # (markup, fr_legi@1.0, 4,096 Qwen3 tokens) · signals
+                                                    # · sparse · verify-backend, then queued for embed (vLLM)
+ravel publish fr_legi -w work/std --repo Azzindani/FR_LAWS_2611 --no-vectors   # this version
 ```
 
 There is no code specific to France. The links between a text's files, every element
