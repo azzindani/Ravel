@@ -44,6 +44,15 @@ published:
     commit: 2a446e5
     files:
       registry/dialects/eu_formex@1.0.yaml: bab08478a6993f864d941fe3adf2d7bed0de5806756ab463b10f413e64042393
+  # Published 2026-11-29 without vectors (`--no-vectors`); the vectors follow as a commit.
+  - dataset: Azzindani/ES_LAWS_2611
+    commit: cea1fd1
+    files:
+      registry/dialects/boe@1.0.yaml: 8d2bed91998bc222a0e60dd152a57e6cd8b116e8d32fb583042cd106f734ed47
+  - dataset: Azzindani/US_FR_2611
+    commit: 019150c
+    files:
+      registry/dialects/gpo_fr@1.0.yaml: c62f0f6d4026864f08deb59b737dcc1d36d570a5c71cac9ff21590227ddd5b11
   # The vector space of every dataset above, declared once since 2026-11-22: the copied
   # `embed:` blocks it replaced resolved to exactly these fields (fingerprint
   # 2231c38c768a08c7).
