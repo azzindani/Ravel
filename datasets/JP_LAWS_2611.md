@@ -146,8 +146,7 @@ import numpy as np
 
 ds = load_dataset("Azzindani/JP_LAWS_2611", split="train")
 model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
-q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
-"
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it\n"
                   "Query: 労働時間の上限"], normalize_embeddings=True)
 E = np.asarray(ds["embedding"], dtype=np.float32)          # 519,066 x 1,024
 for i in np.argsort(-(E @ q[0]))[:5]:
