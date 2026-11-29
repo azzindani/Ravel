@@ -39,7 +39,10 @@ class OpenAICompatEmbedder:
         *,
         base_url: str,
         api_key_env: str,
-        retries: int = 5,
+        # ! 10 attempts back off 1, 2, 4 … 60 s: about 4 minutes, longer than the engine
+        # takes to restart. At 5 (15 s) a restart of vLLM ended every build embedding
+        # through it, and each resume re-checks its sources first (2026-11-29).
+        retries: int = 10,
         client: Any = None,
         tokenizer: Any = None,
     ) -> None:
