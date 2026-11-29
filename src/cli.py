@@ -1748,6 +1748,10 @@ def verify_backend_cmd(
     api_key_env: Annotated[str, typer.Option("--api-key-env")] = "EMBED_API_KEY",
     sample: Annotated[int, typer.Option("--sample", help="Chunks to compare on.")] = 64,
     min_cosine: Annotated[float, typer.Option("--min-cosine")] = 0.999,
+    device: Annotated[
+        str,
+        typer.Option("--device", help="Where the reference runs: cpu, cuda, or the corpus's."),
+    ] = "",
 ) -> None:
     """Check that a serving engine produces the vectors the corpus's model declares.
 
@@ -1774,7 +1778,9 @@ def verify_backend_cmd(
             "[red]this corpus embeds locally; pass --base-url to check a serving endpoint[/red]"
         )
         raise typer.Exit(1)
-    reference_cfg = spec.embed.model_copy(update={"kind": "local", "base_url": None})
+    reference_cfg = spec.embed.model_copy(
+        update={"kind": "local", "base_url": None, **({"device": device} if device else {})}
+    )
     texts = sample_chunk_texts(spec, workspace, sample)
     queries = [
         "Siapa yang berwenang menetapkan tarif retribusi?",
@@ -1813,6 +1819,11 @@ def verify_backend_apart(corpus_id: str, *, workspace: Path, base_url: str) -> N
     that was the embed's process, so 2.7 GB of an 8 GB card sat beside the serving engine
     for the whole run (measured on eu_lex, 2026-11-29) and pushed it into system memory. A
     child process returns all of it when it exits.
+
+    ! And on the CPU. On the card beside the serving engine, two checks at once hung vLLM
+    mid-request: 5.1 + 2.0 + the desktop's 1.4 GB is more than the card, and its engine
+    stopped with requests waiting (2026-11-29). The reference is 64 texts; the CPU is fast
+    enough, and its float32 is a stricter reference than the card's float16.
     """
     import subprocess
 
@@ -1826,6 +1837,8 @@ def verify_backend_apart(corpus_id: str, *, workspace: Path, base_url: str) -> N
         str(workspace),
         "--base-url",
         base_url,
+        "--device",
+        "cpu",
     ]
     if subprocess.run(argv, check=False).returncode != 0:
         raise typer.Exit(1)
