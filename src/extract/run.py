@@ -218,6 +218,12 @@ class Extraction:
         A generation directory makes a superseded extraction inert instead of
         invisible. The old artifacts stay on disk and stay addressable; they are just
         no longer in the path anything reads.
+
+        ! Only the profiles this corpus can reach are hashed: the one it names, or the
+        whole registry when it routes (`profile: auto`). Hashing every profile made
+        adding es_boe's profile move fr_legi to a new generation, and the ledger skipped
+        121,460 documents already done in the old one, so the new generation held 3
+        documents and chunked to 6 (2026-11-29).
         """
         material = json.dumps(
             {
@@ -228,13 +234,35 @@ class Extraction:
                     if name in self.corpus.extract.extractors
                 },
                 "profiles": {
-                    p.ref: p.structure_hash for p in sorted(self.registry, key=lambda x: x.ref)
+                    p.ref: p.structure_hash
+                    for p in sorted(self._reachable_profiles(), key=lambda x: x.ref)
                 },
                 "canon": CANON_VERSION,
             },
             sort_keys=True,
         )
         return generation_of(material)
+
+    def _reachable_profiles(self) -> list[Profile]:
+        configured = self.corpus.extract.profile
+        if configured == "auto":
+            return list(self.registry)
+        return [self.registry.get(configured)]
+
+    def _done_here(self, ledger: Ledger) -> set[str]:
+        """The keys finished in THIS generation's directory.
+
+        ! A key done in another generation is not done here: its document sits in a
+        directory nothing reads any more. Skipping it is how a new generation of
+        fr_legi came out with 3 documents of 121,463 (2026-11-29).
+        """
+        here = (self.corpus.id, self.generation)
+        done = set()
+        for key, shard in ledger.done_shards(STAGE).items():
+            parts = tuple((shard or "").replace("\\", "/").split("/"))
+            if parts[-3:-1] == here:
+                done.add(key)
+        return done
 
     @property
     def canon_dir(self) -> Path:
@@ -385,7 +413,7 @@ class Extraction:
                 # ! Forcing recomputes this generation, so its existing shards are
                 # superseded. Left in place they would be read alongside the new ones.
                 clear_shards(self.canon_dir)
-            done = set() if force else ledger.done_keys(STAGE)
+            done = set() if force else self._done_here(ledger)
 
             def commit(shard: SealedShard) -> None:
                 ledger.record_many(

@@ -286,3 +286,50 @@ def test_a_new_generation_does_not_read_the_old_one(corpus: CorpusSpec, tmp_path
         d.source.url.startswith("hf://datasets/example/other/")
         for d in iter_canon(workspace, "fixture", second.generation)
     )
+
+
+def test_a_profile_the_corpus_cannot_reach_leaves_its_generation(corpus: CorpusSpec) -> None:
+    """! Hashing every profile in the registry made adding es_boe's profile move
+    fr_legi to a new generation (2026-11-29). A corpus that names its profile is
+    identified by that profile alone; one that routes (`auto`) by all of them."""
+    from spec import Registry
+
+    full = default_registry()
+    fewer = Registry([p for p in full if p.ref != "es_boe@1.0"])
+    assert (
+        Extraction(corpus, workspace="ws", registry=full).generation
+        == Extraction(corpus, workspace="ws", registry=fewer).generation
+    )
+
+    routed = corpus.model_copy(deep=True)
+    routed.extract.profile = "auto"
+    assert (
+        Extraction(routed, workspace="ws", registry=full).generation
+        != Extraction(routed, workspace="ws", registry=fewer).generation
+    )
+
+
+def test_a_document_done_in_another_generation_is_extracted_again(
+    corpus: CorpusSpec, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """! The ledger is keyed by document, the corpus is read by generation. Skipping a
+    key finished in a superseded generation left fr_legi's new one with 3 documents of
+    121,463, and the build queued 6 chunks for embedding (2026-11-29)."""
+    import extract.run as extract_run
+
+    workspace = tmp_path / "ws"
+    first = Extraction(corpus, workspace=workspace)
+    first.run()
+    old = first.generation
+
+    # The canon version moves the generation and leaves every document's key alone.
+    monkeypatch.setattr(extract_run, "CANON_VERSION", "test-next")
+    second = Extraction(corpus, workspace=workspace)
+    report = second.run()
+
+    assert old != second.generation
+    assert report.extracted == 5
+    assert report.skipped_done == 0
+    assert len(list(iter_canon(workspace, "fixture", second.generation))) == 5
+    # And a third run in the same generation resumes as before.
+    assert Extraction(corpus, workspace=workspace).run().skipped_done == 5

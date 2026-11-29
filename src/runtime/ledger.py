@@ -87,6 +87,13 @@ class Ledger:
         )
         return {row["key"] for row in rows}
 
+    def done_shards(self, stage: str) -> dict[str, str | None]:
+        """Each finished key with the shard its artifact landed in."""
+        rows = self._db.execute(
+            "SELECT key, shard FROM entries WHERE stage = ? AND status = 'done'", (stage,)
+        )
+        return {row["key"]: row["shard"] for row in rows}
+
     def keys_with_status(self, stage: str, status: Status) -> set[str]:
         rows = self._db.execute(
             "SELECT key FROM entries WHERE stage = ? AND status = ?", (stage, status.value)
