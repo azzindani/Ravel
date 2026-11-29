@@ -266,6 +266,16 @@ class Queue:
             with contextlib.suppress(OSError):
                 lock.unlink()
 
+    def add(self, corpus: str, args: dict[str, Any]) -> None:
+        """Queue a corpus whose CPU stages are already saved, without re-running them.
+
+        ! Re-running them only to have `build --queue` re-check its ledgers cost minutes per
+        corpus while the GPU sat idle (2026-11-29); the caller checks the outputs exist."""
+        if self.preparing().get(corpus):
+            raise Busy(self.preparing_dir / f"{corpus}.lock", {"what": f"{corpus} preparing"})
+        with self.prepare(corpus, args):
+            pass
+
     def settle(self, entry: Entry, *, ok: bool, note: str = "", seconds: float = 0.0) -> None:
         self._dirs()
         data = {

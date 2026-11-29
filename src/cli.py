@@ -1490,6 +1490,68 @@ queue_app = typer.Typer(help="The embed queue: corpora whose CPU stages are save
 app.add_typer(queue_app, name="queue")
 
 
+@queue_app.command("add")
+def queue_add(
+    corpus_id: CorpusArg,
+    bundle_dir: Annotated[Path, typer.Option("--out", help="The bundle, to create.")],
+    workspace: WORKSPACE = Path("."),
+    base_url: Annotated[
+        str, typer.Option("--base-url", help="Embed through this endpoint (vLLM, TEI).")
+    ] = "",
+    concurrency: Annotated[int, typer.Option("--concurrency")] = 0,
+    batch_items: Annotated[int, typer.Option("--batch-items")] = 0,
+    batch_bytes: Annotated[int, typer.Option("--batch-bytes")] = 0,
+    dsn: Annotated[str, typer.Option("--dsn")] = "",
+) -> None:
+    """Queue a corpus whose CPU stages are already saved, without re-running them.
+
+    Checks the newest chunk generation has its sparse vocabulary (and its signals, where
+    the profile declares them), then queues it for `ravel queue run`. For a workspace that
+    already holds them; a corpus from nothing goes through `build --queue`.
+    """
+    from enrich.sparse_run import VOCAB_NAME, locate_sparse
+    from runtime.embed_queue import Busy, Queue
+    from runtime.shards import newest_generation
+
+    spec = CorpusSpec.find(corpus_id)
+    ws = Path(workspace)
+    if Path(bundle_dir).exists():
+        err.print(f"[red]{bundle_dir} exists · a bundle is sealed once, give a new --out[/red]")
+        raise typer.Exit(2)
+    chunks = newest_generation(ws / "chunks" / spec.id / "default")
+    if chunks is None:
+        err.print(f"[red]{spec.id}: no chunks in {ws} · run `build --queue`[/red]")
+        raise typer.Exit(1)
+    missing = []
+    if not (locate_sparse(ws, spec.id, "default", chunks.name) / VOCAB_NAME).is_file():
+        missing.append("sparse")
+    if (
+        _declares_signals(spec)
+        and not (ws / "signals" / spec.id / "default" / chunks.name).is_dir()
+    ):
+        missing.append("signals")
+    if missing:
+        err.print(
+            f"[red]{spec.id} {chunks.name}: no {', '.join(missing)} · run `build --queue`[/red]"
+        )
+        raise typer.Exit(1)
+    seal: dict[str, Any] = {
+        "bundle_dir": str(Path(bundle_dir).resolve()),
+        "workspace": str(ws.resolve()),
+        "base_url": base_url,
+        "concurrency": concurrency,
+        "batch_items": batch_items,
+        "batch_bytes": batch_bytes,
+        "dsn": dsn,
+    }
+    try:
+        Queue(ws).add(spec.id, seal)
+    except Busy as exc:
+        err.print(f"[red]{spec.id} is already preparing or queued · {exc}[/red]")
+        raise typer.Exit(1) from exc
+    out.print(f"{spec.id} {chunks.name} queued")
+
+
 @queue_app.command("run")
 def queue_run(
     workspace: WORKSPACE = Path("."),
