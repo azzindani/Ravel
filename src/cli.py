@@ -1467,8 +1467,13 @@ def _embed_and_seal(
     ws = Path(workspace)
     with _embed_slot(f"build {corpus_id}", wait=wait):
         if base_url:
-            step("verify the endpoint")
-            verify_backend_apart(corpus_id, workspace=ws, base_url=base_url)
+            done = _already_verified(corpus_id, ws, base_url)
+            if done is not None:
+                when = time.strftime("%H:%M", time.localtime(done["at"]))
+                step(f"endpoint verified at {when}, worst cosine {done['worst_cosine']:.5f}")
+            else:
+                step("verify the endpoint")
+                verify_backend_apart(corpus_id, workspace=ws, base_url=base_url)
         step("embed")
         embed_cmd(
             corpus_id,
@@ -1572,10 +1577,28 @@ def queue_run(
     from runtime.embed_queue import Entry, Queue
 
     q = Queue(workspace)
+    ahead: dict[str, Any] = {}
+
+    def check_next(current: str) -> None:
+        """The next corpus's endpoint check, on the CPU, while this one embeds."""
+        for e in q.ready():
+            if e.corpus == current or e.corpus in ahead or not e.args.get("base_url"):
+                continue
+            ws, url = Path(e.args["workspace"]), e.args["base_url"]
+            if _already_verified(e.corpus, ws, url) is None:
+                err.print(
+                    f"[dim]queue · checking {e.corpus}'s endpoint ahead, on the CPU[/dim]"
+                )
+                ahead[e.corpus] = verify_backend_ahead(e.corpus, workspace=ws, base_url=url)
+            return
 
     def run(entry: Entry) -> None:
         def step(name: str) -> None:
             err.print(f"[bold]queue {entry.corpus}[/bold] · {name}")
+
+        if entry.corpus in ahead:
+            ahead.pop(entry.corpus).wait()
+        check_next(entry.corpus)
 
         if Path(entry.args["bundle_dir"]).exists():
             raise RuntimeError(f"{entry.args['bundle_dir']} exists · a bundle is sealed once")
@@ -1996,14 +2019,25 @@ def verify_backend_cmd(
     reference_cfg = spec.embed.model_copy(
         update={"kind": "local", "base_url": None, **({"device": device} if device else {})}
     )
-    texts = sample_chunk_texts(spec, workspace, sample)
+    # Shortest first: batches of like length pad little, which is most of the CPU's time.
+    texts = sorted(sample_chunk_texts(spec, workspace, sample), key=len)
     queries = [
         "Siapa yang berwenang menetapkan tarif retribusi?",
         "Apa sanksi bagi yang tidak membayar pajak daerah?",
         "Berapa lama jangka waktu pengajuan keberatan?",
     ]
-    # ! A check beside a running embed hung vLLM (2026-11-29): it holds the lock as well.
-    with _embed_slot(f"verify-backend {spec.id}", wait=False):
+    # ! A check whose reference sat on the card beside a running embed hung vLLM
+    # (2026-11-29), so one on the GPU holds the embed lock. On the CPU it only sends 67
+    # texts to the endpoint, and runs beside an embed: the next corpus is checked while the
+    # current one embeds, and the GPU never waits for it.
+    on_gpu = (reference_cfg.device or "").startswith("cuda")
+    started = time.time()
+    slot = (
+        _embed_slot(f"verify-backend {spec.id}", wait=False)
+        if on_gpu
+        else contextlib.nullcontext()
+    )
+    with slot:
         result = compare_backends(
             build_embedder(serving_cfg),
             build_embedder(reference_cfg),
@@ -2012,6 +2046,9 @@ def verify_backend_cmd(
             floor=min_cosine,
         )
     out.print(result.describe())
+    err.print(f"[dim]checked in {time.time() - started:.0f}s[/dim]")
+    if result.passed and base_url:
+        _record_verified(spec.id, Path(workspace), base_url, result.min_cosine)
     if not result.passed:
         err.print(f"[red]worst: {result.worst_text!r}[/red]")
         err.print(
@@ -2026,6 +2063,70 @@ def _declares_signals(spec: CorpusSpec) -> bool:
     stage for one: called anyway, it stopped the id_reg_markdown build after its chunks,
     with nothing embedded (2026-11-29)."""
     return default_registry().get(spec.extract.profile).spec.signals is not None
+
+
+VERIFIED_FOR_HOURS = 24.0
+"""How long a passed endpoint check stands for the same endpoint and chunk generation."""
+
+
+def _verified_path(corpus_id: str, workspace: Path) -> Path:
+    return Path(workspace) / "state" / corpus_id / "verify-backend.json"
+
+
+def _chunk_generation(corpus_id: str, workspace: Path) -> str:
+    from runtime.shards import newest_generation
+
+    gen = newest_generation(Path(workspace) / "chunks" / corpus_id / "default")
+    return gen.name if gen is not None else ""
+
+
+def _record_verified(corpus_id: str, workspace: Path, base_url: str, worst: float) -> None:
+    path = _verified_path(corpus_id, workspace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    note = {
+        "base_url": base_url,
+        "chunks": _chunk_generation(corpus_id, workspace),
+        "worst_cosine": worst,
+        "at": time.time(),
+    }
+    path.write_text(json.dumps(note, indent=2), encoding="utf-8")
+
+
+def _already_verified(corpus_id: str, workspace: Path, base_url: str) -> dict[str, Any] | None:
+    """The passed check for this endpoint and these chunks, if it is recent enough."""
+    try:
+        note: dict[str, Any] = json.loads(
+            _verified_path(corpus_id, workspace).read_text(encoding="utf-8")
+        )
+    except OSError, ValueError:
+        return None
+    fresh = time.time() - float(note.get("at", 0)) < VERIFIED_FOR_HOURS * 3600
+    same = note.get("base_url") == base_url and note.get("chunks") == _chunk_generation(
+        corpus_id, workspace
+    )
+    return note if fresh and same else None
+
+
+def verify_backend_ahead(corpus_id: str, *, workspace: Path, base_url: str) -> Any:
+    """Start the endpoint check for a corpus in the background, on the CPU (a Popen)."""
+    import subprocess
+
+    from runtime.embed_queue import HELD_ENV
+
+    argv = [
+        sys.executable,
+        "-c",
+        "from cli import app; app()",
+        "verify-backend",
+        corpus_id,
+        "--workspace",
+        str(workspace),
+        "--base-url",
+        base_url,
+        "--device",
+        "cpu",
+    ]
+    return subprocess.Popen(argv, env={**os.environ, HELD_ENV: "1"})
 
 
 def verify_backend_apart(corpus_id: str, *, workspace: Path, base_url: str) -> None:
