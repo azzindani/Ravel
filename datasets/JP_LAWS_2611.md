@@ -119,9 +119,40 @@ Location: {heading_path}
 | served by | vLLM, checked against the `transformers` reference before the run (min cosine 0.99999) |
 
 The vectors are unit length, so cosine similarity is a dot product. They are in the same
-space as `Azzindani/CA_LAWS_2611` and `Azzindani/US_CFR_2611`, so one index can hold all three.
+space as `Azzindani/CA_LAWS_2611`, `Azzindani/US_CFR_2611`, `Azzindani/DE_LAWS_2611` and
+`Azzindani/EU_LAWS_2611`, so one index can hold all five.
 Five random rows, re-embedded through vLLM from the template above, reproduce their stored
 vector at cosine 1.00000 (rebuilt 2026-11-29).
+
+## Technical details
+
+| | |
+|---|---|
+| build | Ravel bundle `24473257cb22`, manifest SHA-256 `3adce34413a5b74d…`, source manifest `15cc6df2fadd5457…`; chunker `markup 1.2`, profile `jp_law@1.0` |
+| size | 519,066 chunks, 8,994 laws, 116,420,888 tokens (Qwen3) |
+| chunk length (Qwen3 tokens) | median 82 · p90 494 · p99 2,806 · max 33,928 |
+| over the budget | 114 chunks are longer than 4,096 tokens: a single paragraph or table row with nowhere to split. 17 of them are longer than 8,192 |
+| files | `data/train-*.parquet`, 4 shards; `embedding` is a fixed-size list of 1,024 float16 |
+| sparse index | the build also fits BM25 (20,000 terms, k1 1.5, b 0.75, over 519,066 chunks) for hybrid search. It is not in this dataset |
+| served | loaded into PostgreSQL with pgvector and served by [Vera](https://github.com/azzindani/Vera): 260 routing clusters. Its startup canary re-embeds a stored chunk and got cosine 1.00000 (2026-11-29) |
+| spot check | through Vera, `労働時間の上限` puts 労働基準法 第三十二条の四 (Labour Standards Act, Art. 32-4) in the top 2 |
+
+### Use
+
+```python
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
+import numpy as np
+
+ds = load_dataset("Azzindani/JP_LAWS_2611", split="train")
+model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
+"
+                  "Query: 労働時間の上限"], normalize_embeddings=True)
+E = np.asarray(ds["embedding"], dtype=np.float32)          # 519,066 x 1,024
+for i in np.argsort(-(E @ q[0]))[:5]:
+    print(ds[int(i)]["identifier"], "·", ds[int(i)]["source_url"])
+```
 
 ## How it was built
 

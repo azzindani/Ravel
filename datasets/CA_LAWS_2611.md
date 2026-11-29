@@ -137,7 +137,39 @@ Location: {heading_path}
 
 The vectors are unit length, so cosine similarity is a dot product. Five random rows,
 re-embedded through vLLM from the template above, reproduce their stored vector at cosine
-1.00000 (rebuilt 2026-11-29).
+1.00000 (rebuilt 2026-11-29). They are in the same space as `Azzindani/US_CFR_2611`,
+`Azzindani/JP_LAWS_2611`, `Azzindani/DE_LAWS_2611` and `Azzindani/EU_LAWS_2611`, so one
+index can hold all five.
+
+## Technical details
+
+| | |
+|---|---|
+| build | Ravel bundle `871977314a1e`, manifest SHA-256 `a1cf8a04775d47e0…`, source manifest `fe96cbd9891893dd…`; chunker `markup 1.2`, profile `ca_laws@1.0` |
+| size | 154,094 chunks, 5,874 Acts and regulations, 33,272,400 tokens (Qwen3) |
+| chunk length (Qwen3 tokens) | median 79 · p90 436 · p99 3,824 · max 14,291 |
+| over the budget | 4 chunks are longer than 4,096 tokens: a single paragraph or table row with nowhere to split. 1 of them is longer than 8,192 |
+| files | `data/train-*.parquet`, 2 shards; `embedding` is a fixed-size list of 1,024 float16 |
+| sparse index | the build also fits BM25 (20,000 terms, k1 1.5, b 0.75, over 153,999 chunks) for hybrid search. It is not in this dataset |
+| served | loaded into PostgreSQL with pgvector and served by [Vera](https://github.com/azzindani/Vera): 77 routing clusters. Its startup canary re-embeds a stored chunk and got cosine 1.00000 (2026-11-29) |
+| spot check | through Vera, `eligibility for employment insurance benefits` returns the Employment Insurance Act (`E-5.6`) first |
+
+### Use
+
+```python
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
+import numpy as np
+
+ds = load_dataset("Azzindani/CA_LAWS_2611", split="train")
+model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
+"
+                  "Query: eligibility for employment insurance benefits"], normalize_embeddings=True)
+E = np.asarray(ds["embedding"], dtype=np.float32)          # 154,094 x 1,024
+for i in np.argsort(-(E @ q[0]))[:5]:
+    print(ds[int(i)]["identifier"], "·", ds[int(i)]["source_url"])
+```
 
 ## How it was built
 

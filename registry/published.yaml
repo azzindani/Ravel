@@ -40,10 +40,14 @@ published:
     commit: f63dd55
     files:
       registry/dialects/legi@1.0.yaml: 6e9b4262369258f8f22cd84aec62063e30820aac78ed5f083e637fd8caca0c60
+  - dataset: Azzindani/EU_LAWS_2611
+    commit: 2a446e5
+    files:
+      registry/dialects/eu_formex@1.0.yaml: bab08478a6993f864d941fe3adf2d7bed0de5806756ab463b10f413e64042393
   # The vector space of every dataset above, declared once since 2026-11-22: the copied
   # `embed:` blocks it replaced resolved to exactly these fields (fingerprint
   # 2231c38c768a08c7).
-  - dataset: CA_LAWS_2611, US_CFR_2611, ID_REG_RAG_2611, JP_LAWS_2611, DE_LAWS_2611, FR_LAWS_2611 (the embedding space)
+  - dataset: CA_LAWS_2611, US_CFR_2611, ID_REG_RAG_2611, JP_LAWS_2611, DE_LAWS_2611, FR_LAWS_2611, EU_LAWS_2611 (the embedding space)
     commit: a0c75f1
     files:
       registry/embedders/qwen3-embedding-0.6b@1.0.yaml: aa28cd0cb8d104970c0145cfb37ebbad7b0e617bb70329a184ae2bfbb0e70d37

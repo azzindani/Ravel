@@ -148,12 +148,42 @@ Location: {heading_path}
 | queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it
 Query: ` (the model card's format) |
 | precision | float16 |
-| space | the same as [`Azzindani/CA_LAWS_2611`](https://huggingface.co/datasets/Azzindani/CA_LAWS_2611) (embedder fingerprint `2231c38c768a08c7`): one index can hold both |
+| space | the same as [`Azzindani/CA_LAWS_2611`](https://huggingface.co/datasets/Azzindani/CA_LAWS_2611) (embedder fingerprint `2231c38c768a08c7`), and as `JP_LAWS_2611`, `DE_LAWS_2611` and `EU_LAWS_2611`: one index can hold all five |
 
 The vectors are unit length, so cosine similarity is a dot product. Five random rows,
 re-embedded from the template above through vLLM, reproduce their stored vector at cosine
 1.00000 (rebuilt 2026-11-29); before the run, vLLM agreed with the `transformers` reference
 at min cosine 0.99999.
+
+## Technical details
+
+| | |
+|---|---|
+| build | Ravel bundle `f9a7209bdb4c`, manifest SHA-256 `272186bba4896139…`, source manifest `c187ffbd77c237cc…`; chunker `markup 1.2`, profile `us_cfr@1.0` |
+| size | 275,628 chunks, 246 volumes, 157,796,454 tokens (Qwen3) |
+| chunk length (Qwen3 tokens) | median 216 · p90 1,473 · p99 4,017 · max 47,673 |
+| over the budget | 110 chunks are longer than 4,096 tokens: a single paragraph or table row with nowhere to split. 66 of them are longer than 8,192 |
+| files | `data/train-*.parquet`, 6 shards; `embedding` is a fixed-size list of 1,024 float16 |
+| sparse index | the build also fits BM25 (20,000 terms, k1 1.5, b 0.75, over 275,614 chunks) for hybrid search. It is not in this dataset |
+| served | loaded into PostgreSQL with pgvector and served by [Vera](https://github.com/azzindani/Vera): 138 routing clusters. Its startup canary re-embeds a stored chunk and got cosine 1.00000 (2026-11-29) |
+| spot check | through Vera, `shipping papers requirements for hazardous materials` returns 49 CFR Part 172 first and § 177.8 second |
+
+### Use
+
+```python
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
+import numpy as np
+
+ds = load_dataset("Azzindani/US_CFR_2611", split="train")
+model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
+"
+                  "Query: shipping papers requirements for hazardous materials"], normalize_embeddings=True)
+E = np.asarray(ds["embedding"], dtype=np.float32)          # 275,628 x 1,024
+for i in np.argsort(-(E @ q[0]))[:5]:
+    print(ds[int(i)]["identifier"], "·", ds[int(i)]["source_url"])
+```
 
 ## How it was built
 

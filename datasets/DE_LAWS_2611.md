@@ -122,10 +122,40 @@ Location: {heading_path}
 | served by | vLLM, checked against the `transformers` reference before the run (min cosine 0.99999) |
 
 The vectors are unit length, so cosine similarity is a dot product. They are in the same
-space as `Azzindani/CA_LAWS_2611`, `Azzindani/US_CFR_2611` and `Azzindani/JP_LAWS_2611`, so
-one index can hold all four.
+space as `Azzindani/CA_LAWS_2611`, `Azzindani/US_CFR_2611`, `Azzindani/JP_LAWS_2611` and
+`Azzindani/EU_LAWS_2611`, so one index can hold all five.
 Five random rows, re-embedded through vLLM from the template above, reproduce their stored
 vector at cosine 1.00000 (rebuilt 2026-11-29).
+
+## Technical details
+
+| | |
+|---|---|
+| build | Ravel bundle `7fda896af0de`, manifest SHA-256 `576bc48bf2530049…`, source manifest `4f62327ea1d916e0…`; chunker `markup 1.2`, profile `de_gii@1.0` |
+| size | 126,041 chunks, 6,146 laws and ordinances, 53,038,291 tokens (Qwen3) |
+| chunk length (Qwen3 tokens) | median 197 · p90 970 · p99 3,979 · max 21,907 |
+| over the budget | 14 chunks are longer than 4,096 tokens: a single paragraph or table row with nowhere to split. 3 of them are longer than 8,192 |
+| files | `data/train-*.parquet`, 2 shards; `embedding` is a fixed-size list of 1,024 float16 |
+| sparse index | the build also fits BM25 (20,000 terms, k1 1.5, b 0.75, over 124,526 chunks) for hybrid search. It is not in this dataset |
+| served | loaded into PostgreSQL with pgvector and served by [Vera](https://github.com/azzindani/Vera): 63 routing clusters. Its startup canary re-embeds a stored chunk and got cosine 1.00000 (2026-11-29) |
+| spot check | through Vera, `Kündigungsfrist bei Arbeitsverhältnissen` returns `§ 621 BGB` first |
+
+### Use
+
+```python
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
+import numpy as np
+
+ds = load_dataset("Azzindani/DE_LAWS_2611", split="train")
+model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
+"
+                  "Query: Kündigungsfrist bei Arbeitsverhältnissen"], normalize_embeddings=True)
+E = np.asarray(ds["embedding"], dtype=np.float32)          # 126,041 x 1,024
+for i in np.argsort(-(E @ q[0]))[:5]:
+    print(ds[int(i)]["identifier"], "·", ds[int(i)]["source_url"])
+```
 
 ## How it was built
 
