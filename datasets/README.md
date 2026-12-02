@@ -17,7 +17,7 @@ never generated at publish time.
 | `DE_LAWS_2611` | `de_gii` | published, with embeddings |
 | `EU_LAWS_2611` | `eu_lex` | published, with embeddings |
 | `ES_LAWS_2611` | `es_boe` | published without embeddings (2026-11-29); they follow once embedded |
-| `US_FR_2611` | `us_fr` | published without embeddings (2026-11-29); they follow once embedded |
+| `US_FR_2611` | `us_fr` | published, with embeddings (2026-12-02) |
 | `ID_REG_RAG_2611` | `id_reg_markdown` | published, with embeddings (from bundle v6: `ravel publish --bundle`) |
 
 On publishing, add the registry files the dataset was built with to
