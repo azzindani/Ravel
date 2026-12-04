@@ -1095,6 +1095,9 @@ def export_cmd(
     snapshot = root / spec.sources.snapshot if spec.sources.snapshot else None
     vector_dir: Path | None = None
     chunk_dir: Path | None = None
+    # A profile that declares no signals has no sidecar to join (`ravel signals` refuses it).
+    if default_registry().get(spec.extract.profile).spec.signals is None:
+        signals = False
     if bundle is not None:
         # ! A bundle is sealed: its manifest names every file. One without a manifest is a
         # directory that happens to hold parquet, and is refused.
