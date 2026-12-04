@@ -127,6 +127,12 @@ ravel signals no_lovdata -w $W                     # 27 s
 | `article_references` | 40,817 (34.9%) |
 | `amendments` | 45,943 (39.3%) |
 
-✗ Not yet embedded, published or loaded into Vera: queued behind the corpora already
-embedding (`ravel build no_lovdata --no-fetch -w work/std … --queue`). No eval set exists
-yet: "determined, ✗ measured".
+```bash
+ravel build no_lovdata --no-fetch -w work/std --out work/std/bundles/no_lovdata   --base-url http://localhost:8000/v1 --queue      # sparse (20,000 terms), verify-backend
+                                                   # (min cosine 1.00000), queued #4
+ravel publish no_lovdata -w work/std --repo Azzindani/NO_LAWS_2612 --no-vectors
+```
+
+Published without vectors as `Azzindani/NO_LAWS_2612` (card: `datasets/NO_LAWS_2612.md`),
+Hub commit 706cd07: 116,807 rows and 33 columns read back from the parquet metadata. ✗ Not
+yet embedded or loaded into Vera. No eval set exists yet: "determined, ✗ measured".

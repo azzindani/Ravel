@@ -1,0 +1,163 @@
+---
+license: other
+license_name: nlod-2.0
+license_link: https://data.norge.no/nlod/en/2.0
+language:
+  - "no"
+  - nb
+  - nn
+pretty_name: Norwegian laws and central regulations in force (Lovdata, 2026-12-04)
+size_categories:
+  - 100K<n<1M
+task_categories:
+  - text-retrieval
+  - feature-extraction
+  - question-answering
+tags:
+  - legal
+  - regulations
+  - legislation
+  - norway
+  - norwegian
+  - rag
+  - embeddings
+configs:
+  - config_name: default
+    data_files:
+      - split: train
+        path: data/train-*.parquet
+---
+
+# Norwegian laws and central regulations in force (Lovdata), snapshot 2026-12-04
+
+Every Norwegian law in force and every central regulation in force, consolidated with its
+amendments, in Norwegian, as Stiftelsen Lovdata publishes them through its keyless
+[public data API](https://api.lovdata.no/) (`gjeldende-lover` and
+`gjeldende-sentrale-forskrifter`). The data is split into retrieval-ready chunks. Each chunk
+carries its citation, the text it belongs to, its location in that text and the URL it was
+read from, plus the laws, regulations, EEA acts and provisions it cites.
+
+- **116,807 chunks** from **5,924 texts**: 752 laws (`lov`) and 5,172 regulations
+  (`forskrift`; the regulations archive also holds delegations, instructions and Storting
+  resolutions).
+- By unit: 96,972 provision chunks (`§ 22`, `Artikkel 6`), 18,352 chunks of text a part,
+  chapter or annex holds itself, and 1,483 chunks of a text's own text outside these.
+- **One chunk per provision.** A provision is split only when it is longer than 4,096
+  tokens, counted in the embedder's own tokenizer (Qwen3); 1,552 chunks are one part of
+  several. Every corpus in this family is built to the same standard (Ravel
+  `docs/pipeline/STANDARD.md`).
+- Every chunk has a citation (`identifier`, e.g. `LOV-2005-05-20-28 § 22`), by Lovdata's
+  own id of the text: unique where short titles are not.
+- The text is the wording in force on 2026-12-04. Wording Lovdata prints as not yet in
+  force (`§ 6 skal lyde:`) is left out; a repealed provision is kept only where it prints
+  its repeal note (`Opphevet ved lov 25 juni 1965 nr. 1.`).
+
+**Not the official text.** The official publication is Norsk Lovtidend.
+
+## Columns
+
+| column | example | meaning |
+|---|---|---|
+| `identifier` | `LOV-2005-05-20-28 § 22` · `FOR-2010-02-17-187 RÅDSFORORDNING (EF) nr. 1924/2006 Artikkel 1` · `LOV-1999-05-21-30 emkn Protokoll nr. 4 Art 2` | the citation of the provision or section the chunk is from. An EEA act or a protocol printed in full is cited within it, since its articles number from 1 again |
+| `body` | `Forsett foreligger når noen begår en handling som dekker gjerningsbeskrivelsen i et straffebud ...` | the text, verbatim from the XHTML; a list item opens with its letter (`a. med hensikt,`), the amendment note and footnotes follow |
+| `part_n`, `part_of` | `1`, `3` | a provision longer than 4,096 tokens is split on paragraph boundaries; 1,552 chunks are one part of several |
+| `heading_path` | `Lov om straff (straffeloven) › Første del. Alminnelige bestemmelser › Kapittel 3. Grunnvilkår for straffansvar › § 22. Forsett` | full location, joined by ` › ` |
+| `regulation_type` | `lov`, `forskrift` | from Lovdata's `refid` |
+| `regulation_number` | `LOV-2005-05-20-28`, `FOR-2016-04-15-370` | Lovdata's id of the text (100%) |
+| `about` | `Lov om straff (straffeloven)` | the title (100%) |
+| `year` | `2005` | of the id: the day it was given, ✗ the day it came into force |
+| `effective_date` | `2015-10-01` | the first date the text states it came into force (97.6%); a text in force in stages states several |
+| `enacting_body` | `Justis- og beredskapsdepartementet` | the ministry that administers it (100%) |
+| `chapter` | `Første del. Alminnelige bestemmelser` | the outermost part or chapter the chunk is in, where the text has one (82.0%) |
+| `article` | `§ 22` | the provision (83.0%) |
+| `locator_section` | `§ 22. Forsett` | the chunk's own heading |
+| `source_url` | `https://api.lovdata.no/v1/publicData/get/gjeldende-lover.tar.bz2#nl/nl-20050520-028.xml` | the archive the text was read from, and the file in it |
+| `source_sha256` | | SHA-256 of the XHTML file |
+| `source_title` | `nl-20050520-028` | the file |
+| `attrs` | `{"unit": "article"}` | JSON: `law`, `article`, `division1`-`division7` (parts, chapters, annexes, nested up to seven deep) |
+| `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the text, token count (Qwen3's tokenizer) |
+| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `no_lovdata@1.0` | how it was built |
+| `locator_page` | | empty: not read from this source |
+
+**No `embedding` column yet.** This version is the text, citations and signals. The vectors
+are being computed and will be added as a new commit of this dataset, with the same rows
+and ids (see Embeddings).
+
+### Signals
+
+Read from each chunk's own text by a rule declared in the profile. A list is distinct, in
+order of first appearance; an empty list means none was found.
+
+| column | type | example | share of chunks |
+|---|---|---|---|
+| `law_references` | list | `["lov 16. juni 2023 nr. 40"]`: laws cited by date and number | 15.0% |
+| `regulation_references` | list | `["forskrift 16. juni 2023 nr. 898"]`: regulations cited the same way | 35.3% |
+| `eu_references` | list | `["dir 2005/36"]`, `["forordning 2016/679"]`: EU and EEA acts | 5.6% |
+| `article_references` | list | `["§ 22"]`: provisions cited by number | 34.9% |
+| `amendments` | text | `Endret ved lover 17 juni 2005 nr. 90 (ikr. 1 jan 2008 ...)`: the provision's amendment history as Lovdata prints it | 39.3% |
+
+`sources/manifest.jsonl` lists every file used (path, URL, bytes, SHA-256), and
+`sources/current.txt` is the snapshot list.
+
+## Not included
+
+- Norsk Lovtidend (the gazette as published, every amending act included): it would repeat
+  the consolidated text.
+- Local regulations, and earlier wordings of a provision.
+- Images (111 texts hold one or more; they have no text).
+
+## Embeddings
+
+**Not in this version.** They are queued on the build machine and will be added in a later
+commit. Each chunk's `embedding` will be the vector of exactly this text:
+
+```
+Citation: {identifier}
+Location: {heading_path}
+
+{body}
+```
+
+| | |
+|---|---|
+| model | [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) at revision `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` |
+| pooling | last token, left padding, L2-normalised; max length 8,192 tokens |
+| documents | embedded bare, no instruction |
+| queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it\nQuery: ` (the model card's format) |
+| precision | float16 |
+| served by | vLLM, checked against the `transformers` reference (float32, on the CPU) on this corpus's chunks: min cosine 1.00000 |
+
+The vectors will be unit length, in the same space as the other datasets of this family
+(`Azzindani/CA_LAWS_2611`, `US_CFR_2611`, `JP_LAWS_2611`, `DE_LAWS_2611`, `EU_LAWS_2611`,
+`FR_LAWS_2611`, `ES_LAWS_2611`, `US_FR_2611`), so one index can hold them all.
+
+## Technical details
+
+| | |
+|---|---|
+| build | chunks `08750b3bd201`; chunker `markup 1.2`, profile `no_lovdata@1.0`, dialect `lovdata@1.0` |
+| size | 116,807 chunks, 5,924 texts, 36,297,329 tokens (Qwen3) |
+| chunk length (Qwen3 tokens) | median 174 · p90 609 · p99 3,772 · max 8,583 |
+| over the budget | 4 chunks are longer than 4,096 tokens, 2 longer than 8,192: single paragraphs or table rows with nowhere to split |
+| files | `data/train-*.parquet` |
+| sparse index | the build also fits BM25 for hybrid search. It is not in this dataset |
+
+## How it was built
+
+Built with [Ravel](https://github.com/azzindani/Ravel):
+
+```
+ravel sources fetch no_lovdata  # the API's list, then the two archives: 27.4 MB, 5,927 texts
+ravel build no_lovdata --no-fetch -w work/std --out work/std/bundles/no_lovdata --base-url http://localhost:8000/v1 --queue
+                                # extract (5,924, 3 empty, 0 failed) · chunk (markup, no_lovdata@1.0, 4,096 Qwen3 tokens)
+                                # · signals · sparse · verify-backend, then queued for embed (vLLM)
+ravel publish no_lovdata -w work/std --repo Azzindani/NO_LAWS_2612 --no-vectors   # this version: chunks, signals
+```
+
+There is no code specific to Norway. Every element name, heading rule and number pattern is
+declared in YAML (`registry/dialects/lovdata@1.0.yaml`), and the citation forms and the
+signal patterns are in the profile (`registry/profiles/no_lovdata@1.0.yaml`). The method is
+in Ravel's `docs/sources/SOURCE_NO_LOVDATA.md`.
+
+Contains data under the Norwegian licence for Open Government data (NLOD) 2.0, made
+available by Stiftelsen Lovdata.

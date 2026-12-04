@@ -53,6 +53,12 @@ published:
     commit: 019150c
     files:
       registry/dialects/gpo_fr@1.0.yaml: 5951f71d73f440275f68340e23c2161f4af4487a2469191be75f5b89eb7e883d
+  # Published 2026-12-04 without vectors (`--no-vectors`); the vectors follow as a commit.
+  - dataset: Azzindani/NO_LAWS_2612
+    commit: ee78272
+    files:
+      registry/dialects/lovdata@1.0.yaml: f6fe3081f3873a26657a4bd998e1d98643797c23631db973f6de75f80839dea2
+      registry/profiles/no_lovdata@1.0.yaml: 4d0fc415adb8ab6eefac21f0c00d6e41a297e6a933b59ca35db740603ec4cf7b
   # The vector space of every dataset above, declared once since 2026-11-22: the copied
   # `embed:` blocks it replaced resolved to exactly these fields (fingerprint
   # 2231c38c768a08c7).
