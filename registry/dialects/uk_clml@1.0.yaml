@@ -1,0 +1,220 @@
+id: uk_clml
+version: "1.0"
+title: Crown Legislation Markup Language (legislation.gov.uk, revised UK legislation)
+description: >
+  One UK Act per file, at its latest revision, as legislation.gov.uk serves it
+  (`.../ukpga/2010/15/2026-10-30/data.xml`, docs/sources/SOURCE_UK_LEGISLATION.md), in CLML.
+  `Primary` holds `PrimaryPrelims` (title, chapter number, long title, date), `Body` and
+  `Schedules`. The body nests `Part` › `Chapter` › `Pblock` (a cross-heading) › `P1group`
+  (a section: its `Title` and its `P1`); a `P1` without a group is a section with no
+  heading. `P2`..`P5` are subsections and paragraphs, numbered by `Pnumber`. A revision's
+  annotations (`Commentaries`, `F1 Words substituted by ...`) are kept apart from the text
+  and pointed at by `CommentaryRef`; they are not read. `BlockAmendment` is text inserted
+  into another Act, and is quoted. Read by the `xml` extractor; an element not named here
+  is still read for its text and named in `extraction.warnings`.
+
+# CLML, its tables (XHTML) and its metadata (Dublin Core, legislation.gov.uk's own) are
+# four namespaces: named by their local name, or `ukm_`, `dc_`.
+namespaces:
+  http://www.legislation.gov.uk/namespaces/legislation: ""
+  http://www.w3.org/1999/xhtml: ""
+  http://www.legislation.gov.uk/namespaces/metadata: ukm
+  http://purl.org/dc/elements/1.1/: dc
+  http://purl.org/dc/terms/: dct
+  http://www.w3.org/2005/Atom: atom
+  http://www.w3.org/1998/Math/MathML: math
+
+document:
+  # ! The root picks the dialect before the namespaces are read.
+  detect: {root: '^\{http://www\.legislation\.gov\.uk/namespaces/legislation\}Legislation$'}
+  date: ['ukm_Metadata/ukm_PrimaryMetadata/ukm_EnactmentDate@Date']
+  dated_unit: law
+  # The title and the chapter number are the law's heading and attributes, ✗ its text.
+  drop:
+    - 'Primary/PrimaryPrelims/Title'
+    - 'Primary/PrimaryPrelims/Number'
+    # `SCHEDULES`: the heading of the schedules, not a schedule.
+    - 'Primary/Schedules/Title'
+  empty_when_bare: ['Primary/Body']
+
+units:
+  tags:
+    Legislation: law
+    Part: part
+    Chapter: chapter
+    Pblock: crossheading
+    PsubBlock: subheading
+    P1group: section
+    P1: section
+    Schedule: schedule
+  inside:
+    # The `P1` of a `P1group` is that section's text.
+    section: {section: ""}
+    # In a schedule a `P1` is a paragraph (`Sch. 1 para. 3`), and its Parts are its own.
+    schedule: {section: paragraph, part: schedule_part, chapter: schedule_chapter}
+    paragraph: {section: ""}
+  attrs:
+    law:
+      # `Equality Act 2010`: its short title, as the Act is cited.
+      title: ['ukm_Metadata/dc_title']
+      # `15` of `2010 c. 15`: the chapter, numbered within its year. ! ✗ the printed
+      # `<Number>1978 c.47</Number>`, which spaces it as each era printed it.
+      chapter: ['ukm_Metadata/ukm_PrimaryMetadata/ukm_Number@Value']
+      year: ['ukm_Metadata/ukm_PrimaryMetadata/ukm_Year@Value']
+      uri: ['.@IdURI']
+    section: &provision
+      # `12A`: stated apart from the heading, which prints the title.
+      marker: ['P1/Pnumber', 'Pnumber']
+    paragraph: *provision
+
+headings:
+  default:
+    first: [Title]
+  law:
+    path: ['ukm_Metadata/dc_title']
+  # `PART 1` + `Preliminary`; `Chapter I` + `Introductory`.
+  part: &numbered
+    join: [[Number], [Title]]
+  chapter: *numbered
+  schedule_part: *numbered
+  schedule_chapter: *numbered
+  # `1` + `Entitlement to contribution.` The number is the P1's, read and taken.
+  section: &provision_heading
+    join: [['P1/Pnumber', Pnumber], [Title]]
+    take: true
+  paragraph: *provision_heading
+  # `SCHEDULE 1` + `Disability: supplementary provision`.
+  schedule:
+    join: [[Number], ['TitleBlock/Title']]
+    take: true
+
+labels:
+  default:
+    pattern: '^(?P<marker>(?i:part|chapter|schedule)\s+[\dA-Z]+[A-Z]*)\s*(?P<name>.*)$'
+    number: '(?P<number>[\dA-Z]+[A-Z]*)$'
+  law:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  crossheading:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  subheading:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  section: &provision_label
+    pattern: '^(?P<marker>[A-Z]{0,2}\d+[A-Z]*)\.?\s*(?P<name>.*)$'
+    number: '^(?P<number>.+)$'
+  paragraph: *provision_label
+
+# A section repealed whole prints its heading and `. . .` (`24ZH Power of Certification
+# Officer to require production of documents etc` then `. . .`): counted, not emitted.
+reserved:
+  pattern: '^\s*(?:\.\s*){3,}$'
+  body: '(?:\.\s*){3,}'
+  never: [law]
+
+skip:
+  - ukm_Metadata
+  - Commentaries
+  # Other extents' wording of a provision, pointed at by `AltVersionRefs`: the text read
+  # is the one the Act prints first.
+  - Versions
+  - Resources
+  - Contents
+  - MarginNotes
+  - Footnotes
+
+graphics: [Image, Figure, math_math]
+
+leaves:
+  - Text
+  - Pnumber
+  - DateText
+  - LongTitle
+  - Title
+  - Number
+  - Reference
+
+containers:
+  Primary: ""
+  PrimaryPrelims: ""
+  PrimaryPreamble: ""
+  IntroductoryText: ""
+  EnactingText: ""
+  DateOfEnactment: ""
+  Body: ""
+  Schedules: ""
+  ScheduleBody: ""
+  TitleBlock: ""
+  P1para: ""
+  P2: ""
+  P2para: ""
+  P3: ""
+  P3para: ""
+  P4: ""
+  P4para: ""
+  P5: ""
+  P5para: ""
+  P6: ""
+  P6para: ""
+  P: ""
+  Para: ""
+  BlockText: ""
+  AppendText: ""
+  UnorderedList: ""
+  OrderedList: ""
+  ListItem: ""
+  Group: ""
+  Tabular: ""
+  Formula: ""
+  BlockAmendment: ""
+  BlockExtract: ""
+  SignedSection: ""
+  Signatory: ""
+  Signee: ""
+  PersonName: ""
+  JobTitle: ""
+  Department: ""
+  LSseal: ""
+
+quoted: [BlockAmendment, BlockExtract]
+quotes_run_on: false
+
+inline:
+  - Addition
+  - Substitution
+  - Repeal
+  - Citation
+  - CitationSubRef
+  - InternalLink
+  - ExternalLink
+  - Term
+  - Definition
+  - Emphasis
+  - Strong
+  - Underline
+  - SmallCaps
+  - Superior
+  - Inferior
+  - Abbreviation
+  - Acronym
+  - Character
+  - InlineAmendment
+  - InlineExtract
+  - Span
+  - CommentaryRef
+  - MarginNoteRef
+  - FootnoteRef
+  - Uppercase
+  - Expanded
+
+text:
+  superscript: [Superior]
+  drop: [CommentaryRef, MarginNoteRef, FootnoteRef]
+
+# A subsection's number opens its first paragraph, printed `(1)`, `(a)`, `(i)`.
+label:
+  tags: [Pnumber]
+  suffix: ""
+  max_chars: 12
+  format: "({})"
+
+tables:
+  elements: {table: html}

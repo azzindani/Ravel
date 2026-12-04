@@ -115,12 +115,14 @@ class Units(_Base):
     #: provisions (`<SupplProvision>`, 附則) hold `<Article>`s numbered from 第一条 again; read
     #: as `article` they would cite as the law's own first article. `{suppl: {article:
     #: suppl_article}}` makes them a unit of their own, with its own heading and citation.
+    #: `""` reads it as no unit there: CLML's `<P1>` inside a `<P1group>` is that section's
+    #: text (`{section: {section: ""}}`), while a `<P1>` with no group is a section.
     inside: dict[str, dict[str, str]] = Field(default_factory=dict)
 
     def names(self) -> set[str]:
         named = set(self.by_attr.values.values()) if self.by_attr else set()
         flat = set(self.flat.values.values()) if self.flat else set()
-        renamed = {target for rules in self.inside.values() for target in rules.values()}
+        renamed = {t for rules in self.inside.values() for t in rules.values() if t}
         return set(self.tags.values()) | named | flat | renamed
 
 
@@ -184,6 +186,9 @@ class Reserved(_Base):
     ignore: list[str] = Field(default_factory=list)
     #: Units never treated as reserved, however empty.
     never: list[str] = Field(default_factory=list)
+    #: A unit whose text past its heading is all this, in full: CLML prints a repealed
+    #: section as its heading and `. . .`. ! Left out of the dump while unset.
+    body: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
     _pattern = field_validator("pattern")(_regex)
 
@@ -314,6 +319,10 @@ class Label(_Base):
     tags: list[str] = Field(default_factory=list)
     suffix: str = ":"
     max_chars: int = 40
+    #: How the label is printed: CLML's `<Pnumber>1</Pnumber>` of a subsection is printed
+    #: `(1)` by the stylesheet, so `format: "({})"` with `suffix: ""`. ! Left out of the
+    #: dump while `{}`: no other dialect's hash moves.
+    format: str = Field(default="{}", exclude_if=lambda v: v == "{}")
 
 
 class Tables(_Base):
@@ -396,6 +405,16 @@ class XmlDialect(_Base):
     #: Elements named by an attribute as well as their tag (`Names`). ! Left out of the dump
     #: while unset: no other dialect's hash moves.
     names: Names | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: Namespace URI -> the prefix its elements are named with, `prefix_local`; `""` names
+    #: them by their local name alone. CLML puts every element in
+    #: `http://www.legislation.gov.uk/namespaces/legislation`, its tables in XHTML and its
+    #: metadata in Dublin Core: with this map the dialect says `P1`, `td`, `dc_title`, ✗
+    #: `{http://www.legislation.gov.uk/namespaces/legislation}P1`. Applied after the root
+    #: picks the dialect, before any other rule. An element of a namespace not listed keeps
+    #: its qualified tag, and is counted as unknown if the walk meets it. ! `_`, ✗ `:`:
+    #: ElementTree reads `dc:title` in a path as a prefix to look up. Left out of the dump
+    #: while unset.
+    namespaces: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
     @property
     def ref(self) -> str:

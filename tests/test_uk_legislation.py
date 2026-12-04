@@ -1,15 +1,22 @@
 """The UK's legislation.gov.uk: `fetch.kind: listing` with `follow`, an index served as
-Atom pages, one feed per year, each paged by `rel="next"`
-(`docs/sources/SOURCE_UK_LEGISLATION.md`)."""
+Atom pages, one feed per year, each paged by `rel="next"`, and the `uk_clml` dialect: CLML
+in four namespaces, sections that are a `P1group` or a bare `P1`, subsection numbers the
+stylesheet prints as `(1)` (`docs/sources/SOURCE_UK_LEGISLATION.md`)."""
 
 from __future__ import annotations
 
 import io
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from chunk import Builder, ChunkConfig, get
+from enrich import signals
+from extract.structure import Structurer
+from extract.xml import XmlExtractor
 from sources.fetch import Fetcher
+from spec import default_registry
 from spec.corpus import CorpusSpec
 
 SITE = "http://www.legislation.gov.uk/"
@@ -165,3 +172,122 @@ def test_follow_needs_a_url_group_and_a_listing() -> None:
                 "fetch": {**_corpus(Path(".")).fetch.model_dump(), "follow": ["next"]},  # type: ignore[union-attr]
             }
         )
+
+
+# -- the extract ------------------------------------------------------------------------------
+
+ACT = """<?xml version="1.0" encoding="UTF-8"?>
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" IdURI="http://www.legislation.gov.uk/id/ukpga/1978/47">
+<ukm:Metadata xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>Civil Liability (Contribution) Act 1978</dc:title>
+<ukm:PrimaryMetadata><ukm:Year Value="1978"/><ukm:Number Value="47"/><ukm:EnactmentDate Date="1978-07-31"/></ukm:PrimaryMetadata>
+</ukm:Metadata>
+<Primary><PrimaryPrelims><Title>Civil Liability (Contribution) Act 1978</Title><Number>1978 c.47</Number>
+<LongTitle>An Act to make new provision for contribution between persons liable for the same damage.</LongTitle></PrimaryPrelims>
+<Body>
+<Part id="part-1"><Number>PART 1</Number><Title>Contribution</Title>
+<Pblock><Title>Proceedings for contribution</Title>
+<P1group><Title>Entitlement to contribution.<CommentaryRef Ref="c1"/></Title>
+<P1 id="section-1"><Pnumber><CommentaryRef Ref="c2"/>1</Pnumber><P1para>
+<P2 id="section-1-1"><Pnumber>1</Pnumber><P2para><Text>Any person liable may recover contribution from any other person liable under the <Citation>Fatal Accidents Act 1976</Citation> or <Addition>S.I. 2010/2128</Addition>.</Text>
+<P3><Pnumber>a</Pnumber><P3para><Text>within section 2 of this Act; or</Text></P3para></P3></P2para></P2>
+<P2 id="section-1-2"><Pnumber>2</Pnumber><P2para><Text>Subsection (1) applies with the following amendment.</Text>
+<BlockAmendment><P1group><Title>Quoted heading</Title><P1><Pnumber>9</Pnumber><P1para><Text>Quoted text.</Text></P1para></P1></P1group></BlockAmendment></P2para></P2>
+</P1para></P1></P1group>
+<P1group Status="Repealed"><Title>Repealed section</Title><P1 id="section-1A"><Pnumber>1A</Pnumber><P1para><Text>. . .<CommentaryRef Ref="c3"/></Text></P1para></P1></P1group>
+</Pblock>
+<P1 id="section-2"><Pnumber>2</Pnumber><P1para><Text>This section has no heading of its own.</Text></P1para></P1>
+</Part>
+</Body>
+<Schedules><Title>SCHEDULES</Title>
+<Schedule id="schedule-1"><Number>SCHEDULE 1</Number><TitleBlock><Title>Consequential Amendments</Title></TitleBlock><Reference>Section 9(1).</Reference>
+<ScheduleBody><P1 id="schedule-1-paragraph-3"><Pnumber>3</Pnumber><P1para><Text>In the <Citation>Limitation Act 1980</Citation> omit section 10.</Text></P1para></P1></ScheduleBody></Schedule>
+</Schedules>
+</Primary>
+<Commentaries><Commentary id="c1"><Para><Text>F1 Words substituted by an annotation.</Text></Para></Commentary></Commentaries>
+</Legislation>"""  # noqa: E501 -- CLML as legislation.gov.uk serves it, trimmed
+
+
+def _chunks(tmp_path: Path) -> tuple[Any, Any, list[Any]]:
+    path = tmp_path / "data.xml"
+    path.write_text(ACT, encoding="utf-8")
+    profile = default_registry().get("uk_legislation@1.0")
+    raw = XmlExtractor().extract(path, title="x", url="u", profile=profile)
+    doc = Structurer(profile).apply(raw)
+    e = get("markup")
+    b = Builder(
+        doc=doc,
+        chunker=e.id,
+        version=e.version,
+        config=ChunkConfig(max_tokens=1024, min_tokens=0),
+        profile=profile,
+    )
+    return raw, profile, list(e.fn(doc, b))
+
+
+def test_sections_cite_by_short_title_and_number(tmp_path: Path) -> None:
+    raw, _, chunks = _chunks(tmp_path)
+    by = {c.identifier: c for c in chunks}
+    # Namespaces named, every element declared: no warnings.
+    assert raw.extraction.warnings == []
+    one = by["Civil Liability (Contribution) Act 1978 s. 1"]
+    assert (one.regulation_number, one.year, one.about) == (
+        "1978 c. 47",
+        1978,
+        "Civil Liability (Contribution) Act 1978",
+    )
+    assert one.heading_path == (
+        "Civil Liability (Contribution) Act 1978 › PART 1 Contribution"
+        " › Proceedings for contribution › 1 Entitlement to contribution."
+    )
+    # A `P1` with no `P1group` is a section too, with only its number for a heading.
+    assert by["Civil Liability (Contribution) Act 1978 s. 2"].body == (
+        "This section has no heading of its own."
+    )
+    sched = by["Civil Liability (Contribution) Act 1978 Sch. 1 para. 3"]
+    assert sched.heading_path.endswith("› SCHEDULE 1 Consequential Amendments › 3")
+    assert "Civil Liability (Contribution) Act 1978 Sch. 1" in by
+
+
+def test_subsection_numbers_read_as_printed(tmp_path: Path) -> None:
+    _, _, chunks = _chunks(tmp_path)
+    body = next(c.body for c in chunks if c.identifier.endswith(" s. 1"))
+    assert body.startswith("(1) Any person liable may recover contribution")
+    assert "(a) within section 2 of this Act; or" in body
+    assert "(2) Subsection (1) applies" in body
+    # The section's own number is its heading, ✗ a `(1)` in its text.
+    assert "(1) (1)" not in body and not body.startswith("1 ")
+    # Quoted text is read as text: no section 9 of this Act.
+    assert "Quoted heading" in body and "Quoted text." in body
+    assert not any(c.identifier.endswith(" s. 9") for c in chunks)
+
+
+def test_annotations_and_repealed_sections_are_not_read(tmp_path: Path) -> None:
+    raw, _, chunks = _chunks(tmp_path)
+    assert raw.extraction.params["reserved"] == {"section": 1}
+    assert not any(c.identifier.endswith(" s. 1A") for c in chunks)
+    assert not any("F1 Words" in c.body or c.body == "SCHEDULES" for c in chunks)
+    law = next(c for c in chunks if c.identifier == "Civil Liability (Contribution) Act 1978")
+    assert law.body == (
+        "An Act to make new provision for contribution between persons liable for the same "
+        "damage."
+    )
+
+
+def test_signals(tmp_path: Path) -> None:
+    raw, profile, chunks = _chunks(tmp_path)
+    doc = Structurer(profile).apply(raw)
+    rows = dict(
+        zip(
+            (c.identifier for c in chunks),
+            signals.compute(chunks, [doc], profile.spec.signals),
+            strict=True,
+        )
+    )
+    row = rows["Civil Liability (Contribution) Act 1978 s. 1"]
+    assert row["act_references"] == ["Fatal Accidents Act 1976"]
+    assert row["si_references"] == ["S.I. 2010/2128"]
+    assert row["section_references"] == ["s. 2"]
+    assert rows["Civil Liability (Contribution) Act 1978 Sch. 1 para. 3"]["act_references"] == [
+        "Limitation Act 1980"
+    ]

@@ -101,6 +101,16 @@ def _name_by(root: ET.Element, attr: str, keep: frozenset[str]) -> None:
             element.tag = f"{element.tag}.{words[0]}"
 
 
+def _unqualify(root: ET.Element, prefixes: dict[str, str]) -> None:
+    """Name every element of a listed namespace `prefix_local`, or `local` for `""`."""
+    for element in root.iter():
+        tag = element.tag
+        if isinstance(tag, str) and tag.startswith("{"):
+            uri, _, local = tag[1:].partition("}")
+            if uri in prefixes:
+                element.tag = f"{prefixes[uri]}_{local}" if prefixes[uri] else local
+
+
 @dataclass(frozen=True)
 class _Compiled:
     """A dialect with its lists as sets and the profile's levels, built once per profile."""
@@ -149,7 +159,7 @@ class _Compiled:
         rules = self.dialect.units.inside
         for outer, _ in reversed(open_units):
             renamed = rules.get(outer, {}).get(unit)
-            if renamed:
+            if renamed is not None:
                 return renamed
         return unit
 
@@ -230,6 +240,8 @@ class XmlExtractor:
                 f"{path.name}: no dialect of {profile.ref} reads a <{root.tag}> document"
             )
         dialect = compiled.dialect
+        if dialect.namespaces:
+            _unqualify(root, dialect.namespaces)
         members: list[Path] = []
         assembled, lost = (
             _assemble(root, path, dialect, members) if dialect.links else (None, 0)
@@ -389,9 +401,10 @@ class XmlExtractor:
             self._body(element, state, kind="")
             return
         unit = d.within(unit, state.open_units)
+        assert unit, "a unit read as no unit here is read by `_body`"
         heading, consumed = found or self._heading(element, unit, state)
         state.units[unit] += 1
-        if self._is_reserved(element, unit, heading, d):
+        if self._is_reserved(element, unit, heading, d, consumed):
             state.reserved[unit] += 1
             return
         level = d.levels[unit]
@@ -430,7 +443,7 @@ class XmlExtractor:
             assert d.dialect.page is not None
             page = child.get(d.dialect.page.attr, "")
             state.page = int(page) if page.isdigit() and int(page) > 0 else state.page
-        elif d.unit_of(child):
+        elif (unit := d.unit_of(child)) and d.within(unit, state.open_units):
             self._unit(child, state, dated=dated)
         else:
             self._body(child, state, kind="")
@@ -556,11 +569,23 @@ class XmlExtractor:
             state.builder.close(flats.pop())
             state.open_units.pop()
 
-    def _is_reserved(self, element: ET.Element, unit: str, heading: str, d: _Compiled) -> bool:
+    def _is_reserved(
+        self,
+        element: ET.Element,
+        unit: str,
+        heading: str,
+        d: _Compiled,
+        consumed: set[int] | None = None,
+    ) -> bool:
         """A unit that holds nothing but its own `[Reserved]`."""
         rule = d.dialect.reserved
         if unit in rule.never:
             return False
+        if rule.body is not None:
+            rest = (c for i, c in enumerate(element) if i not in (consumed or set()))
+            text = clean(" ".join(t for c in rest for t in c.itertext()))
+            if text and _re(rule.body).fullmatch(text):
+                return True
         if any(c.tag not in rule.ignore for c in element):
             return False
         if _re(rule.pattern, re.IGNORECASE).search(heading):
@@ -593,6 +618,10 @@ class XmlExtractor:
             state.reserved["text"] += 1
             return
         unit = d.unit_of(element)
+        if unit and not d.within(unit, state.open_units):
+            # `inside: {section: {section: ""}}`: CLML's `<P1>` in a `<P1group>` is that
+            # section's text, ✗ a section of its own. Read as a container.
+            unit = None
         quote = state.quotes[-1] if quoted and state.quotes else None
         if unit and quote is not None and not quote.ended and d.dialect.quotes_run_on:
             self._check_quote(quote, unit, element, state)
@@ -629,7 +658,8 @@ class XmlExtractor:
                 )
             return
         block_children = [c for c in element if c.tag not in d.inline]
-        if not (tag in d.leaves or tag in containers or tag in d.inline):
+        # A unit read as no unit here (`inside: ""`) is known, and read as a container.
+        if not (tag in d.leaves or tag in containers or tag in d.inline or d.unit_of(element)):
             state.unknown[tag] += 1
         if tag in d.leaves or not block_children:
             # ! A container holding its text directly (`<SECAUTH>16 U.S.C. 1531</SECAUTH>`)
@@ -714,6 +744,7 @@ class XmlExtractor:
         label = state.d.dialect.label
         # `Authority:` and `Source:` are labels of the paragraph that follows them.
         if tag in label.tags and text.endswith(label.suffix) and len(text) <= label.max_chars:
+            text = label.format.format(text)
             state.pending_label = f"{state.pending_label} {text}".strip()
             return
         if state.pending_label:

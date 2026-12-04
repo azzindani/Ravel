@@ -1,0 +1,102 @@
+id: uk_legislation
+version: "1.0"
+title: UK Acts at their latest revision (legislation.gov.uk CLML)
+description: >
+  One UK Act per file, from legislation.gov.uk, read by the `xml` extractor in the
+  `uk_clml` dialect and chunked by `markup` (docs/sources/SOURCE_UK_LEGISLATION.md). Parts,
+  Chapters and cross-headings nest the sections; each section (`s. 1`) and each schedule
+  paragraph (`Sch. 1 para. 3`) is a chunk. Identity is the Act's short title and the
+  provision, as UK practice cites them (`Equality Act 2010 s. 1`); the chapter number
+  (`2010 c. 15`) is `regulation_number`.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['namespaces/legislation', '<ukm:Metadata', '<P1group']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [uk_clml@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: law, level: 1, pattern: '^.'}
+    # `PART 1 Preliminary`: the unit a reader names after the Act. A schedule is at the
+    # same depth: it closes the Parts before it.
+    - {name: part, level: 2, pattern: '^.', role: chapter}
+    - {name: schedule, level: 2, pattern: '^.'}
+    - {name: chapter, level: 3, pattern: '^.'}
+    - {name: schedule_part, level: 3, pattern: '^.'}
+    - {name: schedule_chapter, level: 4, pattern: '^.'}
+    # A cross-heading (`Proceedings for contribution`) over a run of sections.
+    - {name: crossheading, level: 5, pattern: '^.'}
+    - {name: subheading, level: 6, pattern: '^.'}
+    - {name: section, level: 7, pattern: '^.', role: article}
+    - {name: paragraph, level: 7, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: law
+    facts:
+      regulation_type: "Public General Act"
+      # `2010 c. 15`: the year and the chapter, as legislation.gov.uk cites an Act.
+      regulation_number: "{law.year} c. {law.chapter}"
+      about: "{law.name}"
+      # The year of the Act, ✗ the year it came into force.
+      year: "{law.year}"
+    identifier:
+      # As UK practice cites them: `Equality Act 2010 s. 1`, `Equality Act 2010 Sch. 1
+      # para. 3`, `Trade Union and Labour Relations (Consolidation) Act 1992 Pt. I`.
+      section: "{law.name} s. {section.number}"
+      paragraph: ["{law.name} Sch. {schedule.number} para. {paragraph.number}", "{law.name} Sch. para. {paragraph.number}"]
+      schedule: ["{law.name} Sch. {schedule.number}", "{law.name} Sch."]
+      schedule_part: ["{law.name} Sch. {schedule.number} Pt. {schedule_part.number}", "{law.name} Sch. {schedule.number}"]
+      schedule_chapter: ["{law.name} Sch. {schedule.number} Pt. {schedule_part.number} Ch. {schedule_chapter.number}", "{law.name} Sch. {schedule.number}"]
+      part: "{law.name} Pt. {part.number}"
+      chapter: ["{law.name} Pt. {part.number} Ch. {chapter.number}", "{law.name} Ch. {chapter.number}"]
+      # Text a cross-heading holds itself is cited as the Part around it, else the Act.
+      crossheading: ["{law.name} Pt. {part.number}", "{law.name}"]
+      subheading: ["{law.name} Pt. {part.number}", "{law.name}"]
+      law: "{law.name}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per provision; a longer one splits into `part n of m` on paragraph
+    # boundaries. The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: Civil Liability (Contribution) Act 1978 s. 1
+    #   Location: Civil Liability (Contribution) Act 1978 › Proceedings for contribution › 1 Entitlement to contribution.
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Acts cited by short title: `the Fatal Accidents Act 1976`, `Equality Act 2010`. ! A
+    # word that opens a sentence is not the title's (`In the Limitation Act 1980`).
+    act_references:
+      - {pattern: '\b(?!(?:In|The|Under|By|For|See|To|Where|If|As|This|That|An?|And|Of|On|With|From|Section|Subsection|Paragraph|Schedule|Part)\s)(?P<t>[A-Z][A-Za-z''’]*(?:\s+(?:\((?:[A-Z][A-Za-z''’]*|and|of|No\.\s*\d+)(?:\s+(?:[A-Z][A-Za-z''’]*|and|of|the|for|to))*\)|[A-Z][A-Za-z''’]*|and|of|the|for|to|in))*\s+Act\s+\d{4})\b', format: '{t}'}
+    # Statutory instruments: `S.I. 2010/2128`, `SI 1998/3132`.
+    si_references:
+      - {pattern: '\bS\.?\s?I\.?\s+(?P<y>\d{4})/(?P<n>\d+)', format: 'S.I. {y}/{n}'}
+    # EU acts retained or cited: `Regulation (EU) 2016/679`, `Directive 2005/60/EC`.
+    eu_references:
+      - {pattern: '\b(?P<k>Regulation|Directive|Decision)\s+(?:\((?:EU|EC|EEC|Euratom)\)\s+)?(?:No\s+)?(?P<n>\d{2,4}/\d+(?:/(?:EU|EC|EEC))?)', format: '{k} {n}'}
+    # Sections cited by number: `section 12A`, `sections 1 and 2`, `s. 3(1)`.
+    section_references:
+      - {pattern: '\b(?:sections?|ss?\.)\s*(?P<n>\d+[A-Z]*)', format: 's. {n}'}

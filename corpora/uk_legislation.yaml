@@ -53,8 +53,10 @@ provenance:
     Contains public sector information licensed under the Open Government Licence v3.0.
     The revised text is not the official print of the Act.
 
-# ! extract: the CLML dialect and profile are the next step (SOURCE_UK_LEGISLATION.md §3);
-# until they exist the corpus is fetched, not built.
+extract:
+  profile: uk_legislation@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
 
 chunk:
   chunker: markup
