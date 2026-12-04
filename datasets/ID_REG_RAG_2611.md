@@ -30,15 +30,18 @@ Indonesian national and regional regulations, in Indonesian, split into retrieva
 chunks. Each chunk carries its citation, the regulation it belongs to, its location in that
 regulation, the file it was read from, and its embedding.
 
-- **1,716,628 chunks** from **45,179 documents**. By the type each document states:
+- **1,286,238 chunks** from **45,179 documents**. By the type each document states:
   9,107 Perda Kabupaten, 8,721 Peraturan Bupati, 3,677 Peraturan Walikota, 2,492 Perda
   Kota, 2,392 Peraturan Pemerintah, 2,248 Peraturan Gubernur, 2,137 Keputusan Presiden,
   1,722 Undang-Undang, 1,299 Peraturan Presiden, 925 Perda Provinsi and others; 9,242
   documents state no type the profile reads. About 70% are regional regulations.
-- 81.3% of chunks carry a citation (`identifier`, e.g. `UU 1/1957 Pasal 2`); the rest come
+- 82.7% of chunks carry a citation (`identifier`, e.g. `UU 1/1957 Pasal 2`); the rest come
   from documents whose type, number or year could not be read.
-- This is the corpus Vera serves: Ravel bundle `id_reg_markdown` v6 (manifest
-  `7d188301…`), the rows and vectors a database prepared from it holds.
+- **One chunk per pasal**, split only when it is longer than 4,096 tokens, counted in the
+  embedder's own tokenizer (Qwen3); 40,951 chunks are one part of several. Every corpus in
+  this family is built to the same standard (Ravel `docs/pipeline/STANDARD.md`).
+- This is the corpus Vera serves: Ravel bundle `id_reg_markdown` (manifest `1dedf6fa…`,
+  chunks `a7c573799ebb`), the rows and vectors a database prepared from it holds.
 
 **Not the official text.** The texts were collected as Markdown converted from the
 published documents, some through OCR. Verify a citation against its official publication
@@ -48,24 +51,24 @@ published documents, some through OCR. Verify a citation against its official pu
 
 | column | example | meaning |
 |---|---|---|
-| `identifier` | `UU 1/1957 Pasal 2` · `Perda Kab. 4/2009 Pasal 24` | the citation of the article the chunk is from (81.3%) |
+| `identifier` | `UU 1/1957 Pasal 2` · `Perda Kab. 4/2009 Pasal 24` | the citation of the article the chunk is from (82.7%) |
 | `body` | | the text, as the Markdown holds it |
-| `part_n`, `part_of` | `1`, `3` | long articles are split; 560,942 chunks are one part of several |
-| `heading_path` | `BAB XIX KETENTUAN PENUTUP › Pasal 24` | location in the document, joined by ` › ` (97.3%) |
-| `regulation_type` | `UNDANG-UNDANG`, `PERATURAN DAERAH KABUPATEN`, `PERATURAN BUPATI` … | the document's type as its title states it (81.3%) |
-| `enacting_body` | `SLEMAN`, `BOMBANA` | the region or body that enacted it (88.0%) |
-| `regulation_number`, `year` | `4`, `2009` | its number and year (81.3%) |
-| `about` | `RETRIBUSI PELAYANAN PERSAMPAHAN` | its subject, the title after `TENTANG` (88.0%) |
-| `effective_date` | `2009-08-12` | the date it was enacted or promulgated, where the text states one (73.1%) |
+| `part_n`, `part_of` | `1`, `3` | an article longer than 4,096 tokens is split; 40,951 chunks are one part of several |
+| `heading_path` | `BAB XIX KETENTUAN PENUTUP › Pasal 24` | location in the document, joined by ` › ` (98.0%) |
+| `regulation_type` | `UNDANG-UNDANG`, `PERATURAN DAERAH KABUPATEN`, `PERATURAN BUPATI` … | the document's type as its title states it (82.7%) |
+| `enacting_body` | `SLEMAN`, `BOMBANA` | the region or body that enacted it (88.9%) |
+| `regulation_number`, `year` | `4`, `2009` | its number and year (82.7%) |
+| `about` | `RETRIBUSI PELAYANAN PERSAMPAHAN` | its subject, the title after `TENTANG` (89.3%) |
+| `effective_date` | `2009-08-12` | the date it was enacted or promulgated, where the text states one (74.5%) |
 | `chapter` | `BAB XIX - KETENTUAN PENUTUP`, `PENJELASAN` | the chapter the chunk is in; an explanation (*penjelasan*) is `PENJELASAN` |
-| `article` | `Pasal 24` | the article (89.1%); a *penjelasan* chunk names the article it explains |
+| `article` | `Pasal 24` | the article (87.7%); a *penjelasan* chunk names the article it explains |
 | `locator_section` | `Pasal 24` | the chunk's own heading |
 | `source_title` | | the source file's name |
 | `source_url` | `hf://datasets/Azzindani/ID_REG_Markdown/batch-11-chunk-4/UU_Nomor_1_Tahun_1957.md` | the Markdown file in the `ID_REG_Markdown` collection (not public: it names the file, ✗ opens for outside readers) |
 | `source_sha256` | | SHA-256 of that file |
 | `attrs` | `{"unit": "pasal"}` | JSON; the unit the chunk is |
 | `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the document, token count |
-| `chunker`, `chunker_version`, `config_hash`, `profile` | `unit`, `1.2`, …, `id_regulation_md@1.4` | how it was built |
+| `chunker`, `chunker_version`, `config_hash`, `profile` | `unit`, `1.3`, …, `id_regulation_md@1.0` | how it was built |
 | `embedding` | 1,024 x float16 | the chunk's dense vector, unit length (see Embeddings) |
 | `locator_page` | | empty: the Markdown has no pages |
 
@@ -84,7 +87,7 @@ published documents, some through OCR. Verify a citation against its official pu
 ## Embeddings
 
 Every chunk carries its embedding. `embedding` is the vector of the chunk's body behind a
-header the profile (`registry/profiles/id_regulation_md@1.4.yaml`, `embed_text`) builds:
+header the profile (`registry/profiles/id_regulation_md@1.0.yaml`, `embed_text`) builds:
 
 ```
 Peraturan: {regulation_type} {enacting_body}
@@ -110,16 +113,31 @@ after the title. Ravel's `chunk.derive.embed_text` is the exact rule.
 | documents | embedded bare, no instruction |
 | queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it\nQuery: ` (the model card's format) |
 | precision | float16 |
-| served by | vLLM, checked against the `transformers` reference |
+| served by | vLLM, checked against the `transformers` reference (float32, on the CPU) on this corpus's chunks before the run: min cosine 1.00000 |
 
 The vectors are unit length, so cosine similarity is a dot product. They are in the same
-space as `Azzindani/CA_LAWS_2611`, `Azzindani/US_CFR_2611`, `Azzindani/JP_LAWS_2611`,
-`Azzindani/DE_LAWS_2611` and `Azzindani/FR_LAWS_2611`, so one index can hold all six.
-Five random rows, re-embedded from the header rule above (Ravel's `embed_text`, profile
-`id_regulation_md@1.4`), reproduce their stored vector at cosine 1.0000.
+space as the other datasets of this family (`Azzindani/CA_LAWS_2611`, `US_CFR_2611`,
+`JP_LAWS_2611`, `DE_LAWS_2611`, `EU_LAWS_2611`, `US_FR_2611`, …), so one index can hold
+them all. Five random rows, re-embedded through vLLM from the header rule above (Ravel's
+`embed_text`, profile `id_regulation_md@1.0`), reproduce their stored vector at cosine
+1.00000 (2026-12-05).
+
+## Technical details
+
+| | |
+|---|---|
+| build | chunks `a7c573799ebb`; chunker `unit 1.3`, profile `id_regulation_md@1.0`; vectors `12f3d8a1923a` |
+| size | 1,286,238 chunks, 45,179 documents, 469,653,505 tokens (Qwen3) |
+| chunk length (Qwen3 tokens) | median 133 · p90 745 · p99 3,999 · max 9,972 |
+| over the budget | 18 chunks are longer than 4,096 tokens, 1 longer than 8,192 (embedded up to 8,192): single paragraphs with nowhere to split |
+| sparse index | the build also fits BM25 for hybrid search (20,000 terms). It is not in this dataset |
 
 ## Revisions
 
+- **4 · 2026-12-05 · rebuilt to the Ravel 1.0 standard.** Profile `id_regulation_md@1.0`,
+  one chunk per pasal with a budget of 4,096 Qwen3 tokens (was a word estimate):
+  1,286,238 chunks, ✗ 1,716,628, and 40,951 split ✗ 560,942. Citations 82.7% (was 81.3%).
+  Every row re-embedded.
 - **3 · 2026-11-23 · the shared layout, and bundle v6.** One table, the embedding a column
   of each chunk, as every Ravel dataset is published. The rows are bundle v6: profile
   `id_regulation_md@1.4`, whose embedded header names the region and place and adds
@@ -134,11 +152,10 @@ Five random rows, re-embedded from the header rule above (Ravel's `embed_text`, 
 Built with [Ravel](https://github.com/azzindani/Ravel):
 
 ```
-ravel extract id_reg_markdown -w work/ws          # Markdown, 45,179 documents
-ravel chunk   id_reg_markdown -w work/ws          # unit chunker, profile id_regulation_md@1.4
-ravel embed   id_reg_markdown -w work/ws --base-url http://localhost:8000/v1   # vLLM
-ravel bundle build id_reg_markdown -w work/ws --out work/bundle_id_reg_markdown_v6
-ravel publish id_reg_markdown -w work/ws --bundle work/bundle_id_reg_markdown_v6 --repo Azzindani/ID_REG_RAG_2611
+ravel build id_reg_markdown --no-fetch -w work/std --out work/std/bundles/id_reg_markdown --base-url http://localhost:8000/v1 --queue
+        # extract (Markdown, 45,179 documents) · chunk (unit, id_regulation_md@1.0, 4,096 Qwen3 tokens)
+        # · sparse · verify-backend, then embedded from the queue (vLLM, 233 min) and bundled
+ravel publish id_reg_markdown -w work/std --repo Azzindani/ID_REG_RAG_2611
 ```
 
 The method is in Ravel's `docs/sources/SOURCE_ID_REG_MARKDOWN.md`.

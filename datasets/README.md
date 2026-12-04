@@ -19,7 +19,7 @@ never generated at publish time.
 | `ES_LAWS_2611` | `es_boe` | published without embeddings (2026-11-29); they follow once embedded |
 | `US_FR_2611` | `us_fr` | published, with embeddings (2026-12-02) |
 | `NO_LAWS_2612` | `no_lovdata` | published without embeddings (2026-12-04); they follow once embedded |
-| `ID_REG_RAG_2611` | `id_reg_markdown` | published, with embeddings (from bundle v6: `ravel publish --bundle`) |
+| `ID_REG_RAG_2611` | `id_reg_markdown` | rebuilt to the standard and republished with embeddings (2026-12-05, revision 4) |
 
 On publishing, add the registry files the dataset was built with to
 `registry/published.yaml`: they are frozen from then on (`docs/pipeline/PROFILES.md` §7).

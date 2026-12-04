@@ -59,6 +59,11 @@ published:
     files:
       registry/dialects/lovdata@1.0.yaml: f6fe3081f3873a26657a4bd998e1d98643797c23631db973f6de75f80839dea2
       registry/profiles/no_lovdata@1.0.yaml: 4d0fc415adb8ab6eefac21f0c00d6e41a297e6a933b59ca35db740603ec4cf7b
+  # Republished 2026-12-05 with vectors, rebuilt to the standard (revision 4).
+  - dataset: Azzindani/ID_REG_RAG_2611
+    commit: 2a446e5
+    files:
+      registry/profiles/id_regulation_md@1.0.yaml: 03b4331b6fae6f60603bfada7f37e0ec7bae85f206c0cad6c8b1d0d61bdb7f59
   # The vector space of every dataset above, declared once since 2026-11-22: the copied
   # `embed:` blocks it replaced resolved to exactly these fields (fingerprint
   # 2231c38c768a08c7).
