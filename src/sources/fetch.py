@@ -102,6 +102,13 @@ class _Gunzip(gzip.GzipFile):
             self._response.close()
 
 
+def _dotted(row: Any, path: str) -> Any:
+    """`row["Data"]["Metadaten"]["Technisch"]["ID"]` for `Data.Metadaten.Technisch.ID`."""
+    for key in path.split("."):
+        row = row.get(key, "") if isinstance(row, dict) else ""
+    return row
+
+
 def _open(url: str, headers: dict[str, str], timeout: float) -> BinaryIO:
     request = urllib.request.Request(url, headers=headers)
     response = urllib.request.urlopen(request, timeout=timeout)  # noqa: S310 — declared listing
@@ -407,26 +414,36 @@ class Fetcher:
         ! The listing is the publisher's own index of the whole collection (the BOE's
         `legislacion-consolidada` names 12,498 laws), read page by page until a page comes
         back short: nothing is discovered by following links. An id listed twice keeps its
-        newest edition.
+        newest edition. Pages are read `delay_s` apart, and kept on disk for a dated
+        edition (`_page`): RIS lists 158,977 provisions in 1,590 pages.
         """
         spec = self.spec
         assert spec.items and spec.id_field and spec.item_url and spec.item_path
         newest: dict[str, str] = {}
         offset = 0
+        number = 1
         joiner = "&" if "?" in spec.listing else "?"
+        edition_dir = (
+            datetime.now(UTC).strftime("%Y%m%d") if spec.edition == "latest" else spec.edition
+        )
         while True:
+            position = number if spec.paging == "page" else offset
+            size = spec.page_size_value or spec.page_size
             query = urllib.parse.urlencode(
-                {spec.limit_param: spec.page_size, spec.offset_param: offset}
+                {spec.limit_param: size, spec.offset_param: position}
             )
-            page: Any = self.get_json(f"{spec.listing}{joiner}{query}")
+            url = f"{spec.listing}{joiner}{query}"
+            if number > 1 and self._kept(url, edition_dir) is None:
+                self._sleep(spec.delay_s)
+            page: Any = json.loads(self._page(url, edition_dir))
             for key in spec.items.split("."):
                 page = page.get(key, []) if isinstance(page, dict) else []
-            rows = page if isinstance(page, list) else []
+            rows = [page] if isinstance(page, dict) else page if isinstance(page, list) else []
             for row in rows:
-                ident = str(row.get(spec.id_field, "")).strip()
+                ident = str(_dotted(row, spec.id_field)).strip()
                 if not _SAFE_ID.fullmatch(ident):
                     raise ValueError(f"{spec.listing}: item id {ident!r} is not a file name")
-                edition = str(row.get(spec.edition_field, "")) if spec.edition_field else ""
+                edition = str(_dotted(row, spec.edition_field)) if spec.edition_field else ""
                 if not _SAFE_ID.fullmatch(edition or "x"):
                     raise ValueError(f"{ident}: edition {edition!r} is not a file name")
                 if ident not in newest or edition > newest[ident]:
@@ -434,6 +451,7 @@ class Fetcher:
             if len(rows) < spec.page_size:
                 break
             offset += spec.page_size
+            number += 1
         if not newest:
             raise ValueError(f"{spec.listing}: the listing named no item at {spec.items!r}")
         wanted = []
@@ -443,6 +461,41 @@ class Fetcher:
             path = spec.item_path.format(id=ident, edition=edition or "current")
             wanted.append(Wanted(path=path, url=url, group=ident))
         return wanted, {"listing": f"{len(wanted):,} documents"}
+
+    def _kept_path(self, url: str, edition: str) -> Path:
+        name = hashlib.sha256(url.encode()).hexdigest()[:20] + ".txt"
+        return self.root / "listing" / edition / name
+
+    def _kept(self, url: str, edition: str) -> Path | None:
+        """Where a listing page of a dated edition is kept, if it is (`_page`)."""
+        if self.spec.edition == "latest":
+            return None
+        kept = self._kept_path(url, edition)
+        return kept if kept.is_file() else None
+
+    def _page(self, url: str, edition: str) -> str:
+        """A listing page's text.
+
+        ! With a dated edition it is kept under `listing/<edition>/` and read from there on
+        a rerun: the index of a snapshot does not change once it is named, and a rerun of a
+        long fetch does not ask the publisher for its index again.
+        """
+        if (kept := self._kept(url, edition)) is not None:
+            return kept.read_text(encoding="utf-8")
+        accept = "application/json" if self.spec.kind == "json_api" else "*/*"
+        text: str = self._retrying(
+            url,
+            lambda s: s.read().decode("utf-8", "replace"),
+            compressed=self.spec.kind == "ecfr",
+            accept=accept,
+        )
+        if self.spec.edition != "latest":
+            target = self._kept_path(url, edition)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            partial = target.with_suffix(".part")
+            partial.write_text(text, encoding="utf-8", newline="")
+            os.replace(partial, target)
+        return text
 
     def _plan_ecfr(self) -> tuple[list[Wanted], dict[str, str]]:
         listing = self.get_json(self.spec.listing)
@@ -593,28 +646,12 @@ class Fetcher:
         there on a rerun: the index of a snapshot does not change once it is named, and a
         publisher asking `Crawl-delay: 5` is not asked again for a thousand pages.
         """
-        cache = self.root / "listing" / edition if self.spec.edition != "latest" else None
         queue, seen = [self.spec.listing], {self.spec.listing}
         while queue:
             url = queue.pop(0)
-            kept = (
-                cache / (hashlib.sha256(url.encode()).hexdigest()[:20] + ".txt")
-                if cache
-                else None
-            )
-            if kept is not None and kept.is_file():
-                text = kept.read_text(encoding="utf-8")
-            else:
-                if url != self.spec.listing:
-                    self._sleep(self.spec.delay_s)
-                text = self._retrying(
-                    url, lambda s: s.read().decode("utf-8", "replace"), compressed=False
-                )
-                if kept is not None:
-                    kept.parent.mkdir(parents=True, exist_ok=True)
-                    partial = kept.with_suffix(".part")
-                    partial.write_text(text, encoding="utf-8", newline="")
-                    os.replace(partial, kept)
+            if url != self.spec.listing and self._kept(url, edition) is None:
+                self._sleep(self.spec.delay_s)
+            text = self._page(url, edition)
             yield text
             for pattern in self.spec.follow:
                 for m in re.finditer(pattern, text):

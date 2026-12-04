@@ -1,0 +1,66 @@
+id: at_ris
+title: Austrian federal law in force (RIS Bundesrecht konsolidiert)
+description: >
+  Every provision of Austrian federal law in force on the snapshot's day, consolidated, in
+  German, as the Rechtsinformationssystem des Bundes (RIS) serves it through its open-data
+  API (docs/sources/SOURCE_AT_RIS.md): one XML per provision (§, Artikel, Anlage), listed by
+  the API's `Bundesrecht` search with `Applikation=BrKons` and `Fassung.FassungVom`.
+  Licence: CC BY 4.0. ! No bulk download: 158,977 provisions on 2026-12-05, fetched one by
+  one in the background and resumed by running the same command again. Landesrecht (the
+  nine states' law) comes after, the same way.
+
+sources:
+  root: sources/AT_RIS
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: json_api
+  # The provisions in force on the edition's day. Pages of 100 (`OneHundred`, the API's
+  # largest), numbered from 1.
+  listing: "https://data.bka.gv.at/ris/api/v2.6/Bundesrecht?Applikation=BrKons&Fassung.FassungVom=2026-12-05"
+  files: https://ogd.ris.bka.gv.at/Dokumente/Bundesnormen/
+  items: OgdSearchResult.OgdDocumentResults.OgdDocumentReference
+  id_field: Data.Metadaten.Technisch.ID
+  # The day RIS last changed the document: a new value is a new file.
+  edition_field: Data.Metadaten.Allgemein.Geaendert
+  item_url: "https://ogd.ris.bka.gv.at/Dokumente/Bundesnormen/{id}/{id}.xml"
+  item_path: "{id}/{edition}.xml"
+  paging: page
+  limit_param: DokumenteProSeite
+  offset_param: Seitennummer
+  page_size: 100
+  page_size_value: OneHundred
+  # ! Dated, ✗ `latest`: the fetch runs for more than a day, and the listing pages read are
+  # kept under `listing/20261205/`, so a rerun resumes the same snapshot.
+  edition: "20261205"
+  accept: application/xml
+  # No published limit; one request a second at most, one at a time.
+  delay_s: 1.0
+  concurrency: 1
+  timeout_s: 120
+  retries: 5
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  # Each provision is cited at its RIS XML; saved under its id and edition.
+  base_url: https://ogd.ris.bka.gv.at/Dokumente/Bundesnormen/
+  url_map: url_map.jsonl
+  note: >
+    Rechtsinformationssystem des Bundes (RIS), Bundeskanzleramt der Republik Österreich,
+    open-data API (data.bka.gv.at/ris/api/v2.6): federal law in force, consolidated, on the
+    day the snapshot names. Licence: CC BY 4.0. Not the official text: only the
+    Bundesgesetzblatt as published is authentic.
+
+extract:
+  profile: at_ris@1.0
+  extractors: [xml]
+  failure_tolerance: 0.001
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

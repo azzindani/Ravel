@@ -1,0 +1,124 @@
+id: ris
+version: "1.0"
+title: RIS risdok XML (Austrian federal law in force, one provision per file)
+description: >
+  One provision of Austrian federal law per file, as the Rechtsinformationssystem des
+  Bundes (RIS) serves it through its open-data API (docs/sources/SOURCE_AT_RIS.md): a
+  `risdok` whose `nutzdaten/abschnitt` is flat. It opens with the document's own
+  metadata, each a `<ueberschrift typ="titel">` label (`Kurztitel`, `§/Artikel/Anlage`,
+  `Inkrafttretensdatum` …) and an `<absatz ct="…">` value, then `Text` and the provision:
+  `<absatz ct="text">` paragraphs, lists, tables and the headings printed above it
+  (`<ueberschrift typ="g1" ct="text">TEIL III</ueberschrift>`). The page header and footer
+  (`kzinhalt`, `fzinhalt`) are print furniture. Read by the `xml` extractor; an element
+  not named here is still read for its text and named in `extraction.warnings`.
+
+namespaces:
+  http://www.bka.gv.at: ""
+
+# ! Every element is named by its `ct` (content type) as well as its tag: a metadata value
+# is `absatz.kurztitel`, the text `absatz.text`, a metadata label a bare `ueberschrift`.
+names:
+  attr: ct
+  keep: [table, tr, td, th]
+
+document:
+  detect: {root: '^\{http://www\.bka\.gv\.at\}risdok$'}
+
+units:
+  tags:
+    risdok: law
+    abschnitt: article
+  attrs:
+    law:
+      # `BGBl. Nr. 286/1971`, `JGS Nr. 946/1811`: where the law was first promulgated,
+      # ✗ the amendments after it (`… idF BGBl. I Nr. 61/2018`).
+      gazette: ['nutzdaten/abschnitt/absatz.kundmachungsorgan~^(?P<value>.*?\d+/\d{4})']
+      year: ['nutzdaten/abschnitt/absatz.kundmachungsorgan~^.*?\d+/(?P<value>\d{4})']
+      # `BG`, `V`, `Vertrag – Schweiz`: the RIS type, stated by 21 of 40 probed files.
+      type: ['nutzdaten/abschnitt/absatz.typ']
+      number: ['nutzdaten/abschnitt/absatz.gesnr']
+
+headings:
+  default:
+    first: []
+  # `Allgemeines bürgerliches Gesetzbuch`: the law's short title.
+  law:
+    path: ['nutzdaten/abschnitt/absatz.kurztitel']
+  # `§ 3`, `Art. 7`, `Anl. 1`: the provision, as RIS states it.
+  article:
+    join: [[absatz.artikel_anlage]]
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  article:
+    pattern: '^(?P<marker>.+?)(?P<name>)$'
+    number: '(?P<number>[^\s.]+)\.?$'
+
+skip:
+  - metadaten
+  - layoutdaten
+  - kzinhalt
+  - fzinhalt
+  # The metadata labels (`Kurztitel`, `Text` …) and their values: attributes, ✗ text.
+  - ueberschrift
+  - absatz
+  - absatz.kurztitel
+  - absatz.langtitel
+  - absatz.kundmachungsorgan
+  - absatz.typ
+  - absatz.ikra
+  - absatz.akra
+  - absatz.index
+  - absatz.geaendert
+  - absatz.gesnr
+  - absatz.doknr
+  - absatz.adoknr
+  - absatz.abkuerzung
+  - absatz.anmerkung
+  - absatz.beachte
+  - absatz.schlagworte
+  - absatz.aenderung
+  - absatz.sprachen
+  - absatz.unterzeichnungsdatum
+  - absatz.vorbehalt
+  - absatz.erklaerung
+  - abstand
+  - abstand.text
+
+leaves:
+  - absatz.text
+  - absatz.prae_promul
+  - absatz.ratifikation
+  - absatz.Sonstige
+  - ueberschrift.text
+  - ueberschrift.prae_promul
+  - ueberschrift.ratifikation
+  - schluss.text
+  - schlussteil.text
+  - schlussteil.prae_promul
+  - schluss.prae_promul
+
+containers:
+  nutzdaten: ""
+  liste: ""
+  aufzaehlung: ""
+  literaliste: ""
+  subliteraliste: ""
+  ziffernliste: ""
+  erlliste: ""
+  listelem.text: ""
+  listelem.prae_promul: ""
+  td: ""
+
+inline: [b, i, u, super, sub, span, n, gs, gldsym, symbol, feld, tab]
+
+text:
+  superscript: [super]
+  # `<symbol>a)</symbol>auf Formular …` reads `a) auf Formular …`.
+  breaks: [symbol]
+  break_before_tail: true
+  mixed: true
+
+tables:
+  elements: {table: html}

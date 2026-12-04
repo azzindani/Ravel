@@ -187,13 +187,16 @@ class FetchSpec(Base):
     """The `Accept` header a file is downloaded with. ! A publisher API that negotiates its
     format answers `*/*` with an error body, under HTTP 200 (the BOE's)."""
     items: str | None = None
-    """`json_api`: where a listing page keeps its items, as a dotted path (`data`)."""
+    """`json_api`: where a listing page keeps its items, as a dotted path (`data`). A page
+    holding one item as an object, ✗ a list (JSON converted from XML), holds that one."""
     id_field: str | None = None
-    """`json_api`: the item field that is the document's id (`identificador`)."""
+    """`json_api`: the item field that is the document's id (`identificador`), a dotted path
+    into the item (`Data.Metadaten.Technisch.ID`)."""
     edition_field: str | None = None
     """`json_api`: the item field that dates the document's current text
-    (`fecha_actualizacion`), a string that sorts oldest first. A new value is a new file:
-    the fetcher never overwrites, so each edition is kept under its own path."""
+    (`fecha_actualizacion`, a dotted path like `id_field`), a string that sorts oldest
+    first. A new value is a new file: the fetcher never overwrites, so each edition is kept
+    under its own path."""
     item_url: str | None = None
     """`json_api`: the document's URL, a template on `{id}`, under `files`."""
     item_path: str | None = None
@@ -202,6 +205,12 @@ class FetchSpec(Base):
     limit_param: str = "limit"
     offset_param: str = "offset"
     """`json_api`: the listing's paging parameters; `page_size` items a page."""
+    paging: Literal["offset", "page"] = "offset"
+    """`json_api`: what `offset_param` counts. `offset`: items skipped (the BOE's
+    `offset=1000`). `page`: the page, from 1 (Austria's RIS `Seitennummer=2`)."""
+    page_size_value: str | None = None
+    """`json_api`: what `limit_param` is sent as, when the API names its sizes: RIS takes
+    `DokumenteProSeite=OneHundred` for a page of 100. Empty: `page_size` itself."""
 
 
 class ProvenanceSpec(Base):

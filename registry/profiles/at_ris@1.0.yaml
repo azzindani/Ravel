@@ -1,0 +1,79 @@
+id: at_ris
+version: "1.0"
+title: Austrian federal law in force (RIS Bundesrecht konsolidiert, one provision per file)
+description: >
+  One provision of Austrian federal law per file, from the RIS open-data API, read by the
+  `xml` extractor in the `ris` dialect and chunked by `markup`
+  (docs/sources/SOURCE_AT_RIS.md). The file is the provision: the law's short title is its
+  heading, the provision (`§ 3`, `Art. 7`, `Anl. 1`) its unit. Identity is the provision
+  and the law's short title (`§ 20 Allgemeines bürgerliches Gesetzbuch`).
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<risdok', 'xmlns="http://www.bka.gv.at"', 'ct="kurztitel"']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [ris@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: law, level: 1, pattern: '^.'}
+    - {name: article, level: 2, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: law
+    facts:
+      # `BG` (Bundesgesetz), `V` (Verordnung), `Vertrag – Schweiz`.
+      regulation_type: "{law.type}"
+      # `BGBl. Nr. 286/1971`: where the law was first promulgated.
+      regulation_number: "{law.gazette}"
+      about: "{law.name}"
+      year: "{law.year}"
+    identifier:
+      # `§ 20 Allgemeines bürgerliches Gesetzbuch`, `Art. 16 Bundes-Verfassungsgesetz`.
+      # ! By the short title, ✗ the abbreviation (`§ 20 ABGB`): a file states its
+      # `Abkürzung` or not as RIS kept it (4 of 40 probed; ABGB's § 20 does, StGB's § 19a
+      # does not), so one law would be cited two ways.
+      article: "{article.marker} {law.name}"
+      law: "{law.name}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per provision; a longer one splits into `part n of m` on paragraph
+    # boundaries. The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: § 20 Allgemeines bürgerliches Gesetzbuch
+    #   Location: Allgemeines bürgerliches Gesetzbuch › § 20
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Federal Law Gazette citations: `BGBl. I Nr. 61/2018`, `BGBl. Nr. 286/1971`.
+    gazette_references:
+      - {pattern: '\b(?P<ref>BGBl\.\s*(?:I{1,3}\s+)?Nr\.\s*\d+/\d{4})', format: '{ref}'}
+    # Provisions cited with a law's abbreviation: `§ 1295 ABGB`, `§ 5 Abs. 2 StGB`.
+    law_references:
+      - {pattern: '(?P<ref>§§?\s*\d+[a-z]?(?:\s+Abs\.\s*\d+[a-z]?)?(?:\s+(?:Z|lit\.)\s*\d+[a-z]?)*\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß]*[A-ZÄÖÜ][A-Za-zÄÖÜäöüß0-9\-]*)\b', format: '{ref}'}
+    # EU acts: `Verordnung (EU) 2016/679`, `Richtlinie 2005/60/EG`.
+    eu_references:
+      - {pattern: '\b(?P<k>Verordnung|Richtlinie|Beschluss)\s+(?:\((?:EU|EG|EWG|Euratom)\)\s+)?(?:Nr\.\s*)?(?P<n>\d{2,4}/\d+(?:/(?:EU|EG|EWG))?)', format: '{k} {n}'}
