@@ -49,7 +49,15 @@ links: 'type="application/xml" href="(?P<url>http://www\.legislation\.gov\.uk/uk
 - **An Act is the XML its entry links**, the latest revision by date
   (`.../ukpga/2010/15/2026-10-30/data.xml`), saved at that path below the edition and
   cited at that URL. A later update fetches only the Acts revised since.
-- About 1,100 index pages and 17,561 Acts: about 26 h at 5 s a request.
+- **Only an Act in force is fetched**, by the `links` regex alone. An Act wholly repealed
+  says so in its feed title (`Badgers Act 1973 (repealed 16.10.1992)`). One repealed
+  before the revised database began in 1991 has only its `enacted` XML (`Sale of Goods Act
+  1893`, `Copyright Act 1956`, `Town and Country Planning Act 1971`: all 36 such entries
+  in the first 2,900 read are long repealed) or only a PDF (an `Army and Air Force (Annual)
+  Act 1929`). The regex takes an entry whose title does not say `(repealed` and whose XML
+  is a dated revision: 1,246 of the first ~2,900 entries.
+- About 1,100 index pages at ~9 s each (5 s delay and the response), then the Acts in
+  force at 5 s each.
 
 ## 3. Extract (next)
 
@@ -64,4 +72,4 @@ procedure asks, once the fetch has them.
 
 | date | |
 |---|---|
-| 2026-12-04 | fetch started in the background: index pages first, then the Acts |
+| 2026-12-04 | fetch started in the background: index pages first, then the Acts. Restarted the same evening with the in-force filter; the 121 pages already read came from `listing/` |

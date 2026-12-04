@@ -15,10 +15,10 @@ from spec.corpus import CorpusSpec
 SITE = "http://www.legislation.gov.uk/"
 
 
-def _entry(year: int, number: int, version: str) -> str:
+def _entry(year: int, number: int, version: str, title: str = "An Act") -> str:
     base = f"{SITE}ukpga/{year}/{number}"
     return (
-        f"<entry><id>{SITE}id/ukpga/{year}/{number}</id>"
+        f"<entry>\n<id>{SITE}id/ukpga/{year}/{number}</id>\n<title>{title}</title>"
         f'<link rel="alternate" type="application/xml" href="{base}/{version}/data.xml"/>'
         f'<link rel="alternate" type="application/pdf" href="{base}/{version}/data.pdf"/>'
         "</entry>"
@@ -40,7 +40,14 @@ PAGES = {
         entries=[_entry(2026, 28, "2026-11-02")],
         more=f"{SITE}ukpga/data.feed?page=2",
     ),
-    f"{SITE}ukpga/2026/data.feed": _feed(entries=[_entry(2026, 28, "2026-11-02")]),
+    f"{SITE}ukpga/2026/data.feed": _feed(
+        entries=[
+            _entry(2026, 28, "2026-11-02"),
+            # Wholly repealed, and repealed before the revised text began: neither in force.
+            _entry(1973, 57, "1992-10-16", "Badgers Act 1973 (repealed 16.10.1992)"),
+            _entry(1971, 78, "enacted"),
+        ]
+    ),
     f"{SITE}ukpga/2010/data.feed": _feed(
         entries=[_entry(2010, 15, "2026-10-30")],
         more=f"{SITE}ukpga/2010/data.feed?page=2&amp;sort=title",
@@ -53,6 +60,18 @@ PAGES = {
 }
 
 
+#: As `corpora/uk_legislation.yaml` states it.
+LINKS = (
+    r"(?s)<entry>\s*<id>[^<]*</id>\s*<title>(?![^<]*\(repealed)[^<]*</title>"
+    r'(?:(?!</entry>).)*?type="application/xml" href="(?P<url>http://www\.legislation'
+    r'\.gov\.uk/ukpga/[^"]+/\d{4}-\d{2}-\d{2}/data\.xml)"'
+)
+
+
+def test_the_corpus_states_the_same_links() -> None:
+    assert CorpusSpec.find("uk_legislation").fetch.links == LINKS  # type: ignore[union-attr]
+
+
 def _corpus(root: Path, edition: str = "20261204") -> CorpusSpec:
     return CorpusSpec.model_validate(
         {
@@ -63,7 +82,7 @@ def _corpus(root: Path, edition: str = "20261204") -> CorpusSpec:
                 "kind": "listing",
                 "listing": f"{SITE}ukpga/data.feed",
                 "files": SITE,
-                "links": r'type="application/xml" href="(?P<url>[^"]+/data\.xml)"',
+                "links": LINKS,
                 "follow": [
                     r'href="(?P<url>http://www\.legislation\.gov\.uk/ukpga/\d{4}/data\.feed)"',
                     r'rel="next" type="application/atom\+xml" '

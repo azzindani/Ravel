@@ -25,8 +25,12 @@ fetch:
     - 'rel="next" type="application/atom\+xml" href="(?P<url>[^"]+/ukpga/\d{4}/data\.feed\?[^"]*)"'
   # Each entry's XML is the Act at its latest revision, by date:
   # `.../ukpga/2010/15/2026-10-30/data.xml`. That version never changes, so a later update
-  # fetches only the Acts revised since.
-  links: 'type="application/xml" href="(?P<url>http://www\.legislation\.gov\.uk/ukpga/[^"]+/data\.xml)"'
+  # fetches only the Acts revised since. ! Only an Act in force is taken. One wholly
+  # repealed says so in its title (`Badgers Act 1973 (repealed 16.10.1992)`), and one
+  # repealed before the revised database began (1991) has only its `enacted` text
+  # (`Sale of Goods Act 1893`, `Copyright Act 1956`): neither is fetched. On the years
+  # 1966-2026, 227 and 36 of 2,820.
+  links: '(?s)<entry>\s*<id>[^<]*</id>\s*<title>(?![^<]*\(repealed)[^<]*</title>(?:(?!</entry>).)*?type="application/xml" href="(?P<url>http://www\.legislation\.gov\.uk/ukpga/[^"]+/\d{4}-\d{2}-\d{2}/data\.xml)"'
   # ! A dated edition, not `latest`: the crawl runs for more than a day, and the pages it
   # read are kept under `listing/20261204/`, so a rerun resumes rather than starting a new
   # snapshot.
