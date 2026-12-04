@@ -22,6 +22,7 @@ import csv
 import fnmatch
 import gzip
 import hashlib
+import html
 import json
 import os
 import re
@@ -562,15 +563,21 @@ class Fetcher:
         beside it. `edition: <yyyymmdd>` names one already on disk.
         """
         assert self.spec.links is not None  # the corpus loader holds it present
-        text = self._retrying(
-            self.spec.listing, lambda s: s.read().decode("utf-8", "replace"), compressed=False
-        )
         edition = (
             datetime.now(UTC).strftime("%Y%m%d")
             if self.spec.edition == "latest"
             else self.spec.edition
         )
-        urls = sorted({m.group("url").strip() for m in re.finditer(self.spec.links, text)})
+        # A listing may name its files relative to `files`: Lovdata's
+        # `publicData/list` gives `"filename":"gjeldende-lover.tar.bz2"`, served at
+        # `.../publicData/get/gjeldende-lover.tar.bz2`. An absolute link is unchanged.
+        found: set[str] = set()
+        for text in self._listing_pages(edition):
+            found.update(
+                urllib.parse.urljoin(self.spec.files, m.group("url").strip())
+                for m in re.finditer(self.spec.links, text)
+            )
+        urls = sorted(found)
         if not urls:
             raise ValueError(f"{self.spec.listing}: no file matches {self.spec.links!r}")
         wanted = [
@@ -578,6 +585,43 @@ class Fetcher:
             for url in urls
         ]
         return wanted, {"listing": edition}
+
+    def _listing_pages(self, edition: str) -> Iterator[str]:
+        """The listing, then every page `follow` names from it, each read once.
+
+        ! With a dated edition a page is kept under `listing/<edition>/` and read from
+        there on a rerun: the index of a snapshot does not change once it is named, and a
+        publisher asking `Crawl-delay: 5` is not asked again for a thousand pages.
+        """
+        cache = self.root / "listing" / edition if self.spec.edition != "latest" else None
+        queue, seen = [self.spec.listing], {self.spec.listing}
+        while queue:
+            url = queue.pop(0)
+            kept = (
+                cache / (hashlib.sha256(url.encode()).hexdigest()[:20] + ".txt")
+                if cache
+                else None
+            )
+            if kept is not None and kept.is_file():
+                text = kept.read_text(encoding="utf-8")
+            else:
+                if url != self.spec.listing:
+                    self._sleep(self.spec.delay_s)
+                text = self._retrying(
+                    url, lambda s: s.read().decode("utf-8", "replace"), compressed=False
+                )
+                if kept is not None:
+                    kept.parent.mkdir(parents=True, exist_ok=True)
+                    partial = kept.with_suffix(".part")
+                    partial.write_text(text, encoding="utf-8", newline="")
+                    os.replace(partial, kept)
+            yield text
+            for pattern in self.spec.follow:
+                for m in re.finditer(pattern, text):
+                    page = urllib.parse.urljoin(url, html.unescape(m.group("url").strip()))
+                    if page not in seen:
+                        seen.add(page)
+                        queue.append(page)
 
     def _cite(self, entries: dict[str, str]) -> None:
         """Merge `{path: url}` into the url map, written whole and atomically."""

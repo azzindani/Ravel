@@ -1,0 +1,206 @@
+id: lovdata
+version: "1.0"
+title: Lovdata public data (Norwegian laws and central regulations in force, XHTML)
+description: >
+  One Norwegian law (`nl/nl-*.xml`) or central regulation (`sf/`, and the delegations
+  `del/`, instructions `ins/` and Storting resolutions `stv/` the same archive files beside
+  them) per file, as Lovdata publishes them through its keyless public data API
+  (docs/sources/SOURCE_NO_LOVDATA.md): strict XHTML whose meaning is in the `class`
+  attribute, ✗ the tag. `<article class="legalArticle">` is a provision (`§ 4`, `Artikkel 3`),
+  `<section class="section">` a part, chapter or annex nested to any depth, `<article
+  class="legalP">` a paragraph (`ledd`), and the `<header>` states the text's identity
+  (`LOV-2005-05-20-28`), title, ministry and dates. So elements are named by tag and class
+  (`names`), and every rule below uses those names. Read by the `xml` extractor; an element
+  not named here is still read for its text and named in `extraction.warnings`.
+
+names:
+  # `article.legalArticle`, `h4.legalArticleHeader`, `dd.legacyID`. A table's rows keep their
+  # tag, so the html layout still reads `<tr class="startGroup">` as a row.
+  attr: class
+  keep: [table, caption, thead, tbody, tfoot, tr, td, th]
+
+document:
+  detect: {root: '^html$'}
+  # The date in the text's own id: `LOV-2005-05-20-28` was given on 20 May 2005. ✗ the day
+  # it came into force (`dateInForce`, units.attrs).
+  date: ['body/header.documentHeader//dd.legacyID~(?P<value>\d{4}-\d{2}-\d{2})']
+  dated_unit: law
+  # The body's `<h1>` repeats the title the header states (headings.law).
+  drop: ['body/main.documentBody/h1']
+  # A text Lovdata files with its title and nothing else (3 of 5,927 on 2026-12-04: an
+  # amending law, two delegations) states no text: counted as empty, ✗ failed.
+  empty_when_bare: ['body/main.documentBody']
+
+units:
+  tags:
+    html: law
+    # `Første del`, `Kapittel 1`, `Vedlegg 2`, or a section with no label: Lovdata nests one
+    # tag at every depth (as deep as 7 in 2026-12), read by its depth like Formex's DIVISION.
+    section.section: division1
+    article.legalArticle: article
+  inside:
+    division1: {division1: division2}
+    division2: {division1: division3}
+    division3: {division1: division4}
+    division4: {division1: division5}
+    division5: {division1: division6}
+    division6: {division1: division7}
+  attrs:
+    law:
+      # `LOV-2005-05-20-28`, `FOR-2013-04-08-391`: Lovdata's id of the text, what a Norwegian
+      # citation names it by (`lov 20. mai 2005 nr. 28`).
+      number: ['body/header.documentHeader//dd.legacyID']
+      # `Straffeloven`, `Naturskadeloven`; a regulation's often its whole title. 4,735 of
+      # 5,927 texts state one (2026-12-04).
+      short: ['body/header.documentHeader//dd.titleShort']
+      # `lov` or `forskrift`, as Lovdata files it (`refid` `lov/2005-05-20-28`).
+      type: ['body/header.documentHeader//dd.refid~^(?P<value>[a-z]+)/']
+      ministry: ['body/header.documentHeader//dd.ministry']
+      # The first date it states: an act in force in stages lists each (`2015-10-01, 2008-03-07`).
+      in_force: ['body/header.documentHeader//dd.dateInForce~^(?P<value>\d{4}-\d{2}-\d{2})']
+      eli: ['body/header.documentHeader//dd.eli']
+    # The act a section prints in full, as its heading names it: a regulation that makes an
+    # EEA act Norwegian law prints `EUROPAPARLAMENTS- OG RÅDSFORORDNING (EF) nr. 1924/2006`
+    # and its articles from `Artikkel 1`; a convention its `Protokoll nr. 4`, the EEA
+    # Agreement its `Protokoll 25`. The articles
+    # are cited within it (profile identity); 2,960 articles in 373 texts repeated a
+    # citation before (2026-12-04).
+    division1: &division
+      act:
+        - 'h2~(?i)(?P<value>\b[\wÆØÅæøå-]*(?:forordning|direktiv|beslutning|vedtak)\s*\((?:EU|EF|EØF|EKSF|Euratom)\)\s*(?:nr\.\s*)?\d+/\d+(?:/(?:EU|EF|EØF|EKSF))?|\b(?:tilleggs)?protokoll(?:\s+(?:nr\.?\s*)?\d+)?\b)'
+        - 'h3~(?i)(?P<value>\b[\wÆØÅæøå-]*(?:forordning|direktiv|beslutning|vedtak)\s*\((?:EU|EF|EØF|EKSF|Euratom)\)\s*(?:nr\.\s*)?\d+/\d+(?:/(?:EU|EF|EØF|EKSF))?|\b(?:tilleggs)?protokoll(?:\s+(?:nr\.?\s*)?\d+)?\b)'
+        - 'h4~(?i)(?P<value>\b[\wÆØÅæøå-]*(?:forordning|direktiv|beslutning|vedtak)\s*\((?:EU|EF|EØF|EKSF|Euratom)\)\s*(?:nr\.\s*)?\d+/\d+(?:/(?:EU|EF|EØF|EKSF))?|\b(?:tilleggs)?protokoll(?:\s+(?:nr\.?\s*)?\d+)?\b)'
+        - 'h5~(?i)(?P<value>\b[\wÆØÅæøå-]*(?:forordning|direktiv|beslutning|vedtak)\s*\((?:EU|EF|EØF|EKSF|Euratom)\)\s*(?:nr\.\s*)?\d+/\d+(?:/(?:EU|EF|EØF|EKSF))?|\b(?:tilleggs)?protokoll(?:\s+(?:nr\.?\s*)?\d+)?\b)'
+        - 'h6~(?i)(?P<value>\b[\wÆØÅæøå-]*(?:forordning|direktiv|beslutning|vedtak)\s*\((?:EU|EF|EØF|EKSF|Euratom)\)\s*(?:nr\.\s*)?\d+/\d+(?:/(?:EU|EF|EØF|EKSF))?|\b(?:tilleggs)?protokoll(?:\s+(?:nr\.?\s*)?\d+)?\b)'
+        - 'div~(?i)(?P<value>\b[\wÆØÅæøå-]*(?:forordning|direktiv|beslutning|vedtak)\s*\((?:EU|EF|EØF|EKSF|Euratom)\)\s*(?:nr\.\s*)?\d+/\d+(?:/(?:EU|EF|EØF|EKSF))?|\b(?:tilleggs)?protokoll(?:\s+(?:nr\.?\s*)?\d+)?\b)'
+    division2: *division
+    division3: *division
+    division4: *division
+    division5: *division
+    division6: *division
+    division7: *division
+    # `§ 4`, `§ 3-2`, `§ 4 a`, `Artikkel 6`, `Art 2`: the provision's own designation, printed
+    # apart from its title in the heading.
+    article:
+      # The act an article belongs to when the text incorporates one, as Lovdata addresses
+      # it: `data-name="gdpr/a5"` is Artikkel 5 of the GDPR as printed in the Personal Data
+      # Act, `emkn/a1` Article 1 of the ECHR in the Human Rights Act. Those articles number
+      # from 1 again in every act; a law's own provision (`§4`) states no prefix.
+      within: ['.@data-name~^(?P<value>[^/]+)/']
+      marker:
+        - 'h2.legalArticleHeader/span.legalArticleValue'
+        - 'h3.legalArticleHeader/span.legalArticleValue'
+        - 'h4.legalArticleHeader/span.legalArticleValue'
+        - 'h5.legalArticleHeader/span.legalArticleValue'
+        - 'h6.legalArticleHeader/span.legalArticleValue'
+        - 'div.legalArticleHeader/span.legalArticleValue'
+
+headings:
+  # A section's heading is its first child, `h2` at the top and one deeper per level. Past
+  # `h6`, HTML has no tag: the 1,241 sections at depth 7 and 8 print
+  # `<div role="heading" aria-level="7">Avsnitt A<br/>Transport og lagring …</div>`.
+  default: {first: [h2, h3, h4, h5, h6, div]}
+  law:
+    path: ['body/header.documentHeader//dd.title']
+  # `<h4 class="legalArticleHeader"><span>§ 4</span>. <span>Straffelovgivningens …</span></h4>`.
+  article:
+    first: [h2.legalArticleHeader, h3.legalArticleHeader, h4.legalArticleHeader,
+            h5.legalArticleHeader, h6.legalArticleHeader, div.legalArticleHeader]
+
+labels:
+  default:
+    # `Kapittel 1. Straffelovgivningens virkeområde`, `Kap 8 a. Fornærmede`, `Første del.
+    # Alminnelige bestemmelser`, `2det kapitel. Almindelige bestemmelser` (the spelling
+    # before 1907), `Del II`, `VEDLEGG III`, `1.2 Definisjoner`, a bare `III`; a heading with
+    # no designation (`Til Familie- og forbrukerdepartementet overføres følgende:`) is all
+    # name; a roman numeral or a letter is a marker only before `.` or alone (`I kraft` is
+    # not section I). Read on all 5,927 texts of 2026-12-04: the forms that missed it were counted
+    # as repeated identifiers, the section's text cited as the unit around it.
+    pattern: '^(?:(?P<marker>(?i:kapittel|kapitel|kap\.?|del|avdeling|avsnitt|afsnit|vedlegg|bilag|tillegg|regel|artikkel|art\.?|bok)\s+[\w\-]+(?:\s+[a-zA-Z](?=[.\s:]|$))?|(?i:første|andre|annen|tredje|fjerde|femte|sjette|sjuende|syvende|åttende|niende|tiende)\s+(?i:del|avdeling|bok|kapittel)|\d+(?i:ste|nde|dre|dje|det|de|te|e)\s+(?i:kapit+el|del|afsnit|avsnitt)|(?:[IVXLC]+|[A-Z])(?=\.|\s*$)|\d+(?:\.\d+)*[A-Za-z]?)(?:\.|\s*[:–—-])?(?:\s+|$))?(?P<name>.*)$'
+    # The number a marker ends in: `Kapittel 1` -> `1`, `Del II` -> `II`; `Første del` states
+    # none.
+    number: '(?:^|\s)(?P<number>\d+(?:[.\-]\d+)*(?:\s?[a-z])?|[IVXLC]+|[A-Z])$'
+  law:
+    pattern: '^(?P<marker>)(?P<name>.*)$'      # all name; the number is stated (units.attrs)
+  article:
+    # The marker is stated (units.attrs); the name is what follows it, after its `.`.
+    pattern: '^(?P<marker>\S+\s+\S+)\.?\s*(?P<name>.*)$'
+    name_strip: '^[\s.]+'
+    number: '^(?:§§?|(?i:artikkel|art\.?|article))\s*(?P<number>.+)$'
+
+reserved:
+  # `§ 5. (Opphevet)` with nothing under its heading: repealed, counted, not emitted. One
+  # that prints its repeal note (`Opphevet ved lov 25 juni 1965 nr. 1.`), all 2,579 in the
+  # 2026-12-04 edition, is kept: the note is what a reader asks it for.
+  # The heading as read, marker included: `§ 5. (Opphevet)`, `Artikkel 3 (opphevet)`.
+  pattern: '^(?:\S+\s+\S+?\.?\s+)?\(?\s*(?:opphevet|opphevd)\b[^)]*\)?\.?$'
+  ignore: [h2.legalArticleHeader, h3.legalArticleHeader, h4.legalArticleHeader, h5.legalArticleHeader, h6.legalArticleHeader, div.legalArticleHeader]
+  never: [law]
+
+skip:
+  # The header's facts are read as attributes; the document's `<h1>` repeats its title.
+  - head
+  - header.documentHeader
+  # (the body's `<h1>` is dropped by path, document.drop)
+  # A provision's heading is read from its spans (units.attrs, headings).
+  - h2.legalArticleHeader
+  - h3.legalArticleHeader
+  - h4.legalArticleHeader
+  - h5.legalArticleHeader
+  - h6.legalArticleHeader
+  - div.legalArticleHeader
+  # Wording adopted but not yet in force: `<article class="document-change">` holds the
+  # amending text, `futureLegalArticle` the provision as it will read. The corpus is the
+  # law in force today.
+  - article.document-change
+  - article.futureLegalArticle
+  - span.futuretitle
+graphics: [img]
+leaves: [div.latexBlock, figcaption]
+containers:
+  body: ""
+  main.documentBody: ""
+  # `ledd`: a paragraph, which may hold a list or a table.
+  article.legalP: ""
+  article.numberedLegalP: ""
+  article.defaultP: ""
+  article.centeredP: ""
+  # Older regulations number their paragraphs in the margin (`1.1`).
+  article.marginIdArticle: ""
+  article.listArticle: ""
+  ol.defaultList: ""
+  ul.defaultList: ""
+  li: ""
+  li.consolidationElement: ""
+  p: ""
+  p.leddfortsettelse: ""
+  div: ""
+  div.indent: ""
+  div.box: ""
+  blockquote: ""
+  figure: ""
+  # `Endret ved lover 17 juni 2005 nr. 90 …`: the provision's amendment history.
+  article.changesToParent: amendment_note
+  footer.footnotes: footnote
+  article.footnote: footnote
+  article.footnoteLegalP: ""
+  article.footnoteDefaultP: ""
+inline: [a, i, b, em, strong, u, s, small, sub, sup, span, br, span.underline,
+         span.letterspacing, span.latexInline, span.data-pronounced-line, span.miscHeadline,
+         span.data-marginOriginalId, span.footnoteLabel, sup.footnotereference]
+
+text:
+  superscript: [sup]
+  # The margin number, a footnote's number and a list item's headline are followed by their
+  # text with no space between in the markup: `1.1Tilsynsmyndigheten`.
+  breaks: [br, span.data-marginOriginalId, span.footnoteLabel, span.miscHeadline]
+  # A footnote's reference number in the text; the footnote itself is read where it stands.
+  drop: [sup.footnotereference]
+  # `VEDLEGG III<br/>Sammenligningstabell`: the break's space before what follows it.
+  break_before_tail: true
+  # `<li data-name="a.">`: the stylesheet draws the item's `a.`.
+  markers: {li: data-name, li.consolidationElement: data-name}
+  # `… jf. <a>lov 27. februar 1930 nr. 3</a>.` then `<ol>` in one paragraph.
+  mixed: true
+tables:
+  elements: {table: html}

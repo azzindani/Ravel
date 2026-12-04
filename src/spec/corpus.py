@@ -102,8 +102,9 @@ class FetchSpec(Base):
 
     ! Not a crawler. `listing` is a machine-readable index the publisher maintains, and
     every file fetched is one it names, saved under the publisher's own path below
-    `files`. That is what makes `files` the provenance root: the loader refuses a corpus
-    whose `files` is not its `provenance.base_url`.
+    `files`; `follow` reads only further pages of that index. That is what makes `files`
+    the provenance root: the loader refuses a corpus whose `files` is not its
+    `provenance.base_url`.
     """
 
     kind: Literal[
@@ -148,7 +149,15 @@ class FetchSpec(Base):
     every member unpacked."""
     links: str | None = None
     """`listing`: a regex whose `url` group is each file the index names
-    (`<link>(?P<url>[^<]+)</link>`). Every match must lie under `files`."""
+    (`<link>(?P<url>[^<]+)</link>`). A relative match is read against `files` (Lovdata's
+    JSON names `gjeldende-lover.tar.bz2`). Every match must lie under `files`."""
+    follow: list[str] = Field(default_factory=list)
+    """`listing`: regexes whose `url` group names a further page of the same index, read
+    and searched like the first: an index the publisher serves in pages
+    (legislation.gov.uk's Atom feed links one feed per year, each paged by `rel="next"`).
+    Each page is read once, `delay_s` apart. ! With a dated `edition`, each page read is
+    kept under `listing/<edition>/`, and a rerun reads it from there: a crawl at
+    `Crawl-delay: 5` resumes without reading a thousand pages again."""
     index: IndexSpec | None = None
     """`archive_url`: the publisher's index of the documents in the archive, which picks the
     snapshot and gives each document's citation."""
@@ -674,6 +683,10 @@ class CorpusSpec(Base):
                 )
             if self.provenance.archive_suffix and not self.fetch.paths:
                 raise ValueError("listed archives need fetch.paths, the members unpacked")
+            if any("(?P<url>" not in f for f in self.fetch.follow):
+                raise ValueError("fetch.follow needs (?P<url>) in each regex: the next page")
+        if self.fetch and self.fetch.follow and self.fetch.kind != "listing":
+            raise ValueError("fetch.follow pages a fetch.kind listing index only")
         if self.fetch and self.fetch.kind == "json_api":
             needed = ("items", "id_field", "item_url", "item_path")
             missing = [n for n in needed if not getattr(self.fetch, n)]

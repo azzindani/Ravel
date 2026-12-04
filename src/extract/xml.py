@@ -88,6 +88,19 @@ def _re(pattern: str, flags: int = 0) -> re.Pattern[str]:
     return re.compile(pattern, flags)
 
 
+def _name_by(root: ET.Element, attr: str, keep: frozenset[str]) -> None:
+    """Rename every element below the root `<tag>.<first word of attr>` (`Names`).
+
+    The root keeps its tag: it is what picked the dialect. So does a tag in `keep`.
+    """
+    for element in root.iter():
+        if element is root or element.tag in keep:
+            continue
+        words = (element.get(attr) or "").split()
+        if words:
+            element.tag = f"{element.tag}.{words[0]}"
+
+
 @dataclass(frozen=True)
 class _Compiled:
     """A dialect with its lists as sets and the profile's levels, built once per profile."""
@@ -221,6 +234,8 @@ class XmlExtractor:
         assembled, lost = (
             _assemble(root, path, dialect, members) if dialect.links else (None, 0)
         )
+        if dialect.names is not None:
+            _name_by(root, dialect.names.attr, frozenset(dialect.names.keep))
         state = _Walk(compiled, root=root)
         self._document(root, state)
 
@@ -601,6 +616,11 @@ class XmlExtractor:
                     self._body(child, state, kind=kind, quoted=quoted)
             return
 
+        marker_attr = d.dialect.text.markers.get(tag)
+        if marker_attr and (marker := (element.get(marker_attr) or "").strip()):
+            # The marker the stylesheet draws (`<li data-name="a.">`) opens the item's
+            # first paragraph, the way a printed label does.
+            state.pending_label = f"{state.pending_label} {marker}".strip()
         containers = d.dialect.containers
         if tag in d.dialect.items and not quoted:
             for child in element:
@@ -627,9 +647,28 @@ class XmlExtractor:
         quoted = quoted or opens
         if opens:
             state.quotes.append(_Quote(enclosing=dict(state.open_units)))
+        flats: list[int] = []
+        if d.dialect.text.mixed:
+            # Text and inline children run together up to each block child (`Text.mixed`).
+            run: list[str] = [element.text or ""]
+            for child in element:
+                if child.tag in d.inline:
+                    run.append(self._text(child, d, raw=True))
+                    if child.tag in d.breaks:
+                        run.append(" ")
+                else:
+                    self._paragraph(clean("".join(run)), state, kind=inner, tag=tag)
+                    run = []
+                    if quoted or not self._flat(child, state, flats):
+                        self._body(child, state, kind=inner, quoted=quoted)
+                run.append(child.tail or "")
+            self._paragraph(clean("".join(run)), state, kind=inner, tag=tag)
+            self._close_flats(state, flats, 0)
+            if opens:
+                state.quotes.pop()
+            return
         if element.text and element.text.strip():
             self._paragraph(clean(element.text), state, kind=inner, tag=tag)
-        flats: list[int] = []
         for child in element:
             if child.tag in d.inline:
                 self._paragraph(self._text(child, d), state, kind=inner, tag=child.tag)
@@ -706,9 +745,17 @@ class XmlExtractor:
         """The element's text with inline markup read in place; superscripts as `^n`."""
         parts: list[str] = []
 
+        markers = d.dialect.text.markers
+        before_tail = d.dialect.text.break_before_tail
+
         def walk(node: ET.Element) -> None:
             if raw and node is not element and node.tag in d.split_at:
                 parts.append(_CUT)
+            if node is not element and node.tag in markers:
+                # An item read inside a leaf still opens with its marker (`Text.markers`).
+                marker = (node.get(markers[node.tag]) or "").strip()
+                if marker:
+                    parts.append(f" {marker} ")
             if node.tag in d.superscript:
                 inner = "".join(node.itertext()).strip()
                 if inner:
@@ -718,8 +765,10 @@ class XmlExtractor:
                     parts.append(node.text)
                 for child in node:
                     walk(child)
-                    if child.tag in d.breaks:
+                    if child.tag in d.breaks and not before_tail:
                         parts.append(" ")
+            if node is not element and before_tail and node.tag in d.breaks:
+                parts.append(" ")
             if node is not element and node.tail:
                 parts.append(node.tail)
 

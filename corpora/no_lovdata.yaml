@@ -1,0 +1,59 @@
+id: no_lovdata
+title: Norwegian laws and central regulations in force (Lovdata public data)
+description: >
+  Every Norwegian law in force (`gjeldende lover`) and every central regulation in force
+  (`gjeldende sentrale forskrifter`, with the delegations, instructions and Storting
+  resolutions Lovdata files with them), consolidated with their amendments, in Norwegian, as
+  Lovdata publishes them through its keyless public data API (docs/sources/SOURCE_NO_LOVDATA.md):
+  one XHTML file per text, in two tar.bz2 archives. Licence NLOD 2.0. Fetched by
+  `ravel sources fetch no_lovdata` into a folder per day; sources are read-only and not in
+  git. Build each snapshot in its own workspace (-w work/no_lovdata/<date>, or work/std).
+
+sources:
+  root: sources/NO_LOVDATA
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: listing
+  # The API's own list of its archives, as JSON: `[{"filename":"gjeldende-lover.tar.bz2",
+  # "sizeBytes":"5812906","lastModified":"2026-12-02T02:31:00Z"}, ...]`. Of its six, the two
+  # consolidated sets in force; the Norsk Lovtidend archives are the gazette as published,
+  # every amending act included, and would repeat the text.
+  listing: https://api.lovdata.no/v1/publicData/list
+  files: https://api.lovdata.no/v1/publicData/get/
+  links: '"filename"\s*:\s*"(?P<url>gjeldende-(?:lover|sentrale-forskrifter)\.tar\.bz2)"'
+  # `nl/` laws; `sf/` regulations, `del/` delegations, `ins/` instructions, `stv/` Storting
+  # resolutions.
+  paths: ["*/*.xml"]
+  documents: ["*/*.xml"]
+  # ! The API states `X-RateLimit-Limit: 200`; a fetch is three requests.
+  delay_s: 1.0
+  concurrency: 1
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  # A text is cited as the archive it was read from:
+  # `.../publicData/get/gjeldende-lover.tar.bz2#nl/nl-20050520-028.xml`. Lovdata's own page
+  # for it is `https://lovdata.no/` + the `dokid` its header states (`NL/lov/2005-05-20-28`).
+  base_url: https://api.lovdata.no/v1/publicData/get/
+  archive_suffix: .tar.bz2
+  url_map: url_map.jsonl
+  note: >
+    Lovdata (Stiftelsen Lovdata), public data API (api.lovdata.no/v1/publicData): the laws
+    and central regulations in force, consolidated with their amendments, fetched on the day
+    named by the snapshot's folder. Licence: Norsk lisens for offentlige data (NLOD) 2.0.
+    Not the official text: the official publication is Norsk Lovtidend.
+
+extract:
+  profile: no_lovdata@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

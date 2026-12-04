@@ -1,0 +1,130 @@
+id: no_lovdata
+version: "1.0"
+title: Norwegian laws and central regulations in force (Lovdata public data XHTML)
+description: >
+  One Norwegian law or central regulation per file, from Lovdata's public data, read by the
+  `xml` extractor in the `lovdata` dialect and chunked by `markup`
+  (docs/sources/SOURCE_NO_LOVDATA.md). Parts, chapters and annexes nest the provisions as
+  sections; each provision (`§ 4`, `Artikkel 6`) is a chunk. Identity is Lovdata's id of
+  the text and the provision (`LOV-2005-05-20-28 § 4`), the form Lovdata itself cites by
+  and unique where short titles are not; the title is `about`.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['class="documentHeader"', 'class="legacyID"', 'base href="https://lovdata\.no/"']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [lovdata@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: law, level: 1, pattern: '^.'}
+    # `Første del`, `Kapittel 1`: the unit a reader names after the law.
+    - {name: division1, level: 2, pattern: '^.', role: chapter}
+    - {name: division2, level: 3, pattern: '^.'}
+    - {name: division3, level: 4, pattern: '^.'}
+    - {name: division4, level: 5, pattern: '^.'}
+    - {name: division5, level: 6, pattern: '^.'}
+    - {name: division6, level: 7, pattern: '^.'}
+    - {name: division7, level: 8, pattern: '^.'}
+    - {name: article, level: 9, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: law
+    facts:
+      # `lov`, `forskrift`.
+      regulation_type: "{law.type}"
+      # `LOV-2005-05-20-28`.
+      regulation_number: "{law.number}"
+      # The title as Lovdata prints it: `Lov om straff (straffeloven)`.
+      about: "{law.name}"
+      # The year in its id, the day it was given; ✗ the year it came into force.
+      year: "{law.year}"
+      effective_date: "{law.in_force}"
+      # The ministry that administers it (`Justis- og beredskapsdepartementet`).
+      enacting_body: "{law.ministry}"
+    identifier:
+      # `LOV-2005-05-20-28 § 4`, `FOR-2016-04-15-370 Artikkel 3`. A provision with no
+      # designation cites as the section around it, then as the text.
+      # An article of an EEA act or a protocol printed in full is cited within it, the
+      # innermost section that names one, and within the act Lovdata addresses it by when
+      # both are stated: a convention printed in two languages (`emke`, `emkn`) with its
+      # protocols. `FOR-2010-02-17-187 RÅDSFORORDNING (EF) nr. 1924/2006 Artikkel 1`,
+      # `LOV-1999-05-21-30 emkn Protokoll nr. 4 Art 2`, `LOV-2018-06-15-38 gdpr Artikkel 5`.
+      article:
+        - "{law.number} {article.within} {division7.act} {article.marker}"
+        - "{law.number} {article.within} {division6.act} {article.marker}"
+        - "{law.number} {article.within} {division5.act} {article.marker}"
+        - "{law.number} {article.within} {division4.act} {article.marker}"
+        - "{law.number} {article.within} {division3.act} {article.marker}"
+        - "{law.number} {article.within} {division2.act} {article.marker}"
+        - "{law.number} {article.within} {division1.act} {article.marker}"
+        - "{law.number} {article.within} {article.marker}"
+        - "{law.number} {division7.act} {article.marker}"
+        - "{law.number} {division6.act} {article.marker}"
+        - "{law.number} {division5.act} {article.marker}"
+        - "{law.number} {division4.act} {article.marker}"
+        - "{law.number} {division3.act} {article.marker}"
+        - "{law.number} {division2.act} {article.marker}"
+        - "{law.number} {division1.act} {article.marker}"
+        - "{law.number} {article.marker}"
+      # A section with no designation that prints an act is cited as that act.
+      division1: ["{law.number} {division1.marker}", "{law.number} {division1.act}"]
+      division2: ["{law.number} {division2.marker}", "{law.number} {division2.act}"]
+      division3: ["{law.number} {division3.marker}", "{law.number} {division3.act}"]
+      division4: ["{law.number} {division4.marker}", "{law.number} {division4.act}"]
+      division5: ["{law.number} {division5.marker}", "{law.number} {division5.act}"]
+      division6: ["{law.number} {division6.marker}", "{law.number} {division6.act}"]
+      division7: ["{law.number} {division7.marker}", "{law.number} {division7.act}"]
+      law: "{law.number}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per provision; a longer one splits into `part n of m` on paragraph
+    # boundaries. The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: LOV-2005-05-20-28 § 4
+    #   Location: Lov om straff (straffeloven) › Første del. … › Kapittel 1. … › § 4 …
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Laws cited by date and number, as the text and its amendment notes print them:
+    # `lov 27. februar 1930 nr. 3`, `lov 19 juni 2009 nr. 74`, `lover 17 juni 2005 nr. 90`.
+    law_references:
+      - {pattern: '\blov(?:er|en)?\s+(?P<d>\d{1,2})\.?\s+(?P<m>[a-zæøå]{3,9})\.?\s+(?P<y>\d{4})\s+nr\.\s*(?P<n>\d+)', format: 'lov {d}. {m} {y} nr. {n}', ignorecase: true}
+    # Regulations the same way: `forskrift 6. april 1995 nr. 353`, `res. 26 jan 2007 nr. 88`.
+    regulation_references:
+      - {pattern: '\b(?:forskrift(?:er|en)?|res\.|resolusjon)\s+(?P<d>\d{1,2})\.?\s+(?P<m>[a-zæøå]{3,9})\.?\s+(?P<y>\d{4})\s+nr\.\s*(?P<n>\d+)', format: 'forskrift {d}. {m} {y} nr. {n}', ignorecase: true}
+    # EU and EEA acts: `forordning (EU) 2016/679`, `direktiv 2005/60/EF`, `(dir 2005/60)`.
+    eu_references:
+      - {pattern: '\b(?P<k>forordning|direktiv|dir\.?|beslutning|vedtak)\s+(?:\((?:EU|EF|EØF|EØS|Euratom)\)\s+)?(?:nr\.\s*)?(?P<n>\d{2,4}/\d+(?:/(?:EU|EF|EØF|EØS))?)', format: '{k} {n}', ignorecase: true}
+    # Provisions cited by number: `§ 15`, `§§ 15 og 16`, `§ 3-2`.
+    article_references:
+      - {pattern: '§§?\s*(?P<n>\d+(?:-\d+)*(?:\s?[a-z](?![a-zæøå]))?)', format: '§ {n}'}
+  blocks:
+    # `Endret ved lover 17 juni 2005 nr. 90 (ikr. 1 jan 2008 …), 7 mars 2008 nr. 4.`: the
+    # provision's amendment history, as Lovdata prints it under the provision.
+    amendments:
+      kind: amendment_note
+      scope: identifier

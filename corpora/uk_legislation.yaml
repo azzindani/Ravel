@@ -1,0 +1,60 @@
+id: uk_legislation
+title: UK Public General Acts, revised (legislation.gov.uk)
+description: >
+  Every UK Public General Act since 1801 (`ukpga`), as legislation.gov.uk serves its current
+  revised text: one CLML XML file per Act (docs/sources/SOURCE_UK_LEGISLATION.md). Licence:
+  Open Government Licence v3.0. ! No bulk download without an account, so the corpus is read
+  through the public API at the `Crawl-delay: 5` robots.txt asks: about 18,600 requests, a
+  day or more, fetched incrementally and resumed by running the same command again.
+  Statutory instruments (`uksi`, ~110,000) come after, the same way.
+
+sources:
+  root: sources/UK_LEGISLATION
+  include: ["**/data.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: listing
+  # The Atom feed of every Public General Act. It pages 20 at a time and stops after 13
+  # pages, so it is read through the feed of each year it links (`<leg:facetYear
+  # href=".../ukpga/1813/data.feed" total="189"/>`, 226 years, at most 10 pages each).
+  listing: http://www.legislation.gov.uk/ukpga/data.feed
+  files: http://www.legislation.gov.uk/
+  follow:
+    - 'href="(?P<url>http://www\.legislation\.gov\.uk/ukpga/\d{4}/data\.feed)"'
+    - 'rel="next" type="application/atom\+xml" href="(?P<url>[^"]+/ukpga/\d{4}/data\.feed\?[^"]*)"'
+  # Each entry's XML is the Act at its latest revision, by date:
+  # `.../ukpga/2010/15/2026-10-30/data.xml`. That version never changes, so a later update
+  # fetches only the Acts revised since.
+  links: 'type="application/xml" href="(?P<url>http://www\.legislation\.gov\.uk/ukpga/[^"]+/data\.xml)"'
+  # ! A dated edition, not `latest`: the crawl runs for more than a day, and the pages it
+  # read are kept under `listing/20261204/`, so a rerun resumes rather than starting a new
+  # snapshot.
+  edition: "20261204"
+  # robots.txt: `Crawl-delay: 5`. The fair-use policy allows 1,500 requests per 5 minutes;
+  # this is 60.
+  delay_s: 5.0
+  concurrency: 1
+  timeout_s: 600
+  retries: 5
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  # An Act is cited at the dated XML it was read from, through the url map.
+  base_url: http://www.legislation.gov.uk/
+  url_map: url_map.jsonl
+  note: >
+    legislation.gov.uk (The National Archives): the UK Public General Acts at their latest
+    revision, fetched through the public API on the days named by the snapshot's folder.
+    Contains public sector information licensed under the Open Government Licence v3.0.
+    The revised text is not the official print of the Act.
+
+# ! extract: the CLML dialect and profile are the next step (SOURCE_UK_LEGISLATION.md §3);
+# until they exist the corpus is fetched, not built.
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares (registry/embedders/).
+  use: qwen3-embedding-0.6b@1.0

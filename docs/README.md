@@ -62,6 +62,8 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`SOURCE_FR_LEGI.md`](sources/SOURCE_FR_LEGI.md) | `fr_legi`: France's codes, laws and decrees in force, DILA LEGI | `FR_LAWS_2611` |
 | [`SOURCE_EU_LEX.md`](sources/SOURCE_EU_LEX.md) | `eu_lex`: EU acts in force, Formex via the Cellar | — |
 | [`SOURCE_ES_BOE.md`](sources/SOURCE_ES_BOE.md) | `es_boe`: Spain's consolidated laws, state and regional, BOE open-data API | — |
+| [`SOURCE_NO_LOVDATA.md`](sources/SOURCE_NO_LOVDATA.md) | `no_lovdata`: Norway's laws and central regulations in force, Lovdata public data | — |
+| [`SOURCE_UK_LEGISLATION.md`](sources/SOURCE_UK_LEGISLATION.md) | `uk_legislation`: UK Public General Acts, revised, legislation.gov.uk API at `Crawl-delay: 5` | — |
 | [`SOURCE_ID_REG_MARKDOWN.md`](sources/SOURCE_ID_REG_MARKDOWN.md) | `id_reg_markdown`: Indonesian regulations, Markdown | `ID_REG_RAG_2611` |
 
 The dataset cards are in [`../datasets/`](../datasets/README.md).

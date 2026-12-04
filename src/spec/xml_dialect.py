@@ -245,6 +245,22 @@ class Text(_Base):
     breaks: list[str] = Field(default_factory=list)
     drop: list[str] = Field(default_factory=list)
     split_at: list[str] = Field(default_factory=list)
+    #: Element -> the attribute that states the marker it is printed with, when the text
+    #: does not print it: Lovdata's `<li data-name="a.">` holds a list item whose `a.` is
+    #: drawn by the stylesheet. The marker opens the item's first paragraph.
+    #: ! Left out of the dump while empty: no other dialect's hash moves.
+    markers: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    #: Mixed content: a container's text and its inline children up to the next block child
+    #: are one paragraph. Lovdata prints `Straffelovgivningen gjelder, jf. <a>lov ...</a>.`
+    #: then `<ol>` in one `<article class="legalP">`; read child by child, the link would be a
+    #: paragraph of its own and the sentence cut in three. ! Left out of the dump while false.
+    mixed: bool = Field(default=False, exclude_if=lambda v: not v)
+    #: The space a `breaks` element stands for goes before the text that follows it.
+    #: ! Without it the space is written after that text: `VEDLEGG III<br/>Sammenligning`
+    #: reads `VEDLEGG IIISammenligning `. The dialects built before this rule read so, and
+    #: their published builds are left as they are until rebuilt on purpose. ! Left out of
+    #: the dump while false.
+    break_before_tail: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class Link(_Base):
@@ -318,6 +334,22 @@ class Page(_Base):
     attr: str
 
 
+class Names(_Base):
+    """Elements named by tag and attribute, for a publisher whose markup is HTML.
+
+    Lovdata marks every unit, paragraph and note as `<article class="...">`: the tag says
+    nothing and the class says everything. With `attr: class`, an element is named
+    `<tag>.<first word of its class>` (`article.legalArticle`, `h4.legalArticleHeader`)
+    before any rule reads it, and every rule and path in the dialect uses those names. An
+    element without the attribute keeps its tag (`td`, `a`), and so does one in `keep`: a
+    table's rows and cells are read by the table layout, which knows them by tag
+    (`<tr class="startGroup">` is still a row).
+    """
+
+    attr: str
+    keep: list[str] = Field(default_factory=list)
+
+
 class XmlDialect(_Base):
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     version: str = Field(pattern=r"^\d+\.\d+$")
@@ -361,6 +393,9 @@ class XmlDialect(_Base):
     emphasis: Emphasis = Field(default_factory=Emphasis)
     label: Label = Field(default_factory=Label)
     tables: Tables = Field(default_factory=Tables)
+    #: Elements named by an attribute as well as their tag (`Names`). ! Left out of the dump
+    #: while unset: no other dialect's hash moves.
+    names: Names | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @property
     def ref(self) -> str:
