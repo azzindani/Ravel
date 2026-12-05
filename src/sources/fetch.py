@@ -560,10 +560,14 @@ class Fetcher:
         if (kept := self._kept(url, edition)) is not None:
             return kept.read_text(encoding="utf-8")
         accept = "application/json" if self.spec.kind == "json_api" else "*/*"
+        # ! A listing page is text, and asked for gzip whatever the kind: `_open` inflates it
+        # when the server complies and reads it plain when it does not. rechtsprechung-im-
+        # internet.de sends its 28 MB index at ~10 KB/s and cuts it off at ~7-9 MB every
+        # time; gzipped it is 1.1 MB and arrives whole (2026-12-05).
         text: str = self._retrying(
             url,
             lambda s: s.read().decode("utf-8", "replace"),
-            compressed=self.spec.kind == "ecfr",
+            compressed=True,
             accept=accept,
         )
         if self.spec.edition != "latest":

@@ -139,3 +139,35 @@ def test_archives_without_a_url_map_are_refused(tmp_path: Path, make: Any) -> No
     # `base_url` + `cap_1_300_20261205.zip` or `CASS/…` would be a citation made up.
     with pytest.raises(ValidationError, match="url_map"):
         make(tmp_path)
+
+
+def test_a_listing_page_is_asked_for_gzipped(tmp_path: Path) -> None:
+    # ! rechtsprechung-im-internet.de cuts its plain 28 MB index off mid-stream every time;
+    # gzipped (1.1 MB) it arrives whole. Any listing page is text and asked for gzip.
+    corpus = CorpusSpec.model_validate(
+        {
+            "id": "de_rii",
+            "title": "t",
+            "sources": {"root": str(tmp_path), "snapshot": "current.txt"},
+            "fetch": {
+                "kind": "listing",
+                "listing": f"{BASE}rii-toc.xml",
+                "files": BASE,
+                "links": "<link>(?P<url>[^<]+)</link>",
+                "paths": ["*.xml"],
+                "documents": ["*.xml"],
+            },
+            "provenance": {"base_url": BASE, "url_map": "url_map.jsonl"},
+        }
+    )
+    asked: dict[str, dict[str, str]] = {}
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        asked[url] = headers
+        if url.endswith("rii-toc.xml"):
+            return io.BytesIO(f"<item><link>{BASE}a.xml</link></item>".encode())
+        return io.BytesIO(b"<doc/>")
+
+    Fetcher(corpus, opener=opener, sleep=lambda _: None).run()
+    assert asked[f"{BASE}rii-toc.xml"].get("Accept-Encoding") == "gzip"
+    assert f"{BASE}a.xml" in asked
