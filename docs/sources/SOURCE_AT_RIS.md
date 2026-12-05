@@ -43,7 +43,9 @@ map. The API publishes no limit. The listing answers in about 6 s a page, so pla
 takes ~3 h. The files were first read one at a time (`concurrency: 1`, `delay_s: 1.0`): 1.7 s
 a file, the pause and a 0.7 s answer, which is 2.9 days for 159k files of 2-10 KB. The
 pacing, ✗ the bandwidth (~3 KB/s), set the time, so the fetch was resumed at
-`concurrency: 4`, each request still a second apart: ~2-3 requests a second.
+`concurrency: 4`, each request still a second apart: 2.1 files a second, 0 errors in an hour.
+Then at `concurrency: 8`. A resume fetches only the files missing; one cut off mid-download
+is a `.part`, never kept.
 
 ## 3. Extract (`xml`, dialect `ris`)
 

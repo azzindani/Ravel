@@ -35,11 +35,12 @@ fetch:
   # kept under `listing/20261205/`, so a rerun resumes the same snapshot.
   edition: "20261205"
   accept: application/xml
-  # No published limit. Four at a time, each pausing a second: ~2-3 requests a second.
+  # No published limit. Eight at a time, each pausing a second: ~4-5 requests a second.
   # ! One at a time was 1.7 s a file (the pause and a 0.7 s answer), 2.9 days for 159k
-  # files of 2-10 KB: the pacing, ✗ the bandwidth (~3 KB/s).
+  # files of 2-10 KB: the pacing, ✗ the bandwidth (~3 KB/s). Four at a time ran an hour
+  # at 2.1 a second with 0 errors before this step.
   delay_s: 1.0
-  concurrency: 4
+  concurrency: 8
   timeout_s: 120
   retries: 5
   user_agent: ravel-fetch/1.0
