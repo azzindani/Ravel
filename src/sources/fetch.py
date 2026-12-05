@@ -640,10 +640,9 @@ class Fetcher:
             edition = max(found) if self.spec.edition == "latest" else self.spec.edition
             if edition not in found:
                 raise ValueError(f"{listing}: no archive of edition {edition!r}")
-            # ! The main index's archive is fetched from `files`, as it always was (LEGI's
-            # index and files are one folder); a further index's from that index.
-            base = self.spec.files if group == "archive" else listing
-            url = base.rstrip("/") + "/" + urllib.parse.quote(found[edition])
+            # ! Every archive is fetched from the index that lists it: LEGI's index is its
+            # files' folder; JADE's (`OPENDATA/JADE/`) is one below `files` (`OPENDATA/`).
+            url = listing + urllib.parse.quote(found[edition])
             wanted.append(Wanted(path=self._relative(url), url=url, group=group))
             editions[group] = edition
         return wanted, editions

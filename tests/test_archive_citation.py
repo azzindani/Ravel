@@ -105,6 +105,12 @@ def test_archive_index_collections_are_cited_as_their_dumps(tmp_path: Path) -> N
     for path, url in members.items():
         # The citation the extractor writes is the manifest's: the dump's own URL.
         assert corpus.provenance.url_for(path, root=tmp_path) == url
+    # The main index's archive is fetched from that index, one below `files`.
+    jade_member = next(p for p in members if "CETATEXT1" in p)
+    assert members[jade_member] == (
+        f"{BASE}JADE/Freemium_jade_global_20261108-140000.tar.gz"
+        "#jade/global/CETA/TEXT/a/CETATEXT1.xml"
+    )
     cass_member = next(p for p in members if "JURITEXT2" in p)
     assert members[cass_member] == (
         f"{BASE}CASS/Freemium_cass_global_20261108-140000.tar.gz"
