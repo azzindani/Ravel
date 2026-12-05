@@ -1,0 +1,67 @@
+id: tw_law
+title: Taiwan's laws and orders in force (全國法規資料庫, Ministry of Justice)
+description: >
+  Every law (法律, the Constitution among them) and every order (命令) in force in Taiwan, in
+  Chinese, as the Ministry of Justice's Laws & Regulations Database of the Republic of China
+  (全國法規資料庫) serves them through its keyless OpenAPI (docs/sources/SOURCE_TW_LAW.md): two
+  zip archives, each one XML file holding every law or every order. Each text is written as
+  a file of its own (`fetch.records`), cited at its page on law.moj.gov.tw. Licence: Open
+  Government Data License, version 1.0. Fetched by `ravel sources fetch tw_law` into a
+  folder per day; sources are read-only and not in git.
+
+sources:
+  root: sources/TW_LAW
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: archive_url
+  # The OpenAPI (`/api/swagger/docs/v1`) serves the whole collection as a zip: `ChLaw.xml.zip`
+  # (6.2 MB on 2026-12-05) and `ChOrder.xml.zip` (26.2 MB). Neither carries a date in its
+  # name; `<Laws UpdateDate="2026/11/27 ...">` dates the content. The edition is the day it
+  # was fetched. ! data.gov.tw's datasets 18289/18290 point at sendlaw.moj.gov.tw, which did
+  # not answer from outside Taiwan on 2026-12-05; this is the same database's API.
+  listing: https://law.moj.gov.tw/api/Ch/Law/XML
+  files: https://law.moj.gov.tw/
+  archive: ChLaw
+  archives:
+    ChOrder: https://law.moj.gov.tw/api/Ch/Order/XML
+  paths: ["*.xml"]
+  # One `<Law>` per text in each file. A repealed one says `廢` in `LawAbandonNote` (322 laws
+  # and 3,204 orders on 2026-12-05): only those in force are written.
+  records:
+    member: "*.xml"
+    element: Law
+    url: LawURL
+    id: 'pcode=(?P<id>[A-Za-z0-9]+)'
+    where: {LawAbandonNote: ""}
+  delay_s: 1.0
+  concurrency: 1
+  timeout_s: 1800
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://law.moj.gov.tw/
+  archive_suffix: .zip
+  # `https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=A0000001`: the text's page, as the
+  # record states it (`LawURL`).
+  url_map: url_map.jsonl
+  note: >
+    Ministry of Justice of the Republic of China (Taiwan), Laws & Regulations Database
+    (全國法規資料庫, law.moj.gov.tw), OpenAPI: laws and orders as amended, each cited at its
+    page. Licence: Open Government Data License, version 1.0. Not the official text: the
+    official publication is the Presidential Office Gazette (總統府公報) and the Executive
+    Yuan Gazette (行政院公報).
+
+extract:
+  profile: tw_law@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

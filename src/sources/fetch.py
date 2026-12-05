@@ -31,6 +31,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -100,6 +101,12 @@ class _Gunzip(gzip.GzipFile):
             super().close()
         finally:
             self._response.close()
+
+
+def _child_text(element: ET.Element, path: str) -> str | None:
+    """A child's text, stripped; `None` when the element has no such child."""
+    found = element.find(path)
+    return None if found is None else "".join(found.itertext()).strip()
 
 
 def _dotted(row: Any, path: str) -> Any:
@@ -604,8 +611,20 @@ class Fetcher:
             if self.spec.edition == "latest"
             else self.spec.edition
         )
-        name = f"{self.spec.archive}_{edition}{suffix}"
-        return [Wanted(path=name, url=self.spec.listing, group="archive")], {"archive": edition}
+        # `fetch.archives`: further archives of the collection, the same day's (Taiwan's
+        # laws and orders). The first keeps the group name it always had, `archive`.
+        wanted = [
+            Wanted(
+                path=f"{self.spec.archive}_{edition}{suffix}",
+                url=self.spec.listing,
+                group="archive",
+            ),
+            *(
+                Wanted(path=f"{name}_{edition}{suffix}", url=url, group=name)
+                for name, url in self.spec.archives.items()
+            ),
+        ]
+        return wanted, {w.group: edition for w in wanted}
 
     def _plan_listing(self) -> tuple[list[Wanted], dict[str, str]]:
         """Every file the publisher's index names, filed under the day it was fetched.
@@ -723,6 +742,73 @@ class Fetcher:
             raise ValueError(f"{spec.file}: no row passes {spec.where}")
         self._cite(kept)
         return sorted(kept)
+
+    def _split(self, members: list[str]) -> list[str]:
+        """Each kept record of the members `fetch.records` names, written as a file of its
+        own; their URLs go to the url map, the files to `fetch.jsonl`.
+
+        Written once per member: the folder's `.records` list, written last, says it is
+        whole. ! A kept record with no URL, an id its URL does not state, or an id two
+        records share stops the fetch: the snapshot would quietly lose a document.
+        """
+        spec = self.spec.records
+        assert spec is not None
+        pattern = re.compile(spec.id)
+        listed: list[str] = []
+        cited: dict[str, str] = {}
+        for member in members:
+            if not fnmatch.fnmatchcase(member.rsplit("/", 1)[-1], spec.member):
+                continue
+            folder = member.rsplit(".", 1)[0]
+            done = self.root / folder / ".records"
+            if done.is_file():
+                listed += done.read_text(encoding="utf-8").split(NL)[:-1]
+                continue
+            written: dict[str, str] = {}
+            entries: list[dict[str, Any]] = []
+            for _, element in ET.iterparse(self.root / member, events=("end",)):
+                if element.tag != spec.element:
+                    continue
+                text = {k: _child_text(element, k) for k in (*spec.where, spec.url)}
+                if all(text[k] == v for k, v in spec.where.items()):
+                    url = text[spec.url] or ""
+                    match = pattern.search(url)
+                    if match is None:
+                        raise ValueError(f"{member}: record URL {url!r} ✗ matches {spec.id}")
+                    relative = f"{folder}/{match['id']}.xml"
+                    if relative in written:
+                        raise ValueError(f"{member}: two records are {match['id']}")
+                    body = ET.tostring(element, encoding="unicode")
+                    data = f'<?xml version="1.0" encoding="utf-8"?>{NL}{body}{NL}'.encode()
+                    target = self.root / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+                    written[relative] = url
+                    entries.append(
+                        {
+                            "path": relative,
+                            "url": url,
+                            "bytes": len(data),
+                            "sha256": hashlib.sha256(data).hexdigest(),
+                            "group": member,
+                            "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                        }
+                    )
+                element.clear()
+            if not written:
+                raise ValueError(f"{member}: no {spec.element} record passes {spec.where}")
+            with open(self.manifest_path, "a", encoding="utf-8", newline=NL) as manifest:
+                for entry in entries:
+                    manifest.write(json.dumps(entry, ensure_ascii=False) + NL)
+            records = sorted(written)
+            done.write_text("".join(r + NL for r in records), encoding="utf-8", newline=NL)
+            cited.update(written)
+            listed += records
+        if not listed:
+            raise ValueError(f"no member matches fetch.records.member {spec.member}")
+        if cited:  # ✗ on a rerun: the url map was written when the members were split
+            self._cite(cited)
+        return sorted(listed)
 
     def _unpack(self, item: Wanted) -> list[str]:
         """The archive's wanted members, unpacked beside it into a folder of its name.
@@ -855,11 +941,15 @@ class Fetcher:
                         for m in found
                     }
                 )
-            listed = sorted(
-                m
-                for m in members
-                if not self.spec.documents
-                or any(fnmatch.fnmatchcase(m, f"*/{glob}") for glob in self.spec.documents)
+            listed = (
+                self._split(members)
+                if self.spec.records
+                else sorted(
+                    m
+                    for m in members
+                    if not self.spec.documents
+                    or any(fnmatch.fnmatchcase(m, f"*/{glob}") for glob in self.spec.documents)
+                )
             )
 
         # ! Written only when the snapshot is whole. A list naming files that were never

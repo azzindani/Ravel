@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from runtime.shards import MAX_BLOCKS, MAX_DOCS
 from spec.models import QualitySpec
@@ -96,6 +97,42 @@ class IndexSpec(Base):
     document: str
 
 
+class RecordsSpec(Base):
+    """An archive member that is a collection of documents, ✗ one (`fetch.records`).
+
+    Taiwan's 全國法規資料庫 serves every law in one XML file: `<Laws>` holds one `<Law>` per
+    law. Each record is written as a file of its own, so a law is a document, with its own
+    `doc_id`, metadata and citation. Which records are kept and where each is published is
+    the publisher's, read from the record; Ravel decides neither.
+
+        records:
+          member: '*.xml'                    # the unpacked members that hold records
+          element: Law                       # the repeated child of the root
+          url: LawURL                        # a child whose text is the record's page
+          id: 'pcode=(?P<id>[A-Za-z0-9]+)'   # read from the URL; the file is `{id}.xml`
+          where: {LawAbandonNote: ""}        # kept: the child's text, stripped, is this
+
+    ! A record is written as its element, re-serialised, in a folder named for the member:
+    the text is the publisher's, ✗ its byte layout. The member stays on disk, recorded in
+    `fetch.jsonl`. Two kept records with one id, or one with no URL or id, stop the fetch:
+    the snapshot would quietly lose a document.
+    """
+
+    member: str
+    element: str
+    url: str
+    id: str
+    where: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("id")
+    @classmethod
+    def _has_id(cls, value: str) -> str:
+        if "(?P<id>" not in value:
+            raise ValueError("fetch.records.id needs a (?P<id>...) group")
+        re.compile(value)
+        return value
+
+
 class FetchSpec(Base):
     """A publisher's bulk listing, and which of its files make the corpus
     (`SOURCE_US_CFR.md` §2).
@@ -158,6 +195,12 @@ class FetchSpec(Base):
     Each page is read once, `delay_s` apart. ! With a dated `edition`, each page read is
     kept under `listing/<edition>/`, and a rerun reads it from there: a crawl at
     `Crawl-delay: 5` resumes without reading a thousand pages again."""
+    archives: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    """`archive_url`: further archives of the same collection, name -> URL, each fetched and
+    read like `listing`'s (Taiwan serves its laws and its orders as two). ! Left out of the
+    dump while empty, so declaring it changes no corpus's `config_hash`."""
+    records: RecordsSpec | None = Field(default=None, exclude_if=lambda v: v is None)
+    """`archive_url`: a member holding many documents, split into one file per record."""
     index: IndexSpec | None = None
     """`archive_url`: the publisher's index of the documents in the archive, which picks the
     snapshot and gives each document's citation."""
@@ -721,6 +764,19 @@ class CorpusSpec(Base):
                     "fetch.index gives each document its URL: name the file in "
                     "provenance.url_map"
                 )
+            if self.fetch.records and not self.provenance.url_map:
+                raise ValueError(
+                    "fetch.records gives each record its URL: name the file in "
+                    "provenance.url_map"
+                )
+            if self.fetch.records and self.fetch.index:
+                raise ValueError("fetch.records and fetch.index both pick the documents: one")
+        if (
+            self.fetch
+            and (self.fetch.archives or self.fetch.records)
+            and (self.fetch.kind != "archive_url")
+        ):
+            raise ValueError("fetch.archives and fetch.records are fetch.kind archive_url's")
         if self.fetch and self.fetch.files.rstrip("/") != self.provenance.base_url.rstrip("/"):
             raise ValueError(
                 f"fetch.files {self.fetch.files!r} must equal provenance.base_url "

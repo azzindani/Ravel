@@ -1,0 +1,95 @@
+id: moj_tw
+version: "1.0"
+title: Taiwan Laws & Regulations Database XML (全國法規資料庫 OpenAPI)
+description: >
+  One Taiwanese law or order per file: a `<Law>` record that `fetch.records` cut out of the
+  Ministry of Justice's `ChLaw.xml` or `ChOrder.xml` (docs/sources/SOURCE_TW_LAW.md). The
+  record is flat: its front matter (`LawName`, `LawURL`, `LawLevel`, `LawCategory`, dates),
+  then `<LawArticles>`, one `<Article>` per row in order. A row with an `ArticleNo` (`第 1 條`)
+  is a provision; a row with none prints a heading in `ArticleConctent` (sic), `第 一 章 總則`,
+  whose depth is the designator it names: 編 > 章 > 節 > 款 > 目. Each heading runs to the next
+  one as deep or shallower. Read by the `xml` extractor; an element not named here is still
+  read for its text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^Law$'}
+  # `19470101`: the day of its latest amendment (`LawModifiedDate`), ✗ the day it was made.
+  date: ['LawModifiedDate']
+  dated_unit: law
+
+units:
+  tags:
+    Law: law
+    Article: article
+  # A heading row opens a division by the designator it names. Tried before `tags`, so a
+  # heading row is never read as a provision. 7 orders (糧食配給規則 and the like) head
+  # their parts `甲 總則`, `乙 配給範圍`: read as chapters.
+  flat:
+    tag: '^Article$'
+    path: ArticleConctent
+    unless: [ArticleNo]
+    match: regex
+    values:
+      '(?s)\s*第[^編章節款目]*?編.*': division1
+      '(?s)\s*第[^編章節款目]*?章.*': division2
+      '(?s)\s*第[^編章節款目]*?節.*': division3
+      '(?s)\s*第[^編章節款目]*?款.*': division4
+      '(?s)\s*第[^編章節款目]*?目.*': division5
+      '(?s)\s*[甲乙丙丁戊己庚辛壬癸]\s.*': division2
+  attrs:
+    law:
+      # `A0000001`: the database's own code for the text (`pcode`), unique where titles
+      # are not stable: a law keeps its code when it is renamed.
+      number: ['LawURL~pcode=(?P<value>[A-Za-z0-9]+)']
+      # `憲法`, `法律`, `命令`.
+      level: ['LawLevel']
+      # `行政＞內政部＞戶政目`: the branch, the authority that administers it, its subject.
+      category: ['LawCategory']
+      authority: ['LawCategory~^[^＞>]+[＞>](?P<value>[^＞>]+)']
+      english: ['EngLawName']
+      effective: ['LawEffectiveDate']
+
+headings:
+  # A heading row's text is its heading: `第 一 章 總則`.
+  default:
+    path: [ArticleConctent]
+  law:
+    path: [LawName]
+  # `第 1 條`; a provision has no caption of its own.
+  article:
+    path: [ArticleNo]
+
+labels:
+  default:
+    # `第 一 章 總則`, `第 三 編 上訴審程序`, `甲 總則`; a part inserted later is numbered
+    # after the one before it, `第 七 編之一 協商程序`, and the `之一` is the marker's.
+    pattern: '^(?P<marker>第\s*\S+?\s*[編章節款目](?:\s*之\s*[〇一二三四五六七八九十百\d]+)?|[甲乙丙丁戊己庚辛壬癸])\s*(?P<name>.*)$'
+    # `一` of `第 一 章` and of `第 一 章之一` (whose `之一` the marker keeps); a `甲` part
+    # states no number.
+    number: '^第\s*(?P<number>\S+?)\s*[編章節款目]'
+  law:
+    pattern: '^(?P<marker>)(?P<name>.*)$'      # all name; the number is stated (units.attrs)
+  article:
+    # `第 15-1 條` (15條之1); 16 provisions print a bare `12`.
+    pattern: '^(?P<marker>(?:第\s*)?\d+(?:-\d+)*(?:\s*條)?)\s*(?P<name>.*)$'
+    number: '^(?:第\s*)?(?P<number>\d+(?:-\d+)*)'
+
+reserved:
+  # A provision repealed in place prints `（刪除）` as its whole text, a heading
+  # `第 二 目 （刪除）` with nothing under it: counted, not emitted.
+  pattern: '[(（]\s*刪除\s*[)）]\s*$'
+  # ! The rule reads every child of the row, skipped or not: its `ArticleType` (`A`) and
+  # `ArticleNo` (`第 2 條`) come before the text, `A 第 2 條 (刪除)`.
+  body: '(?:[AC]\s+)?(?:(?:第\s*)?\d+(?:-\d+)*(?:\s*條)?\s+)?[(（]\s*刪除\s*[)）]'
+  never: [law]
+
+# The front matter is read as attributes; the amendment history is not text of the law, and
+# `LawAttachements` lists only the file names of forms and tables served apart (a link each,
+# 11,245 in both archives on 2026-12-05).
+skip: [LawLevel, LawName, LawURL, LawCategory, LawModifiedDate, LawEffectiveDate,
+       LawEffectiveNote, LawAbandonNote, LawHasEngVersion, EngLawName, LawHistories,
+       LawAttachements, ArticleType, ArticleNo]
+# `LawForeword`: a preamble (the Constitution's), printed before the articles.
+leaves: [LawForeword, ArticleConctent]
+containers:
+  LawArticles: ""

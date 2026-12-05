@@ -1,0 +1,102 @@
+id: tw_law
+version: "1.0"
+title: Taiwan's laws and orders in force (全國法規資料庫)
+description: >
+  One Taiwanese law or order per file, from the Ministry of Justice's Laws & Regulations
+  Database (law.moj.gov.tw), read by the `xml` extractor in the `moj_tw` dialect and chunked
+  by `markup` (docs/sources/SOURCE_TW_LAW.md). The record is a flat list of rows; heading
+  rows (編, 章, 節, 款, 目) open divisions by the designator they name, and each provision
+  (第 1 條) sits under the last heading opened. Identity is the text's: its title and the
+  article, as Taiwanese practice cites them (`民法第184條`).
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<Law>', '<LawArticles>', '<ArticleConctent>']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [moj_tw@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: law, level: 1, pattern: '^.'}
+    # `第 一 編 總則`: the unit a reader names after the law.
+    - {name: division1, level: 2, pattern: '^.', role: chapter}
+    - {name: division2, level: 3, pattern: '^.'}
+    - {name: division3, level: 4, pattern: '^.'}
+    - {name: division4, level: 5, pattern: '^.'}
+    - {name: division5, level: 6, pattern: '^.'}
+    - {name: article, level: 7, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: law
+    facts:
+      # `憲法`, `法律` (an act of the Legislative Yuan), `命令` (an order of an authority).
+      regulation_type: "{law.level}"
+      # `A0000001`: the database's code for the text.
+      regulation_number: "{law.number}"
+      about: "{law.name}"
+      # The year of its latest amendment (`LawModifiedDate`), ✗ the year it was made.
+      year: "{law.year}"
+      effective_date: "{law.effective}"
+      # The authority it is filed under (`內政部`); the branch for the Constitution's.
+      enacting_body: "{law.authority}"
+    identifier:
+      # As Taiwanese practice cites them: `民法第184條`, `民法第15-1條` (第十五條之一).
+      article: "{law.name}第{article.number}條"
+      # A heading with nothing but rows under it, named within the headings that hold it:
+      # sections restart in each chapter (`第 二 章 第 一 節`), chapters in each part.
+      division1: "{law.name} {division1.marker}"
+      division2: ["{law.name} {division1.marker} {division2.marker}", "{law.name} {division2.marker}"]
+      division3: ["{law.name} {division1.marker} {division2.marker} {division3.marker}",
+                  "{law.name} {division2.marker} {division3.marker}",
+                  "{law.name} {division3.marker}"]
+      division4: ["{law.name} {division1.marker} {division2.marker} {division3.marker} {division4.marker}",
+                  "{law.name} {division2.marker} {division3.marker} {division4.marker}",
+                  "{law.name} {division3.marker} {division4.marker}",
+                  "{law.name} {division4.marker}"]
+      division5: ["{law.name} {division1.marker} {division2.marker} {division3.marker} {division4.marker} {division5.marker}",
+                  "{law.name} {division2.marker} {division3.marker} {division4.marker} {division5.marker}",
+                  "{law.name} {division3.marker} {division4.marker} {division5.marker}",
+                  "{law.name} {division4.marker} {division5.marker}",
+                  "{law.name} {division5.marker}"]
+      law: "{law.name}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per provision; a longer one splits into `part n of m` on paragraph
+    # boundaries. The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: 民法第184條
+    #   Location: 民法 › 第 二 編 債 › 第 一 章 通則 › … › 第 184 條
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Provisions of another text cited by its title: `公務人員保險法第十六條`,
+    # `依民法第一百八十四條`. The title is the run of characters ending in a title's last
+    # word (法, 條例, 規則 …) after a break in the sentence.
+    law_references:
+      - {pattern: '(?:^|(?<=[，。、；：「『（(\s依照據及與或於之並且由經按準]))(?P<ref>[^，。、；：「」『』（）()\s第]{1,30}?(?:法|條例|通則|規則|細則|辦法|規程|綱要|準則|標準|守則|章程)第[〇一二三四五六七八九十百千零\d]+條(?:之[一二三四五六七八九十\d]+)?)', format: '{ref}'}
+    # Provisions of the same text: `第三條第一項`, `前條`, as numbered (`第十五條之一`).
+    article_references:
+      - {pattern: '(?<![法例則程要準守])(?P<ref>第[〇一二三四五六七八九十百千零\d]+條(?:之[一二三四五六七八九十\d]+)?)', format: '{ref}'}
