@@ -1,8 +1,8 @@
 # SOURCE_AT_RIS.md — Ravel
 
 Austria's federal law in force, consolidated, in German: corpus `at_ris`, profile
-`at_ris@1.0`, dialect `ris@1.0`. `SOURCES_NEXT.md` #11. **In progress**: fetched, extracted,
-chunked and signalled (173,875 chunks); the build and its embed are next (§6). Read by the generic `xml`
+`at_ris@1.0`, dialect `ris@1.0`. `SOURCES_NEXT.md` #11. **Published** as `Azzindani/AT_LAWS_2612` with embeddings
+and served in Vera's database `std` (§6). Read by the generic `xml`
 extractor; nothing in it is specific to Austria but YAML. Built by the process in
 `ADDING_A_SOURCE.md`.
 
@@ -116,3 +116,6 @@ the name.
 |---|---|
 | 2026-12-05 | fetch: the listing (1,590 pages), then 158,976 provisions |
 | 2026-12-05 | extract (1,357 empty, `empty_when_no_leaf`), chunk 173,875, signals; `ravel build --queue` |
+| 2026-12-05 | embedded (`ravel queue run`, 125.3 min, vectors `809f56300a99`; the last chunks ~3.7k tokens each ran at 3/s with the GPU at 86 °C); bundle `c3901fc20249`, 0 failed; 5 rows re-embedded from the card's template at cosine 1.00000 |
+| 2026-12-05 | `ravel db prepare` into `std`, schema `at_ris`: 173,875 servable, 87 clusters, 4 min; Vera's 14th domain, canary 1.00000 |
+| 2026-12-06 | published as `Azzindani/AT_LAWS_2612` (card: `datasets/AT_LAWS_2612.md`), Hub commit ea6d15d: 3 shards |

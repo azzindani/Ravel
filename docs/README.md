@@ -63,7 +63,7 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`SOURCE_EU_LEX.md`](sources/SOURCE_EU_LEX.md) | `eu_lex`: EU acts in force, Formex via the Cellar | `EU_LAWS_2611` |
 | [`SOURCE_ES_BOE.md`](sources/SOURCE_ES_BOE.md) | `es_boe`: Spain's consolidated laws, state and regional, BOE open-data API | `ES_LAWS_2611` |
 | [`SOURCE_NO_LOVDATA.md`](sources/SOURCE_NO_LOVDATA.md) | `no_lovdata`: Norway's laws and central regulations in force, Lovdata public data | `NO_LAWS_2612` |
-| [`SOURCE_AT_RIS.md`](sources/SOURCE_AT_RIS.md) | `at_ris`: Austria's federal law in force, RIS open-data API, one provision per file | in progress |
+| [`SOURCE_AT_RIS.md`](sources/SOURCE_AT_RIS.md) | `at_ris`: Austria's federal law in force, RIS open-data API, one provision per file | published (`AT_LAWS_2612`) |
 | [`SOURCE_TW_LAW.md`](sources/SOURCE_TW_LAW.md) | `tw_law`: Taiwan's laws and orders in force, 全國法規資料庫 OpenAPI, one file per text cut from two archives | `TW_LAWS_2612` |
 | [`SOURCE_HK_ELEGISLATION.md`](sources/SOURCE_HK_ELEGISLATION.md) | `hk_elegislation`: Hong Kong's legislation in force, in English, e-Legislation HKLM XML in four ZIPs | `HK_LAWS_2612` |
 | [`SOURCE_UK_LEGISLATION.md`](sources/SOURCE_UK_LEGISLATION.md) | `uk_legislation`: UK Public General Acts, revised, legislation.gov.uk API at `Crawl-delay: 5` | `UK_LAWS_2612` |

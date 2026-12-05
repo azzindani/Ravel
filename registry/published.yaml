@@ -77,6 +77,12 @@ published:
     files:
       registry/dialects/hklm@1.0.yaml: 4fefaa9e584289dfc002195689a133954b35b0e664167f04231f4252189019a2
       registry/profiles/hk_elegislation@1.0.yaml: 6e664dfb58dbf0f3b4c4c3bd69c45a01cc467d9080e10c44887ef01eef87e12e
+  # Published 2026-12-06 with vectors (data commit ea6d15d).
+  - dataset: Azzindani/AT_LAWS_2612
+    commit: ea6d15d
+    files:
+      registry/dialects/ris@1.0.yaml: 94447f22dbd7270c1ad7bca311ede96bbdb700293a67d795008d07a817768ddf
+      registry/profiles/at_ris@1.0.yaml: 77ff963fd805b5c0d9304cd47d61dbceada2ca8dddef3ef681f800054d550ded
   # Republished 2026-12-05 with vectors, rebuilt to the standard (revision 4).
   - dataset: Azzindani/ID_REG_RAG_2611
     commit: 2a446e5
