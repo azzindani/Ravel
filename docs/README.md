@@ -17,7 +17,7 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`pipeline/STANDARD.md`](pipeline/STANDARD.md) | **the one chunking and embedding standard every corpus is built to** |
 | [`pipeline/PIPELINE.md`](pipeline/PIPELINE.md) | what each layer does and may write, where the profile takes over |
 | [`sources/ADDING_A_SOURCE.md`](sources/ADDING_A_SOURCE.md) | how a new source becomes a corpus, a dataset and a database |
-| [`project/PROGRESS.md`](project/PROGRESS.md) | what is built, what is not |
+| [`project/PROGRESS.md`](project/PROGRESS.md) | every corpus and where it stands; what is built, what is not |
 
 ## design/ — the contracts
 
@@ -45,7 +45,7 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`EMBEDDING.md`](pipeline/EMBEDDING.md) | pluggable embedders, the manifest, consistency |
 | [`EMBED_VERIFICATION.md`](pipeline/EMBED_VERIFICATION.md) | how embedding was tested: reference checks, speed, vLLM |
 | [`EXECUTION.md`](pipeline/EXECUTION.md) | ledger, checkpoints, resume, portability |
-| [`CLUSTERING.md`](pipeline/CLUSTERING.md) | why clustering is Vera's; the optional offline tool |
+| [`CLUSTERING.md`](pipeline/CLUSTERING.md) | clusters are fitted at deploy (`db prepare`), ✗ in the bundle |
 | [`DATABASE.md`](pipeline/DATABASE.md) | bundle → database: `db prepare`; from nothing `build` (§4a); `update` (§4b); `relabel` (§4c) |
 
 ## sources/ — one per corpus
@@ -55,18 +55,18 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`ADDING_A_SOURCE.md`](sources/ADDING_A_SOURCE.md) | the process every source follows | |
 | [`SOURCES_NEXT.md`](sources/SOURCES_NEXT.md) | the sources still to add, and their status | |
 | [`SOURCE_US_CFR.md`](sources/SOURCE_US_CFR.md) | `us_cfr`: the US CFR, official annual edition | `US_CFR_2611` |
-| [`SOURCE_US_FR.md`](sources/SOURCE_US_FR.md) | `us_fr`: the US Federal Register, daily issues, built beside `us_cfr` | — |
+| [`SOURCE_US_FR.md`](sources/SOURCE_US_FR.md) | `us_fr`: the US Federal Register, daily issues, built beside `us_cfr` | `US_FR_2611` |
 | [`SOURCE_CA_LAWS.md`](sources/SOURCE_CA_LAWS.md) | `ca_laws`: Canada's federal Acts and regulations | `CA_LAWS_2611` |
 | [`SOURCE_JP_EGOV.md`](sources/SOURCE_JP_EGOV.md) | `jp_egov`: Japan's laws, e-Gov XML | `JP_LAWS_2611` |
 | [`SOURCE_DE_GII.md`](sources/SOURCE_DE_GII.md) | `de_gii`: Germany's federal laws, gesetze-im-internet | `DE_LAWS_2611` |
 | [`SOURCE_FR_LEGI.md`](sources/SOURCE_FR_LEGI.md) | `fr_legi`: France's codes, laws and decrees in force, DILA LEGI | `FR_LAWS_2611` |
-| [`SOURCE_EU_LEX.md`](sources/SOURCE_EU_LEX.md) | `eu_lex`: EU acts in force, Formex via the Cellar | — |
-| [`SOURCE_ES_BOE.md`](sources/SOURCE_ES_BOE.md) | `es_boe`: Spain's consolidated laws, state and regional, BOE open-data API | — |
-| [`SOURCE_NO_LOVDATA.md`](sources/SOURCE_NO_LOVDATA.md) | `no_lovdata`: Norway's laws and central regulations in force, Lovdata public data | — |
-| [`SOURCE_AT_RIS.md`](sources/SOURCE_AT_RIS.md) | `at_ris`: Austria's federal law in force, RIS open-data API, one provision per file | — |
+| [`SOURCE_EU_LEX.md`](sources/SOURCE_EU_LEX.md) | `eu_lex`: EU acts in force, Formex via the Cellar | `EU_LAWS_2611` |
+| [`SOURCE_ES_BOE.md`](sources/SOURCE_ES_BOE.md) | `es_boe`: Spain's consolidated laws, state and regional, BOE open-data API | `ES_LAWS_2611` |
+| [`SOURCE_NO_LOVDATA.md`](sources/SOURCE_NO_LOVDATA.md) | `no_lovdata`: Norway's laws and central regulations in force, Lovdata public data | `NO_LAWS_2612` |
+| [`SOURCE_AT_RIS.md`](sources/SOURCE_AT_RIS.md) | `at_ris`: Austria's federal law in force, RIS open-data API, one provision per file | in progress |
 | [`SOURCE_TW_LAW.md`](sources/SOURCE_TW_LAW.md) | `tw_law`: Taiwan's laws and orders in force, 全國法規資料庫 OpenAPI, one file per text cut from two archives | `TW_LAWS_2612` |
 | [`SOURCE_HK_ELEGISLATION.md`](sources/SOURCE_HK_ELEGISLATION.md) | `hk_elegislation`: Hong Kong's legislation in force, in English, e-Legislation HKLM XML in four ZIPs | `HK_LAWS_2612` |
-| [`SOURCE_UK_LEGISLATION.md`](sources/SOURCE_UK_LEGISLATION.md) | `uk_legislation`: UK Public General Acts, revised, legislation.gov.uk API at `Crawl-delay: 5` | — |
+| [`SOURCE_UK_LEGISLATION.md`](sources/SOURCE_UK_LEGISLATION.md) | `uk_legislation`: UK Public General Acts, revised, legislation.gov.uk API at `Crawl-delay: 5` | `UK_LAWS_2612` |
 | [`SOURCE_ID_REG_MARKDOWN.md`](sources/SOURCE_ID_REG_MARKDOWN.md) | `id_reg_markdown`: Indonesian regulations, Markdown | `ID_REG_RAG_2611` |
 
 The dataset cards are in [`../datasets/`](../datasets/README.md).
@@ -80,11 +80,11 @@ The dataset cards are in [`../datasets/`](../datasets/README.md).
 
 Retrieval quality through the engine is measured in Vera: its `docs/eval/EVAL.md`.
 
-## project/ — history and open decisions
+## project/ — status, lessons and open decisions
 
 | doc | |
 |---|---|
-| [`PROGRESS.md`](project/PROGRESS.md) | the progress tracker |
+| [`PROGRESS.md`](project/PROGRESS.md) | 13 corpora served and published, 6 in progress; the pipeline's checklist |
 | [`OPEN_QUESTIONS.md`](project/OPEN_QUESTIONS.md) | decisions not yet made, each with a leaning |
-| [`ABSORPTION.md`](project/ABSORPTION.md) | measured survey of the corpus and code Ravel replaced |
+| [`ABSORPTION.md`](project/ABSORPTION.md) | what the corpus Ravel replaced taught, as rules |
 | [`MIGRATION.md`](project/MIGRATION.md) | what was ported from where, and the porting rules |

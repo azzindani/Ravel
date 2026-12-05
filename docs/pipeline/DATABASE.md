@@ -11,17 +11,19 @@ ravel db prepare <bundle> --dsn ... [--replace] [--rows-per-cluster 2000]
 
 ## 1. The stages
 
-| Stage | What it does | Measured, 1.7M chunks |
+| Stage | What it does | `id_reg_markdown`, 1,286,238 chunks |
 |---|---|---|
-| preflight | checksums, completeness, provenance, disk | 5 s |
-| place | fit the routing structure from the bundle's vectors; assign every servable chunk | 184 s |
-| load | schema, canary, COPY (binary for vectors), merge **with the cluster id**, base indexes | 636 s |
-| accelerate | the provenance guard, then RUM and BM25 where the server can build them | 161 s |
-| parents | two-level routing: √k parent centroids over the leaves, `clusters.parent_id` (from 256 leaves) | 2 s |
-| layout | `chunk_vectors`: every servable vector again, sorted by cluster, `dense` stored PLAIN | ~600 s |
-| verify | asserted from the database against the manifest | 0.5 s |
+| preflight | checksums, completeness, provenance, disk | 4 s |
+| place | fit the routing structure from the bundle's vectors; assign every servable chunk | 142 s |
+| load | schema, canary, COPY (binary for vectors), merge **with the cluster id**, base indexes | 866 s |
+| accelerate | the provenance guard, then RUM and BM25 where the server can build them | 183 s |
+| parents | two-level routing: √k parent centroids over the leaves, `clusters.parent_id` (from 256 leaves) | 0.4 s |
+| layout | `chunk_vectors`: every servable vector again, sorted by cluster, `dense` stored PLAIN | 365 s |
+| verify | asserted from the database against the manifest | 22 s |
 
-About 16.5 minutes end to end, from parquet. It reports ready only when `verify` says so.
+About 26 minutes end to end from parquet, into a schema of the shared `std` database beside
+the corpora already served (`work/std/db_id_reg.log`, 2026-12-05). France's 787,485 chunks
+took 15 minutes, Hong Kong's 93,523 about one. It reports ready only when `verify` says so.
 
 ## 2. What "ready" means
 

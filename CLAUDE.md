@@ -11,8 +11,9 @@
 ## 1. What Ravel is
 
 **Ravel** is the offline corpus compiler for [Vera](https://github.com/azzindani/Vera). It
-turns a publisher's documents into a versioned **corpus bundle** (parquet shards plus a
-manifest) that is loaded into PostgreSQL and served by Vera, and into a public dataset.
+turns a publisher's legal and government documents into a versioned **corpus bundle**
+(parquet shards plus a manifest) that is loaded into PostgreSQL and served by Vera, and into a
+public dataset. 13 corpora, 5.1M chunks today, toward 10M (`PROGRESS.md`).
 
 **One-line purpose:** make a corpus **reproducible** (same inputs → same bundle),
 **resumable** (a dead GPU box costs minutes, not days), and **comparable** (two chunking

@@ -120,11 +120,11 @@ compare a backend with itself, which would score 1.0 and certify nothing.
 compiled in-process path on a small card (the GPU is the limit); it is for a rented card, see
 `docker/compose.vllm.yml`.
 
-**Not yet verified.** The HTTP path, ordering, concurrency and the comparison are tested
-against a fake server in CI. No real vLLM or TEI has been run: vLLM does not run on Windows,
-and the machine this was built on has one 8 GB card. The first run on a rented Linux GPU must
-start with `ravel verify-backend`, then `ravel hardware tune`, and its measured profile should
-be committed.
+**In use.** Every corpus in Vera's `std` (13, 5,127,705 chunks) was embedded through the
+docker vLLM server (`docker/compose.vllm.yml`) on the 8 GB laptop card, each run opened by
+`ravel verify-backend` at cosine 1.00000 against the reference, one corpus at a time through
+`ravel queue run`. vLLM runs in a Linux container under Docker Desktop, so Windows needs no
+native build. CI still tests the HTTP path, ordering and concurrency against a fake server.
 
 ### 1.2 Cloud runs: a workspace on a remote, and a corpus shared between machines
 

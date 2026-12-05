@@ -9,157 +9,121 @@ disagrees with the stage graph below, `PIPELINE.md` is current.
 
 ## 1. The problem Ravel solves
 
-`06_ID_Legal` proved a hybrid legal search engine works. It also proved the way it was
-built does not scale as a practice: notebooks, cells run by hand,
-cleanup applied ad hoc. The resulting corpus has three defects that have nothing to do
-with its quality:
-
-1. **Not reproducible.** Nobody can regenerate it from sources.
-2. **Not resumable.** A long run that dies is a long run repeated.
-3. **Not comparable.** There is no way to build a second corpus with different chunking
-   and find out which one retrieves better.
-
-Ravel exists to remove those three defects. Retrieval quality is a *consequence* —
-you cannot improve what you cannot measure, and you cannot measure what you cannot
-rebuild.
+A legal corpus built by hand (notebooks, cells run in order, cleanup applied ad hoc) cannot
+be regenerated, cannot survive a dead run, and cannot be compared against a second build
+with different chunking. Indonesia's first corpus was all three (`ABSORPTION.md`). Ravel
+removes those defects for any publisher: **reproducible** (same inputs, same bundle),
+**resumable** (a dead run costs minutes), **comparable** (two variants scored on one set).
+It has built 13 corpora from 13 publishers this way, 5,127,705 chunks, all served by Vera
+(`PROGRESS.md`).
 
 ---
 
 ## 2. The stage graph
 
 ```
-  corpora/id_legal.yaml          ← corpus definition: sources, chunker, enrichers
+  corpora/<corpus>.yaml        where the publisher is, its profile, its vector space
           │
-  ┌───────▼────────┐
-  │ SOURCES        │  discover files, hash content, write source manifest
-  └───────┬────────┘  key: sha256(file bytes)
+  FETCH          the publisher's declared bulk source → sources/<ROOT>/, never overwritten
+  SCAN           hash every file → source manifest                     key: sha256(bytes)
           │
-  ┌───────▼────────┐
-  │ EXTRACT        │  PHASE A — GPU, expensive, deterministic, CACHED
-  │  smoldocling   │  → canonical document (markdown + layout + tables)
-  │  native / ocr  │  key: sha256(bytes) + extractor id + extractor version
-  └───────┬────────┘
+  EXTRACT        PHASE A · per document · cached · deterministic
+                 XML by a dialect (registry/dialects), PDF by docling, native text
+                 → canonical document (blocks, headings, tables)        key: bytes + extractor + profile
           │ ════════ hard artifact boundary ════════
-  ┌───────▼────────┐
-  │ CHUNK          │  PHASE B — cheap, per variant
-  │                │  → chunks with provenance, heading_path, identifier
-  └───────┬────────┘  key: canonical hash + chunker id + chunker config
+  CHUNK          PHASE B · per chunk · cheap · per variant
+                 → chunks with provenance, heading path, identifier     key: canonical + chunker config
+  SIGNALS        citations, references, relations, document status     (sidecars, disposable)
+  SPARSE         one BM25 vocabulary over the corpus → corpus.bm25.json + sparse vectors
+  EMBED          vLLM, verified against the reference first; one corpus at a time (`ravel queue run`)
           │
-  ┌───────▼────────┐
-  │ ENRICH         │  NER, entity linking, KG edges, factors, keyword stats
-  │                │  → signals (disposable), entities, edges
-  └───────┬────────┘  key: chunk id + enricher id + enricher version
+  BUNDLE         PHASE C · whole corpus
+                 parquet shards + manifest + generated schema + reference vector
+                 + failed.jsonl / empty.jsonl
           │
-  ┌───────▼────────┐
-  │ EMBED          │  GPU or API; document-side instruction; pooling; L2
-  │                │  → vectors (fp16 / halfvec-ready)
-  └───────┬────────┘  key: chunk id + model + version + instruction + pooling
-          │
-  ┌───────▼────────┐
-  │ CLUSTER        │  PHASE C — WHOLE CORPUS, cannot stream
-  │                │  domain anchors + k-means centroids + assignment
-  └───────┬────────┘
-          │
-  ┌───────▼────────┐
-  │ BUNDLE         │  parquet shards + manifest + generated schema.sql
-  └───────┬────────┘
-          │
-  ┌───────▼────────┐
-  │ LOAD           │  preflight → COPY → index → verify
-  └───────┬────────┘
+  DB PREPARE     at deploy: a Postgres schema of its own → clusters and parents, load with
+                 each row's cluster, chunk_vectors in cluster order, indexes, canary, verify
+  DB CALIBRATE   the domain gate's floor, on the corpus's own training questions
+  PUBLISH        Azzindani/<NAME> on the Hub, with its card from datasets/
           │
         Vera
 ```
 
-Each stage is a pure function of its inputs plus a version number. That is what makes
-the cache keys above sound, and the cache keys are what make resume and variants
-possible.
+`ravel build <corpus>` runs fetch to bundle in one command; `--queue` stops before the embed
+and queues it. Every stage is a pure function of its inputs plus a version, which is what
+makes the cache keys sound, and the cache keys are what make resume and variants possible.
 
 ---
 
 ## 3. The three phases and why they differ
 
-| | Phase A: Extract | Phase B: Chunk/Enrich/Embed | Phase C: Cluster/Bundle |
+| | Phase A: extract | Phase B: chunk, signals, sparse, embed | Phase C: bundle, deploy |
 |---|---|---|---|
-| Unit of work | one document | one chunk | the entire corpus |
-| Shape | streaming | streaming | batch, blocking |
-| Cost | very high (GPU VLM) | high (GPU embed), low (chunk) | moderate |
-| Re-run frequency | ~never | every variant | every variant |
-| Parallelism | document-level, GPU-batched | chunk-level, GPU-batched | data-parallel k-means |
-| Failure cost | days | hours | minutes |
+| unit of work | one document | one chunk | the whole corpus |
+| shape | streaming | streaming | batch, blocking |
+| cost | CPU (XML, native text) or GPU (docling) | GPU for the embed, CPU for the rest | minutes to an hour |
+| re-run | when the source or profile changes | every variant | every variant and every deploy |
+| failure cost | hours | hours | minutes |
 
-**The boundary between A and B is the most important line in the project.** Extraction
-is where the GPU-days go. Chunking is where the experiments happen. If chunking can
-trigger re-extraction, every experiment costs a full re-run and you stop experimenting —
-which is precisely how ID_Legal ended up frozen.
+**The boundary between A and B is the most important line in the project.** If chunking
+could trigger re-extraction, every experiment would cost a full re-run and experiments
+would stop. So the canonical format is rich enough that no chunker ever needs the original
+file (`CANONICAL_FORMAT.md` §5).
 
-Consequence: **the canonical format must be rich enough that no chunker ever needs the
-original file.** If a chunker wants font size, bounding boxes or reading order, those
-belong in the canonical document from the start. See `CANONICAL_FORMAT.md` §5.
+**Clusters are fitted at deploy**, ✗ in the bundle (`CLAUDE.md` §5.17): `db prepare` fits
+them for the database the corpus is loaded into, so the same bundle can be served at
+another probe width or another `k` without a rebuild.
 
-**Phase C cannot start early.** Domain anchors and k-means centroids are functions of
-the whole vector set. This is why "just add one more document later" is not trivial and
-why `CLUSTERING.md` has a separate incremental-assignment path.
+**CPU stages run in parallel across corpora; the GPU embed runs one corpus at a time.**
+Several `ravel build --queue` runs extract and chunk side by side, and one `ravel queue run`
+embeds what they queue, in order.
 
 ---
 
 ## 4. Artifact layout
 
 ```
-<workspace>/
-├── sources/<corpus>/                  read-only inputs
-│   └── manifest.jsonl                 path, sha256, mime, size, discovered_at
-│
-├── canon/<corpus>/                    PHASE A output — shared by ALL variants
-│   ├── part-*.parquet                 one ROW per canonical document (not one file)
-│   └── index.parquet                  doc_id → shard, for random access
-│
-├── work/<corpus>/<variant>/           PHASE B intermediates
-│   ├── chunks/*.parquet
-│   ├── signals/*.parquet
-│   └── vectors/*.parquet
-│
-├── bundles/<corpus>/<variant>/<version>/    PHASE C output — the deliverable
-│   ├── manifest.json
-│   ├── schema.sql
-│   ├── domains.parquet
-│   ├── clusters.parquet
-│   ├── chunks/part-*.parquet
-│   ├── signals/part-*.parquet
-│   ├── entities.parquet
-│   └── edges.parquet
-│
-└── state/<corpus>/                    checkpoints, work queue, progress
+sources/<ROOT>/                    read-only inputs, as the publisher names them
+<workspace>/                       e.g. work/std
+├── canon/<corpus>/                PHASE A: canonical documents, sharded parquet, shared by every variant
+├── chunks/<corpus>/               PHASE B
+├── signals/<corpus>/
+├── sparse/<corpus>/
+├── vectors/<corpus>/
+├── state/                         the ledger (SQLite): what is done, failed, empty, deferred
+├── queue/                         embed jobs waiting for the GPU
+└── bundles/<corpus>/              PHASE C: the deliverable
+    ├── manifest.json              model, instructions, pooling, chunker, source hashes
+    ├── schema.sql · indexes.sql   generated from the manifest
+    ├── chunks/ signals/ sparse/ vectors/   parquet shards
+    ├── corpus.bm25.json           the BM25 vocabulary Vera loads
+    ├── reference.txt · reference.npy       the canary's sentence and vector
+    └── failed.jsonl · empty.jsonl
 ```
 
-`canon/` sitting outside the variant directory is the "extract once, chunk many" rule
-made physical. Two variants share one `canon/` tree and cannot corrupt each other's
-work because `work/` is keyed by variant.
-
-Canonical documents are **sharded parquet, one row per document** — never one file per
-document. Object stores and HF datasets both handle millions of small files badly, and
-the whole tree has to be uploadable and re-pullable on a fresh machine
-(`INTERFACES.md` §5). Every path above is a URI, not a local path: `file://`, `s3://`
-and `hf://` are interchangeable, which is what makes hybrid and cloud-to-cloud builds a
-configuration choice rather than a mode (`STACK.md` §3).
+`canon/` sits outside every variant: "extract once, chunk many" made physical. Canonical
+documents are sharded parquet, one row per document, never one file per document. Every path
+is a URI (`file://`, `s3://`, `hf://`), so a build on another machine is configuration.
 
 ---
 
 ## 5. What crosses the boundary to Vera
 
-Ravel writes exactly four kinds of thing:
+One **Postgres schema per corpus**, written by `ravel db prepare` into the serving database
+(`DATABASE.md`):
 
-| Artifact | Mutability | Vera reads it |
+| table | holds | mutability |
 |---|---|---|
-| `chunks` (body + provenance + tsv) | immutable after load | yes, today |
-| `domains` / `clusters` (routing) | replaced by generation swap | yes, today |
-| `chunk_signals` (enrichment) | droppable, rebuildable | not yet |
-| `entities` / `edges` (graph) | droppable, rebuildable | not yet |
+| `chunks` | body, provenance, metadata, `tsv`, sparse vector, `indexable` | immutable after load (a trigger) |
+| `chunk_vectors` | `(cluster_id, id, dense)`, sorted by cluster | rebuilt with the clusters |
+| `clusters` (+ parents) | centroids, Vera's routing | replaced by a new deploy |
+| `corpus_meta` | the manifest: vector space, instructions, scoring vocabulary, calibrated gate | written once, gate by `db calibrate` |
+| `corpus_canary` | the reference sentence and vector | written once |
+| `doc_status`, `doc_relations` | revoked / amended, and by what | sidecars, rebuildable |
+| `doc_quality`, `corpus_regions` | the quality verdict, the regions named | sidecars, rebuildable |
 
-The last two ship in the bundle from day one even though Vera ignores them. Rationale in
-`LOOPHOLES.md` §7: re-running enrichment over a 100M-row corpus because the bundle format
-could not carry it is the expensive mistake, and the format is the cheap part to get
-right early.
+Plus `corpus.bm25.json`, which Vera's engine loads for the domain. A new edition is a schema
+built beside the live one and swapped by rename; nothing is mutated in place.
 
 ---
 
@@ -176,18 +140,22 @@ right early.
 
 ---
 
-## 7. End-to-end trace (ID_Legal, first build)
+## 7. End-to-end trace · Hong Kong, 2026-12-05
 
 ```
-1. ravel sources scan id_legal          → 30K PDFs hashed, manifest written
-2. ravel extract id_legal               → SmolDocling on GPU, batched, checkpointed
-                                          resumes cleanly across Kaggle sessions
-3. ravel build id_legal --variant pasal → chunk on legal unit, enrich, embed
-4. ravel cluster id_legal --variant pasal → 1 domain anchor, ~10K centroids, assign
-5. ravel bundle id_legal --variant pasal → parquet + manifest + schema.sql
-6. ravel load bundles/.../v1 --dsn ...  → preflight, COPY, GIN index, verify counts
-7. ravel eval bundles/.../v1            → score against the labeled query set
-8. repeat 3–7 with --variant token512   → compare; promote the winner
+1. ravel build hk_elegislation -w work/std --out work/std/bundles/hk_elegislation \
+     --base-url http://localhost:8000/v1 --queue
+                                   fetch the e-Legislation dumps (url map: every file cites
+                                   its own address) → scan → extract by the hklm dialect
+                                   → chunk → signals → sparse → queue the embed
+2. ravel queue run -w work/std     verify the vLLM server against the reference, embed
+                                   93,523 chunks, bundle (817 documents not in force → empty.jsonl)
+3. ravel publish hk_elegislation -w work/std --repo Azzindani/HK_LAWS_2612
+4. ravel db prepare work/std/bundles/hk_elegislation \
+     --dsn "…dbname=std options=-csearch_path=hk_elegislation,public"
+                                   47 clusters, load, chunk_vectors, provenance guard,
+                                   BM25 and RUM indexes, canary 1.00000, verify: ready
+5. Vera: add the domain to config/domains.std.json, restart; the canary passes, it serves
 ```
 
-Step 8 is the entire point. Steps 1–2 happen once.
+Steps 1-2 are the expensive ones and resume from wherever they died.

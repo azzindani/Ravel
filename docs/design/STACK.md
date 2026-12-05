@@ -92,8 +92,8 @@ afternoon.
 | Structure extraction | **docling** driving SmolDocling (+ Tesseract OCR); vLLM on Linux | the harness every working notebook already uses (`ABSORPTION.md` §8); fits 8GB; emits the markdown structure the canonical format wants |
 | Raw-transformers escape hatch | transformers | when docling's abstraction is in the way |
 | Fallback extractors | native PyMuPDF, OCR (Nanonets/QwenVL) | behind the router interface |
-| Embedding | transformers / sentence-transformers; **TEI** (Docker, works on Windows); vLLM remote; `openai` client for APIs | four backends, one `Embedder` protocol. TEI is what `pre_embed/ingest.py` already uses |
-| Clustering | **faiss-cpu** everywhere; **torch** for GPU k-means | faiss-gpu has no cp314 wheels. At ID_Legal's 748K rows and k≈75 this is not close to a bottleneck (`ABSORPTION.md` §1) |
+| Embedding | **vLLM** in docker (`docker/compose.vllm.yml`) for every corpus built; transformers as the reference `verify-backend` compares against; `openai` client for hosted APIs | one `Embedder` protocol; a serving engine is admitted only after `verify-backend` agrees with the reference |
+| Clustering | **faiss-cpu** everywhere; **torch** for GPU k-means | faiss-gpu has no cp314 wheels. The largest corpus (1.29M rows, k=643) places in 142 s on CPU in `db prepare` |
 | Enrichment | spaCy or transformers, per enricher | pluggable, never core |
 | Postgres | **psycopg3**, binary `COPY` | the only loader worth using at this scale |
 | MCP | **FastMCP** (official SDK) | matches Vera's tool-surface style |

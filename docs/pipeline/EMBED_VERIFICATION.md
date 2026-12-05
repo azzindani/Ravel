@@ -190,9 +190,9 @@ own k-means made 29 clusters over the 58,279 `indexable` chunks (the quality gat
   vector. Ravel embeds documents bare behind a header, so the two inputs differ by design: the stored
   vector scored 0.84 against 0.98 required, and 0.96 on another chunk of the legacy corpus. It cannot
   discriminate here (a wrong recipe scores 0.73 to 0.84 on chunk bodies), so Vera was started with
-  `CANARY_MIN_COSINE=0.5` for this check and the reference canary above is what verifies the space. Vera
-  should compare against the bundle's reference sentence (it is in the bundle but not yet stamped into
-  `corpus_meta`); that change is Vera's and has not been made.
+  `CANARY_MIN_COSINE=0.5` for this check and the reference canary above is what verified the space. Since
+  then `ravel db prepare` stamps the bundle's reference sentence and vector into `corpus_canary`, and Vera's
+  canary checks that at the usual 0.98 (Vera `EMBEDDING.md` §3): every `std` domain passes at 1.00000.
 - Vera's embedder client speaks the TEI `/embed` shape, which vLLM does not serve, so Vera's query side
   stays on its own embed server; vLLM is for building the corpus.
 

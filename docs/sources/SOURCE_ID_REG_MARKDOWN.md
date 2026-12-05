@@ -2,9 +2,8 @@
 
 A measured reading of `Azzindani/ID_REG_Markdown` and the profile written from it,
 `registry/profiles/id_regulation_md@1.0.yaml`. (Measured with the first version; the repairs in `PIPELINE.md` §8.2 followed, and on 2026-11-28 every version was collapsed into one file at 1.0, built to `docs/pipeline/STANDARD.md`. Measurements below name the version they were taken on, which git history holds.) Everything below was counted, not recalled;
-the commands that reproduce it are in §8. Nothing here has been run through
-`ravel extract` / `ravel chunk` yet — the profile is tested against lines, not against a
-build (§7).
+the commands that reproduce it are in §8. Built to the standard and published as
+`ID_REG_RAG_2611` (revision 4, 1,286,238 chunks, 2026-12-05), served by Vera in `std`.
 
 ---
 

@@ -17,23 +17,23 @@ had a third-party route now names the official one, even where that is a web cra
 
 | # | Source | Content | Bulk access | Format | Licence | Status |
 |---|---|---|---|---|---|---|
-| 1 | **Canada**, Justice Laws | federal Acts + regulations, consolidated, EN + FR | GitHub `justicecanada/laws-lois-xml`; point-in-time set too; every 2 weeks | XML, data dictionary at laws-lois.justice.gc.ca/eng/XML | Open Government Licence – Canada | built and published: HF `Azzindani/CA_LAWS_2611`, 166,569 chunks |
-| 2 | **UK**, legislation.gov.uk | Acts + statutory instruments | research.legislation.gov.uk packaged sets; complete from 2011 | CLML XML (also Akoma Ntoso) | Open Government Licence v3 | **fetching** through the public API at `Crawl-delay: 5`, Public General Acts first: `uk_legislation` (`SOURCE_UK_LEGISLATION.md`) |
-| 3 | **France**, DILA LEGI | codes, lois, décrets, consolidated since 1945 | echanges.dila.gouv.fr, daily | XML, DTD LEGIFRANCE | Licence Ouverte 2.0 | 121,463 texts, 841,034 chunks; published with embeddings as `Azzindani/FR_LAWS_2611` (`SOURCE_FR_LEGI.md`) |
-| 4 | **Japan**, e-Gov | all laws and ordinances | XML bulk zip, Law API v2 | law standard XML schema | government open data | 8,994 laws, 603,782 chunks; published with embeddings as `Azzindani/JP_LAWS_2611` (`SOURCE_JP_EGOV.md`) |
-| 5 | **Germany**, gesetze-im-internet | > 6,000 federal laws + Verordnungen | `gii-toc.xml` index, one `xml.zip` per law | XML, `gii-norm.dtd` | free use; ✗ not the official text | 6,146 laws, 136,284 chunks; published with embeddings as `Azzindani/DE_LAWS_2611` (`SOURCE_DE_GII.md`) |
+| 1 | **Canada**, Justice Laws | federal Acts + regulations, consolidated, EN + FR | GitHub `justicecanada/laws-lois-xml`; point-in-time set too; every 2 weeks | XML, data dictionary at laws-lois.justice.gc.ca/eng/XML | Open Government Licence – Canada | 154,094 chunks; published with embeddings as `Azzindani/CA_LAWS_2611` (`SOURCE_CA_LAWS.md`) |
+| 2 | **UK**, legislation.gov.uk | Acts + statutory instruments | research.legislation.gov.uk packaged sets; complete from 2011 | CLML XML (also Akoma Ntoso) | Open Government Licence v3 | Public General Acts, 250,244 chunks; published with embeddings as `Azzindani/UK_LAWS_2612` (`SOURCE_UK_LEGISLATION.md`); statutory instruments next |
+| 3 | **France**, DILA LEGI | codes, lois, décrets, consolidated since 1945 | echanges.dila.gouv.fr, daily | XML, DTD LEGIFRANCE | Licence Ouverte 2.0 | 121,463 texts, 787,485 chunks; published with embeddings as `Azzindani/FR_LAWS_2611` (`SOURCE_FR_LEGI.md`) |
+| 4 | **Japan**, e-Gov | all laws and ordinances | XML bulk zip, Law API v2 | law standard XML schema | government open data | 8,994 laws, 519,066 chunks; published with embeddings as `Azzindani/JP_LAWS_2611` (`SOURCE_JP_EGOV.md`) |
+| 5 | **Germany**, gesetze-im-internet | > 6,000 federal laws + Verordnungen | `gii-toc.xml` index, one `xml.zip` per law | XML, `gii-norm.dtd` | free use; ✗ not the official text | 6,146 laws, 126,041 chunks; published with embeddings as `Azzindani/DE_LAWS_2611` (`SOURCE_DE_GII.md`) |
 | 6 | **EU**, EUR-Lex | acts in force (CELEX sector 3), per language | data dump, needs EU Login | Formex XML | free reuse | taken through row 17 instead, no EU Login: `eu_lex` (`SOURCE_EU_LEX.md`) |
-| 7 | **Spain**, BOE legislación consolidada | consolidated state laws, every version since first publication | open REST API `boe.es/datosabiertos/api/legislacion-consolidada`, `limit=-1` lists all | XML or JSON, ELI metadata, per-block text | BOE reuse conditions | **in build**: `es_boe` (`SOURCE_ES_BOE.md`), 12,498 laws, `fetch.kind: json_api` |
-| 8 | **Finland**, Finlex open data | statutes from 1987, treaties, authority regulations | keyless REST API `opendata.finlex.fi` (`lastSeen` cursor, 10 a page); daily zips (consolidated 4.1 GB, every version) | Akoma Ntoso XML | ✗ stated on the open-data pages (2026-12-05); statutes are not subject to copyright (404/1961, 9 §) | **fetching** consolidated statutes in force, in Finnish: `fi_finlex` (`SOURCE_FI_FINLEX.md`) |
+| 7 | **Spain**, BOE legislación consolidada | consolidated state laws, every version since first publication | open REST API `boe.es/datosabiertos/api/legislacion-consolidada`, `limit=-1` lists all | XML or JSON, ELI metadata, per-block text | BOE reuse conditions | 12,498 laws, 525,866 chunks; published with embeddings as `Azzindani/ES_LAWS_2611` (`SOURCE_ES_BOE.md`) |
+| 8 | **Finland**, Finlex open data | statutes from 1987, treaties, authority regulations | keyless REST API `opendata.finlex.fi` (`lastSeen` cursor, 10 a page); daily zips (consolidated 4.1 GB, every version) | Akoma Ntoso XML | ✗ stated on the open-data pages (2026-12-05); statutes are not subject to copyright (404/1961, 9 §) | **fetching** consolidated statutes in force, in Finnish: `fi_finlex`, 16,103 of 31,837 files on 2026-12-05 |
 | 9 | **Taiwan**, 全國法規資料庫 | all central laws and orders (法律 + 命令) | data.gov.tw datasets 18289 / 18290 (sendlaw.moj.gov.tw, no answer from outside Taiwan on 2026-12-05); the same database's keyless OpenAPI `law.moj.gov.tw/api/Ch/{Law,Order}/XML` | XML in ZIP | Open Government Data Licence v1 | 8,283 texts in force, 170,329 chunks; published with embeddings as `Azzindani/TW_LAWS_2612` (`SOURCE_TW_LAW.md`) |
-| 10 | **Norway**, Lovdata | current acts and central regulations | keyless API `api.lovdata.no`, list then get, tar.bz2 of XML | XML | NLOD 2.0 | 5,924 texts, 116,807 chunks; built, embed queued (`SOURCE_NO_LOVDATA.md`) |
-| 11 | **Austria**, RIS | Bundesrecht konsolidiert + Länder law | OGD API `data.bka.gv.at/ris/api/v2.6`, ✗ no zip dump | XML/JSON | CC BY 4.0 | **fetching** federal law in force, 158,977 provisions, one XML each: `at_ris` (`SOURCE_AT_RIS.md`) |
+| 10 | **Norway**, Lovdata | current acts and central regulations | keyless API `api.lovdata.no`, list then get, tar.bz2 of XML | XML | NLOD 2.0 | 5,924 texts, 116,807 chunks; published with embeddings as `Azzindani/NO_LAWS_2612` (`SOURCE_NO_LOVDATA.md`) |
+| 11 | **Austria**, RIS | Bundesrecht konsolidiert + Länder law | OGD API `data.bka.gv.at/ris/api/v2.6`, ✗ no zip dump | XML/JSON | CC BY 4.0 | **in build**: federal law in force, 158,976 provisions fetched, one XML each (1,357 are metadata only, counted empty): `at_ris` (`SOURCE_AT_RIS.md`) |
 | 12 | **Switzerland**, Fedlex | Classified Compilation (~17,000 acts), DE/FR/IT | SPARQL `fedlex.data.admin.ch/sparqlendpoint`; AKN only from 2022-05-30, opendata.swiss AKN set 1948-2018 | Akoma Ntoso XML, HTML, PDF | open data | candidate |
 | 13 | **Poland**, Sejm ELI API | Dziennik Ustaw, Monitor Polski | `api.sejm.gov.pl/eli/acts/{DU}/{year}` | metadata JSON, text HTML/PDF | public | candidate; text mostly PDF |
 | 14 | **Italy**, Normattiva | state legislation | Normattiva Open Data portal `dati.normattiva.it` (async API) | Akoma Ntoso XML | IODL 2.0 | candidate |
 | 15 | **Netherlands**, BWB | ~40,000 national regulations | SRU service + KOOP repository, per-regulation `toestand` XML | BWB XML | CC0 | candidate; bulk path to confirm |
 | 16 | **South Korea**, law.go.kr | all statutes, article by article | Open API (OC key), data.go.kr | XML | free use | candidate; no dump, list + detail |
-| 17 | **EU**, Cellar SPARQL | EUR-Lex acts, all languages | `publications.europa.eu/webapi/rdf/sparql` lists item URLs, no EU Login reported | Formex XML, XHTML | free reuse | **in build**: `eu_lex`, 29,396 English Formex packages (`SOURCE_EU_LEX.md`) |
+| 17 | **EU**, Cellar SPARQL | EUR-Lex acts, all languages | `publications.europa.eu/webapi/rdf/sparql` lists item URLs, no EU Login reported | Formex XML, XHTML | free reuse | 29,396 English Formex packages, 290,367 chunks; published with embeddings as `Azzindani/EU_LAWS_2611` (`SOURCE_EU_LEX.md`) |
 | 18 | **Brazil**, LexML / Normas.leg.br | federal norms since the Empire | Senate open data, LexML sitemap | LexML XML | open | candidate; bulk text to confirm |
 | 19 | **New Zealand**, PCO | Acts, regulations | developer API (key), `.xml` per item | NZ legislation XML | API terms of use, to confirm | candidate |
 | 20 | **Argentina**, InfoLEG | national laws, decrees, resolutions, dispositions | datos.gob.ar "Base Infoleg Normativa Nacional", zip + CSV; provincial norms in SAIJ set | CSV + text | open data | candidate; bulk zip |
@@ -111,7 +111,7 @@ source.
 | 2 | Austria, RIS (11, C18) | Bundesrecht 442,345 · Landesrecht 282,531 · VwGH 358,176 · BVwG 293,108 · OGH/Justiz 138,550 · LVwG 78,931 · VfGH 24,199 | JSON metadata, XML/HTML text | OGD API v2.6, keyless | ~1.6M documents; German like de_gii |
 | 3 | US, Federal Register (B2) | 22,854 daily issues | XML | govinfo bulkdata, keyless | the rulemaking behind us_cfr |
 | 4 | Netherlands, Rechtspraak (C9) | 944,985 rulings (979,306 ECLIs) | XML | `data.rechtspraak.nl`, keyless | |
-| 5 | France, DILA JORF · JADE · INCA · CAPP · CASS · KALI · CNIL · CONSTIT | dumps of 1.6 GB · 1.2 GB · 664 MB · 279 MB · 251 MB · 184 MB · 19 MB · 13 MB | XML, the LEGI family | `echanges.dila.gouv.fr/OPENDATA`, Freemium tar.gz | **closest to built**: fr_legi's dialect family |
+| 5 | France, DILA JORF · JADE · INCA · CAPP · CASS · KALI · CNIL · CONSTIT | dumps of 1.6 GB · 1.2 GB · 664 MB · 279 MB · 251 MB · 184 MB · 19 MB · 13 MB | XML, the LEGI family | `echanges.dila.gouv.fr/OPENDATA`, Freemium tar.gz | **in build**: JADE · CASS · CAPP · INCA · CONSTIT as `fr_juri` (1.19M decisions fetched, extracting); JORF, KALI, CNIL fetched as `fr_jorf`, `fr_kali`, `fr_cnil` |
 | 6 | UK, Parliament written questions + statements (B3) | 715,572 questions · 18,347 statements | JSON | questions-statements API, keyless | answers are ministers' text |
 | 7 | US, bills + committee reports + Congressional Record (B1) | 292,495 bill versions · 162,851 reports · 6,051 daily Records | USLM XML, HTML/TXT | govinfo, `DEMO_KEY` for counts | |
 | 8 | Netherlands, BWB (15) | 149,117 records | BWB XML | SRU `zoekservice.overheid.nl`, keyless | the SRU index takes `cql.allRecords` |
@@ -135,17 +135,10 @@ dump link found) · Denmark (answers; the `date` parameter takes `yyyy-MM-dd`, r
 **Text is PDF, so out of this list:** Greece Diavgeia (3,135,037 decisions in the last
 six months alone; text is the attached PDF) and US court opinions (2,191,822 packages).
 
-**UK, deferred (2026-11-21).** research.legislation.gov.uk answers 401: the bulk sets need
-an account from The National Archives. The public API (`/data.xml` per document, Atom
-`data.feed` listings) is open but `robots.txt` sets `Crawl-delay: 5`. The fair-use policy
-caps requests at 1,500 per 5 minutes and asks a large one-off crawl to use the bulk data
-instead. At 5 s per request the 17,561 Public General Acts take about 26 h and the 109,499
-UK statutory instruments about 6 days. Resume when bulk access is granted.
-
-**UK, started (2026-12-04)** without the bulk sets, as an incremental crawl of the public
-API: the Public General Acts (`ukpga`, 17,561) at one request per 5 s, resumable by
-rerunning the fetch; the statutory instruments after. `fetch.follow` reads the Atom index a
-year at a time (`SOURCE_UK_LEGISLATION.md` §2).
+**UK.** The bulk sets need an account from The National Archives (401 without one), so the
+corpus is an incremental crawl of the public API at `Crawl-delay: 5`, resumable by rerunning
+the fetch: the 17,561 Public General Acts first (done, `UK_LAWS_2612`), the 109,499
+statutory instruments after, about 6 days at that rate (`SOURCE_UK_LEGISLATION.md` §2).
 
 Not bulk: Australia's Federal Register of Legislation has a free OpenAPI, no bulk
 download confirmed.
@@ -186,7 +179,7 @@ needs its own profile (a judgment is not chunked like a statute).
 | C26 | **Indonesia**, Mahkamah Konstitusi | constitutional review decisions; case statistics | mkri.id/perkara/persidangan/putusan; data.go.id statistics (JSON, XLSX) | PDF, JSON | public | Indonesian like id_reg |
 | C27 | **Malaysia**, court judgments | Malaysian Judgments Portal (limited) + Federal Court grounds of judgment | judgments.my; kehakiman.gov.my | HTML, PDF | | |
 | B1 | **US**, GovInfo bulk BILLS / BILLSTATUS | bills, status, public laws, Statutes at Large | govinfo.gov/bulkdata, by Congress | USLM XML | public domain | enrolled bills from the 113th |
-| B2 | **US**, Federal Register + Regulations.gov | rules, proposed rules, notices; dockets + comments | GovInfo bulk XML; Regulations.gov API v4 (1,000/h) + bulk download | XML, JSON | public domain | **building** as `us_fr` (`SOURCE_US_FR.md`), beside us_cfr in one domain |
+| B2 | **US**, Federal Register + Regulations.gov | rules, proposed rules, notices; dockets + comments | GovInfo bulk XML; Regulations.gov API v4 (1,000/h) + bulk download | XML, JSON | public domain | 532,017 chunks; published with embeddings as `Azzindani/US_FR_2611` (`SOURCE_US_FR.md`) |
 | B3 | **UK**, Parliament | bills, divisions, questions, SIs, treaties | developer.parliament.uk REST + SPARQL | JSON, RDF | Open Parliament Licence | |
 | B4 | **EU**, Parliament open data | adopted texts, votes, documents | data.europarl.europa.eu API v2 (500 / 5 min) | JSON-LD | CC BY 4.0 | |
 | B5 | **US**, Congress.gov API | bills, amendments, actions, text | api.congress.gov v3, api.data.gov key | JSON, XML | public domain | |

@@ -11,8 +11,9 @@ Until 2026-11-28 each corpus carried its own budget, and the budgets did not mea
 they said:
 
 - Indonesia's profile declared 4,096 tokens, but its corpus file stated 512, and a corpus
-  file wins (`ChunkSpec.to_config`). The published 1,716,628 chunks are the 512 config
-  (`config_hash` `82ce5caa077e68c7`), while two docs said 4,096.
+  file wins (`ChunkSpec.to_config`). The first published Indonesian dataset (1,716,628
+  chunks) was the 512 config (`config_hash` `82ce5caa077e68c7`), while two docs said 4,096.
+  Rebuilt to this page it is 1,286,238 chunks (`ID_REG_RAG_2611`, revision 4).
 - Every XML law profile stated 1,024.
 - All of them counted tokens with a word estimate, not the embedder's tokenizer. Measured
   against Qwen3's tokenizer on 1,000-1,500 chunks per corpus, the estimate was a different
@@ -29,9 +30,9 @@ they said:
 | id_reg_markdown | 1.44 | 1.71 | 2.36 |
 
 So a Japanese chunk at the same "budget" was about half the real size of an Indonesian
-one, and corpora built at different budgets sat in one index. Every corpus is rebuilt to
-this page from the canonical documents it already has; nothing is fetched or extracted
-again.
+one, and corpora built at different budgets sat in one index. Every corpus was rebuilt to
+this page from the canonical documents it already had, nothing fetched or extracted again,
+and all 13 in Vera's `std` are built to it.
 
 ## 2. Chunking
 
