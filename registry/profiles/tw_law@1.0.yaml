@@ -25,7 +25,8 @@ structure:
     - {name: law, level: 1, pattern: '^.'}
     # `第 一 編 總則`: the unit a reader names after the law.
     - {name: division1, level: 2, pattern: '^.', role: chapter}
-    - {name: division2, level: 3, pattern: '^.'}
+    # `第 一 章 通則`: the chapter, in a law with parts (`編`) too; the innermost wins.
+    - {name: division2, level: 3, pattern: '^.', role: chapter}
     - {name: division3, level: 4, pattern: '^.'}
     - {name: division4, level: 5, pattern: '^.'}
     - {name: division5, level: 6, pattern: '^.'}
@@ -42,7 +43,8 @@ identity:
       about: "{law.name}"
       # The year of its latest amendment (`LawModifiedDate`), ✗ the year it was made.
       year: "{law.year}"
-      effective_date: "{law.effective}"
+      # Where the record states the day; absent where it is not yet set (`99991231`).
+      effective_date: "{law.effective_year}-{law.effective_month}-{law.effective_day}"
       # The authority it is filed under (`內政部`); the branch for the Constitution's.
       enacting_body: "{law.authority}"
     identifier:
@@ -94,9 +96,12 @@ signals:
   lists:
     # Provisions of another text cited by its title: `公務人員保險法第十六條`,
     # `依民法第一百八十四條`. The title is the run of characters ending in a title's last
-    # word (法, 條例, 規則 …) after a break in the sentence.
+    # word (法, 條例, 規則 …) after a break in the sentence or a word that introduces it
+    # (`依`, `適用`, `比照`), and never crosses one. ! The text is NFKC: `，` reads `,`.
+    # `本法`, `本條例` and `其他法律` name no other text and are not taken, wherever they stand
+    # (`科學技術基本法` is a title).
     law_references:
-      - {pattern: '(?:^|(?<=[，。、；：「『（(\s依照據及與或於之並且由經按準]))(?P<ref>[^，。、；：「」『』（）()\s第]{1,30}?(?:法|條例|通則|規則|細則|辦法|規程|綱要|準則|標準|守則|章程)第[〇一二三四五六七八九十百千零\d]+條(?:之[一二三四五六七八九十\d]+)?)', format: '{ref}'}
+      - {pattern: '(?:^|(?<=[，。、；：「『（(\s,;:)依照據及與或於之並且由經按準用反合指達]))(?P<ref>(?![本其該同前各此指])(?:(?!適用|準用|依|比照|違反|規定|符合|修正|通過|公布|(?<!基)本(?:法|條例|通則|規則|細則|辦法|規程|綱要|準則|標準|守則|章程)第)[^，。、；：「」『』（）()\s,;:第]){1,30}?(?:法|條例|通則|規則|細則|辦法|規程|綱要|準則|標準|守則|章程)第[〇一二三四五六七八九十百千零\d]+條(?:之[一二三四五六七八九十\d]+)?)', format: '{ref}'}
     # Provisions of the same text: `第三條第一項`, `前條`, as numbered (`第十五條之一`).
     article_references:
       - {pattern: '(?<![法例則程要準守])(?P<ref>第[〇一二三四五六七八九十百千零\d]+條(?:之[一二三四五六七八九十\d]+)?)', format: '{ref}'}

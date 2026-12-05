@@ -47,7 +47,11 @@ units:
       category: ['LawCategory']
       authority: ['LawCategory~^[^＞>]+[＞>](?P<value>[^＞>]+)']
       english: ['EngLawName']
-      effective: ['LawEffectiveDate']
+      # `20260101`, written `2026-01-01` by the profile. `99991231` says the day is not yet
+      # set (an order of the Executive Yuan will fix it): no day, ✗ the year 9999.
+      effective_year: ['LawEffectiveDate~^(?P<value>(?!9999)\d{4})\d{4}$']
+      effective_month: ['LawEffectiveDate~^(?!9999)\d{4}(?P<value>\d{2})\d{2}$']
+      effective_day: ['LawEffectiveDate~^(?!9999)\d{6}(?P<value>\d{2})$']
 
 headings:
   # A heading row's text is its heading: `第 一 章 總則`.

@@ -267,6 +267,25 @@ def test_heading_rows_open_divisions_and_articles_cite_as_practice_does(tmp_path
     assert "土地登記法第2條" not in chunks
     assert not any("制定公布" in c.body for c in chunks.values())
     assert "本法未規定者" in first.body
+    # `章` is the chapter; the record states no effective day, so none is made up.
+    assert first.chapter == "第 一 章 總則" and first.effective_date is None
+
+
+@pytest.mark.parametrize(
+    ("stated", "day"), [("20260101", "2026-01-01"), ("99991231", None), ("", None)]
+)
+def test_the_effective_day_is_iso_never_the_sentinel(stated: str, day: str | None) -> None:
+    import re
+
+    import yaml
+
+    attrs = yaml.safe_load(Path("registry/dialects/moj_tw@1.0.yaml").read_text("utf-8"))
+    rules = attrs["units"]["attrs"]["law"]
+    parts = []
+    for name in ("effective_year", "effective_month", "effective_day"):
+        found = re.search(rules[name][0].split("~", 1)[1], stated)
+        parts.append(found.group("value") if found else None)
+    assert ("-".join(parts) if all(parts) else None) == day  # type: ignore[arg-type]
 
 
 def test_a_lenient_corpus_drops_only_the_strict_x509_profile() -> None:
@@ -274,3 +293,23 @@ def test_a_lenient_corpus_drops_only_the_strict_x509_profile() -> None:
     assert not context.verify_flags & ssl.VERIFY_X509_STRICT
     assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
     assert CorpusSpec.load("corpora/tw_law.yaml").fetch.x509_strict is False  # type: ignore[union-attr]
+
+
+def test_law_references_take_another_texts_title_and_never_this_one() -> None:
+    import re
+
+    import yaml
+
+    spec = yaml.safe_load(Path("registry/profiles/tw_law@1.0.yaml").read_text("utf-8"))
+    pattern = re.compile(spec["signals"]["lists"]["law_references"][0]["pattern"])
+    cases = {
+        "登記機關依第一條及民法第七百五十八條辦理之。": ["民法第七百五十八條"],
+        "本標準依規費法第十條訂定之。": ["規費法第十條"],
+        "出租人收回其農業用地時,不適用平均地權條例第十一條": ["平均地權條例第十一條"],
+        "依兒童及少年福利與權益保障法第四十九條規定": ["兒童及少年福利與權益保障法第四十九條"],
+        "本辦法依科學技術基本法第十七條訂定之。": ["科學技術基本法第十七條"],
+        "保險業依本法第一百四十六條之五": [],
+        "當事人行使本法第三條之權利": [],
+    }
+    for text, refs in cases.items():
+        assert [m.group("ref") for m in pattern.finditer(text)] == refs, text
