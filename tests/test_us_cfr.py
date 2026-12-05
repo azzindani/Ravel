@@ -779,3 +779,60 @@ def test_outline_a_section_that_opens_below_the_first_level(profile: Any) -> Non
     outline = signals.Outline(profile.spec.signals.outline)
     found = [outline.read(line) for line in ["(1) x", "(i) x", "(ii) x", "(iii) x", "(2) x"]]
     assert found == ["(1)", "(1)(i)", "(1)(ii)", "(1)(iii)", "(2)"]
+
+
+class _Stalls(io.BytesIO):
+    """A response that delivers its first bytes, then loses the connection."""
+
+    status = 200
+
+    def __init__(self, data: bytes, after: int) -> None:
+        super().__init__(data)
+        self.after = after
+
+    def read(self, size: int | None = -1) -> bytes:
+        if self.tell() >= self.after:
+            raise ConnectionResetError("the server stopped sending")
+        return super().read(
+            min(size if size and size > 0 else self.after, self.after - self.tell())
+        )
+
+
+class _Partial(io.BytesIO):
+    status = 206
+
+
+def test_a_download_that_stalls_resumes_from_its_part_file(tmp_path: Path) -> None:
+    body_url = f"{G}/CFR/2026/title-2/CFR-2026-title2-vol01.xml"
+    web = FakeWeb()
+    ranges: list[str] = []
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        if url != body_url:
+            return web(url, headers, timeout)
+        if "Range" not in headers:
+            return _Stalls(BODY, after=5)
+        ranges.append(headers["Range"])
+        start = int(headers["Range"].removeprefix("bytes=").rstrip("-"))
+        return _Partial(BODY[start:])
+
+    Fetcher(cfr_corpus(tmp_path), opener=opener, sleep=lambda _: None).run()
+    assert ranges == ["bytes=5-"]
+    assert (tmp_path / "2026/title-2/CFR-2026-title2-vol01.xml").read_bytes() == BODY
+    assert not list(tmp_path.rglob("*.part"))
+
+
+def test_a_server_that_ignores_range_is_read_from_the_start(tmp_path: Path) -> None:
+    body_url = f"{G}/CFR/2026/title-2/CFR-2026-title2-vol01.xml"
+    web = FakeWeb()
+    target = tmp_path / "2026/title-2/CFR-2026-title2-vol01.xml"
+    target.parent.mkdir(parents=True)
+    target.with_name(target.name + ".part").write_bytes(b"stale")
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        if url == body_url:
+            assert headers.get("Range") == "bytes=5-"
+        return web(url, headers, timeout)  # a 200 with the whole body
+
+    Fetcher(cfr_corpus(tmp_path), opener=opener, sleep=lambda _: None).run()
+    assert target.read_bytes() == BODY

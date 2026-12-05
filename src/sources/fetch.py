@@ -184,11 +184,14 @@ class Fetcher:
         *,
         compressed: bool,
         accept: str = "*/*",
+        extra: Callable[[], dict[str, str]] | None = None,
     ) -> Any:
         attempt = 0
         while True:
             try:
                 headers = self._headers(compressed=compressed, accept=accept)
+                if extra is not None:
+                    headers.update(extra())
                 with self._opener(url, headers, self.spec.timeout_s) as stream:
                     return action(stream)
             except urllib.error.HTTPError as exc:
@@ -1022,13 +1025,34 @@ class Fetcher:
         return report
 
     def _download(self, item: Wanted, target: Path) -> tuple[str, int]:
+        """Download to `<target>.part`, then rename.
+
+        ! A transport failure keeps the `.part`, and the next attempt (a retry, or the next
+        run) asks for the rest with `Range`: a 1.75 GB dump that stalls 13 MB from its end
+        costs 13 MB, ✗ the whole download again. A server that ignores `Range` (200, ✗ 206)
+        is read from the start. An HTTP error or a wrong size drops the `.part`.
+        """
         target.parent.mkdir(parents=True, exist_ok=True)
         partial = target.with_name(target.name + ".part")
+        compressed = self.spec.kind == "ecfr"
+
+        def have() -> int:
+            return partial.stat().st_size if partial.is_file() else 0
+
+        def resume() -> dict[str, str]:
+            held = 0 if compressed else have()
+            return {"Range": f"bytes={held}-"} if held else {}
 
         def write(stream: BinaryIO) -> tuple[str, int]:
             digest = hashlib.sha256()
             size = 0
-            with open(partial, "wb") as handle:
+            resumed = not compressed and have() > 0 and getattr(stream, "status", None) == 206
+            if resumed:
+                with open(partial, "rb") as held:
+                    while block := held.read(READ_BLOCK):
+                        digest.update(block)
+                        size += len(block)
+            with open(partial, "ab" if resumed else "wb") as handle:
                 while block := stream.read(READ_BLOCK):
                     handle.write(block)
                     digest.update(block)
@@ -1037,15 +1061,18 @@ class Fetcher:
 
         try:
             digest, size = self._retrying(
-                item.url, write, compressed=self.spec.kind == "ecfr", accept=self.spec.accept
+                item.url, write, compressed=compressed, accept=self.spec.accept, extra=resume
             )
-            if item.size is not None and size != item.size:
-                raise OSError(f"got {size:,} bytes, listing says {item.size:,}")
-            if size == 0:
-                raise OSError("empty response")
-            os.replace(partial, target)
-        finally:
+        except urllib.error.HTTPError:
             partial.unlink(missing_ok=True)
+            raise
+        if item.size is not None and size != item.size:
+            partial.unlink(missing_ok=True)
+            raise OSError(f"got {size:,} bytes, listing says {item.size:,}")
+        if size == 0:
+            partial.unlink(missing_ok=True)
+            raise OSError("empty response")
+        os.replace(partial, target)
         return digest, size
 
     # -- manifest ---------------------------------------------------------------
