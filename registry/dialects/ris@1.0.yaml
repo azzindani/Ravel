@@ -23,6 +23,9 @@ names:
 
 document:
   detect: {root: '^\{http://www\.bka\.gv\.at\}risdok$'}
+  # 1,357 of 158,976 norms are a title, a gazette and a date with no `Text`: older laws
+  # whose text RIS never digitised (NOR11000057, BGBl. Nr. 244/1921). Empty, ✗ failed.
+  empty_when_no_leaf: true
 
 units:
   tags:

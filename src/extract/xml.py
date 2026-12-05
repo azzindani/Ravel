@@ -280,6 +280,12 @@ class XmlExtractor:
                 for e in holders
             ):
                 raise ExtractionEmpty(f"{path.name}: states no text ({dialect.ref} dialect)")
+            if dialect.document.empty_when_no_leaf and not any(
+                e.tag in dialect.leaves or e.tag in pictures for e in root.iter()
+            ):
+                raise ExtractionEmpty(
+                    f"{path.name}: holds metadata only ({dialect.ref} dialect)"
+                )
             raise ExtractionFailed(f"{path.name}: produced no text ({dialect.ref} dialect)")
 
         warnings = [

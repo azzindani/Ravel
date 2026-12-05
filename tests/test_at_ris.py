@@ -179,3 +179,26 @@ def test_the_corpus_loads() -> None:
     corpus = CorpusSpec.find("at_ris")
     assert corpus.extract.profile == "at_ris@1.0"
     assert corpus.fetch is not None and corpus.fetch.paging == "page"
+
+
+def test_a_norm_with_metadata_only_is_empty_and_a_bare_text_fails(tmp_path: Path) -> None:
+    import pytest
+
+    from extract.base import ExtractionEmpty, ExtractionFailed
+
+    # ! RIS serves older laws as a title, a gazette and a date with no `Text`.
+    head, _, rest = PROVISION.partition(
+        '<ueberschrift typ="titel" halign="j">Text</ueberschrift>'
+    )
+    tail = rest[rest.index('<ueberschrift typ="titel" halign="j">Schlagworte') :]
+    path = tmp_path / "current.xml"
+    path.write_text(head + tail, encoding="utf-8")
+    profile = default_registry().get("at_ris@1.0")
+    with pytest.raises(ExtractionEmpty, match="metadata only"):
+        XmlExtractor().extract(path, title="x", url="u", profile=profile)
+    # A text paragraph that reads as nothing is lost text, ✗ an empty norm.
+    path.write_text(
+        head + '<absatz typ="abs" ct="text" halign="j"> </absatz>' + tail, encoding="utf-8"
+    )
+    with pytest.raises(ExtractionFailed, match="produced no text"):
+        XmlExtractor().extract(path, title="x", url="u", profile=profile)

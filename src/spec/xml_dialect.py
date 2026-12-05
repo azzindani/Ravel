@@ -224,6 +224,12 @@ class Document(_Base):
     #: notice whose text is the law it names): counted as empty, ✗ as a failure. A file with
     #: text there that still reads as nothing fails.
     empty_when_bare: list[str] = Field(default_factory=list)
+    #: A file that read as nothing and holds none of the dialect's `leaves` (no table, no
+    #: picture) holds only what the dialect sets aside: its metadata. Austria's RIS serves
+    #: 1,357 of 158,976 norms as a title, a gazette and a date with no `Text` (laws printed
+    #: on paper only): counted as empty, ✗ as a failure. A file with a leaf that still reads
+    #: as nothing fails. ! Left out of the dump while false: no other dialect's hash moves.
+    empty_when_no_leaf: bool = Field(default=False, exclude_if=lambda v: not v)
     #: Paths, relative to the root, of elements removed once the date is read and before
     #: anything else is: front matter whose tag is also text elsewhere. Formex prints a
     #: descriptor's `DATE` beside the act it links, and the same `DATE` inline in the act's
