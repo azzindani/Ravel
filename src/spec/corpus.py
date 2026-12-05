@@ -37,6 +37,12 @@ class SourcesSpec(Base):
     root: str
     include: list[str] = Field(default_factory=lambda: ["**/*"])
     skip_hidden: bool = True
+    scan_workers: int = Field(default=8, ge=1, le=64, exclude_if=lambda v: v == 8)
+    """Files hashed at once by the scan. Packaging, ✗ content: the hashes and their order
+    are the same at any width. ! Hashing small files is bound by opening them, ✗ by
+    reading them: 20,000 KALI files hashed at 80 files/s one at a time and 592 at 8, on
+    this Windows laptop beside two other extractions. At 80, fr_juri's 1.19M decisions
+    spent four hours being hashed before the first was extracted."""
     snapshot: str | None = None
     """A snapshot list under `root` (relative paths, one per line) that the scan reads
     instead of walking: `current.txt`, written by `ravel sources fetch`. A fetched mirror

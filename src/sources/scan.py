@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
-from collections.abc import Iterable, Iterator
+import os
+from collections import deque
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
@@ -65,6 +68,38 @@ def sha256_file(path: Path, *, block: int = READ_BLOCK) -> str:
     return digest.hexdigest()
 
 
+def _in_order[T, R](
+    items: Iterable[T], work: Callable[[T], R], workers: int
+) -> Iterator[tuple[T, R | OSError]]:
+    """`work` over `items`, `workers` at once, yielded in the order of `items`.
+
+    The window is bounded (four per worker), so a million files never become a million
+    futures. An `OSError` is handed back as the result, ✗ raised, so one unreadable file
+    is reported where it stands.
+    """
+
+    def guarded(item: T) -> R | OSError:
+        try:
+            return work(item)
+        except OSError as exc:
+            return exc
+
+    if workers <= 1:
+        for item in items:
+            yield item, guarded(item)
+        return
+    window: deque[tuple[T, Future[R | OSError]]] = deque()
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scan") as pool:
+        for item in items:
+            window.append((item, pool.submit(guarded, item)))
+            if len(window) >= 4 * workers:
+                head, future = window.popleft()
+                yield head, future.result()
+        while window:
+            head, future = window.popleft()
+            yield head, future.result()
+
+
 def guess_mime(path: Path) -> str:
     mime, _ = mimetypes.guess_type(path.name)
     return mime or "application/octet-stream"
@@ -100,6 +135,7 @@ def scan(
     *,
     skip_hidden: bool = True,
     only: Iterable[str] | None = None,
+    workers: int = 1,
 ) -> tuple[list[SourceFile], ScanReport]:
     """Discover and hash every source file under `root`.
 
@@ -135,15 +171,21 @@ def scan(
     else:
         candidates = walk(root, patterns)
 
-    for path in candidates:
-        if skip_hidden and any(part.startswith(".") for part in path.relative_to(root).parts):
+    visible = (
+        path
+        for path in candidates
+        if not (skip_hidden and any(p.startswith(".") for p in path.relative_to(root).parts))
+    )
+
+    def read(path: Path) -> tuple[os.stat_result, str]:
+        return path.stat(), sha256_file(path)
+
+    # `workers` changes how fast, ✗ what: the files come back in the order walked.
+    for path, result in _in_order(visible, read, workers):
+        if isinstance(result, OSError):
+            unreadable.append(f"{path}: {result.strerror or result}")
             continue
-        try:
-            stat = path.stat()
-            digest = sha256_file(path)
-        except OSError as exc:
-            unreadable.append(f"{path}: {exc.strerror or exc}")
-            continue
+        stat, digest = result
 
         if digest in hashes:
             duplicates += 1

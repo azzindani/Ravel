@@ -401,6 +401,7 @@ class Extraction:
             self.corpus.sources.include,
             skip_hidden=self.corpus.sources.skip_hidden,
             only=self.corpus.sources.listed(),
+            workers=self.corpus.sources.scan_workers,
         )
         # ! A snapshot that names a file it does not have is a partial corpus. Counted as
         # failures, so the tolerance check sees them.

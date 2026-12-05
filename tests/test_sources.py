@@ -51,6 +51,22 @@ def test_patterns_filter(tree: Path) -> None:
     assert all(f.path.endswith(".pdf") for f in files)
 
 
+def test_a_wide_scan_returns_what_a_narrow_one_does_in_the_same_order(tmp_path: Path) -> None:
+    """! `workers` is packaging: the same files, hashes and order at any width, and a
+    file listed but missing is reported where it stands, ✗ raised from a thread."""
+    for i in range(57):
+        (tmp_path / f"{i:03d}.xml").write_bytes(f"<doc n='{i}'/>".encode())
+    listed = [f"{i:03d}.xml" for i in range(57)] + ["gone.xml"]
+
+    narrow, narrow_report = scan(tmp_path, only=listed, workers=1)
+    wide, wide_report = scan(tmp_path, only=listed, workers=6)
+
+    assert [(f.path, f.sha256) for f in wide] == [(f.path, f.sha256) for f in narrow]
+    assert [f.path for f in wide] == sorted(f.path for f in wide)
+    assert wide_report.files == narrow_report.files == 57
+    assert len(wide_report.unreadable) == 1 and "gone.xml" in wide_report.unreadable[0]
+
+
 def test_doc_id_is_the_content_hash(tree: Path) -> None:
     files, _ = scan(tree, ["**/one.pdf"])
     (one,) = files
