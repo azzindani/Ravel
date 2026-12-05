@@ -253,9 +253,20 @@ class FetchSpec(Base):
     limit_param: str = "limit"
     offset_param: str = "offset"
     """`json_api`: the listing's paging parameters; `page_size` items a page."""
-    paging: Literal["offset", "page"] = "offset"
+    paging: Literal["offset", "page", "cursor"] = "offset"
     """`json_api`: what `offset_param` counts. `offset`: items skipped (the BOE's
-    `offset=1000`). `page`: the page, from 1 (Austria's RIS `Seitennummer=2`)."""
+    `offset=1000`). `page`: the page, from 1 (Austria's RIS `Seitennummer=2`). `cursor`: no
+    offset; each page after the first is asked for with `cursor_param` set to the last
+    item's cursor (Finlex's `lastSeen=/akn/fi/act/statute-consolidated/1920/100/fin@`)."""
+    cursor_param: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    """`json_api`, `paging: cursor`: the parameter the next page is asked for with."""
+    cursor_pattern: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    """`json_api`, `paging: cursor`: a regex with a `cursor` group over the last item's
+    `id_field`; the whole value when unset."""
+    id_pattern: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    """`json_api`: a regex with an `id` group over `id_field`, when the field is a URL
+    (`.../statute-consolidated/1920/100/fin@` -> `1920/100`). An id may be several
+    `/`-separated segments, each one safe as a file name."""
     page_size_value: str | None = None
     """`json_api`: what `limit_param` is sent as, when the API names its sizes: RIS takes
     `DokumenteProSeite=OneHundred` for a page of 100. Empty: `page_size` itself."""
@@ -745,6 +756,12 @@ class CorpusSpec(Base):
         if self.fetch and self.fetch.follow and self.fetch.kind != "listing":
             raise ValueError("fetch.follow pages a fetch.kind listing index only")
         if self.fetch and self.fetch.kind == "json_api":
+            if self.fetch.paging == "cursor" and not self.fetch.cursor_param:
+                raise ValueError("fetch.paging cursor needs fetch.cursor_param")
+            for name, group in (("cursor_pattern", "cursor"), ("id_pattern", "id")):
+                pattern = getattr(self.fetch, name)
+                if pattern is not None and f"(?P<{group}>" not in pattern:
+                    raise ValueError(f"fetch.{name} needs a (?P<{group}>...) group")
             needed = ("items", "id_field", "item_url", "item_path")
             missing = [n for n in needed if not getattr(self.fetch, n)]
             if missing:

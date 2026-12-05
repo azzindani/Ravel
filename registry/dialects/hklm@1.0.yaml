@@ -1,0 +1,211 @@
+id: hklm
+version: "1.0"
+title: Hong Kong Legislation Markup (HKLM 1.0, Hong Kong e-Legislation)
+description: >
+  One Hong Kong chapter or instrument per file, at its current version, as the Department
+  of Justice serves it in bulk (docs/sources/SOURCE_HK_ELEGISLATION.md). The root is
+  `<ordinance>`, `<subLeg>` (subsidiary legislation, `Cap. 1001A`) or `<lawDoc>` (an
+  instrument, `Cap. A101`); `<meta>` states its number, its status and its date, `<main>`
+  its text: `part` › `division` › `subdivision` › `section`, then `schedule`s. A section's
+  `subsection`, `paragraph` and `subparagraph` print their number in `<num>`, `(1)`, `(a)`.
+  Each structural element states its own status: `operational`, `repealed`, `omitted`
+  (spent) or `pending` (not yet in operation). Read by the `xml` extractor; an element not
+  named here is still read for its text and named in `extraction.warnings`.
+
+namespaces:
+  http://www.xml.gov.hk/schemas/hklm/1.0: ""
+  http://www.w3.org/1999/xhtml: ""
+  http://purl.org/dc/elements/1.1/: dc
+  http://purl.org/dc/terms/: dct
+
+document:
+  # ! The root picks the dialect before the namespaces are read.
+  detect: {root: '^\{http://www\.xml\.gov\.hk/schemas/hklm/1\.0\}(ordinance|subLeg|lawDoc)$'}
+  # `2023-04-20`: the day its current version starts, ✗ the day it was made.
+  date: ['meta/dc_date']
+  dated_unit: law
+  # The bulk set holds every chapter at its current version, repealed ones too (22 of 339
+  # in Cap. 601 to the end on 2026-12-05), and some not yet in operation (4).
+  in_force:
+    meta/docStatus: 'In effect'
+
+# Every structural element states its status: named `section.operational`,
+# `section.repealed`, `section.omitted`, `section.pending` before any rule reads it. One
+# that states none (a schedule's sections, often) keeps its tag.
+names:
+  attr: status
+
+units:
+  tags:
+    ordinance: law
+    subLeg: law
+    lawDoc: law
+    part: part
+    part.operational: part
+    part.repealed: part
+    part.omitted: part
+    division: division
+    division.operational: division
+    division.repealed: division
+    division.omitted: division
+    subdivision: subdivision
+    subdivision.operational: subdivision
+    subdivision.repealed: subdivision
+    subdivision.omitted: subdivision
+    section: section
+    section.operational: section
+    section.repealed: section
+    section.omitted: section
+    schedule: schedule
+    schedule.operational: schedule
+    schedule.repealed: schedule
+    schedule.omitted: schedule
+    # The Basic Law's chapters and articles (an instrument).
+    chapter: chapter
+    article: article
+  inside:
+    # A schedule's sections and parts are its own: `Cap. 622 Sch. 1 s. 3`.
+    schedule: {section: schedule_section, part: schedule_part, division: schedule_division}
+  attrs:
+    law:
+      # `622`, `1001A` (subsidiary legislation A under Cap. 1001), `A101` (an instrument):
+      # as Hong Kong cites it, `Cap. 622`.
+      number: ['meta/docNumber']
+      # `sub. leg.` for subsidiary legislation, else `cap` (an Ordinance) or `instrument`.
+      type: ['meta/docName~^Cap\.\s*\S+\s+(?P<value>sub\. leg\.)', 'meta/docType']
+
+headings:
+  # A Part with no number of its own opens with its name as a cross-heading
+  # (`<crossHeading>STATUTE III</crossHeading>`).
+  default:
+    join: [[num], [heading]]
+    first: [crossHeading]
+    take: true
+  # `Cap. 622` + its short title: a subsidiary's `docTitle`, an Ordinance's `shortTitle`
+  # (in its section 1, where it stays), else its long title.
+  law:
+    join:
+      - ['meta/docName']
+      - ['main/docTitle.operational', 'main/docTitle', 'main//shortTitle', 'main/longTitle.operational', 'main/longTitle']
+
+labels:
+  # `Part 1 Preliminary`, `Part IVA`, `Division 2 …`, `Schedule 1 …`, `First Schedule`,
+  # `STATUTE III` (a university's statutes, a schedule's parts). A bare `Schedule Forms`
+  # has no number: ✗ `F`.
+  default:
+    pattern: '^(?P<marker>(?i:part|division|subdivision|schedule|chapter|statute)\s+(?:\d+[A-Z]*|[IVXL]+[A-Z]?|[A-Z])\.?(?=\s|$)|[A-Z][a-z]+ Schedule|(?i:schedule)(?=\s|$))\s*(?P<name>.*)$'
+    number: '^(?:(?i:part|division|subdivision|schedule|chapter|statute)\s+|(?=[A-Z][a-z]+ Schedule))(?P<number>\d+[A-Z]*|[IVXL]+[A-Z]?|[A-Z]|[A-Z][a-z]+)\.?(?=\s|$)'
+  law:
+    pattern: '^(?P<marker>Cap\.\s*\d*[A-Z]?\d+[A-Z]*(?:\s+sub\.\s+leg\.\s+[A-Z]+)?)\s*(?P<name>.*)$'
+  # `27. Registrar must keep records of companies`, `12A.`, `Article 18`.
+  section: &provision
+    pattern: '^(?P<marker>[A-Z]{0,2}\d+[A-Z]*)\.?\s*(?P<name>.*)$'
+    number: '^(?P<number>[A-Z]{0,2}\d+[A-Z]*)'
+  schedule_section: *provision
+  article:
+    pattern: '^(?P<marker>(?i:article)\s+\d+[A-Z]*)\.?\s*(?P<name>.*)$'
+    number: '(?P<number>\d+[A-Z]*)$'
+
+# A section repealed or omitted as spent prints only its number and the note
+# `(Repealed 31 of 2025 s. 238)`, `(Omitted as spent—E.R. 4 of 2022)`: counted, not emitted.
+reserved:
+  pattern: '^\(\s*(?:Repealed|Omitted as spent)\b'
+  body: '\s*\(\s*(?:Repealed|Omitted as spent)\b[^()]*(?:\([^()]*\)[^()]*)*\)\s*'
+  never: [law]
+
+skip:
+  - meta
+  # Wording not yet in operation: the text read is the law in force.
+  - section.pending
+  - part.pending
+  - division.pending
+  - subdivision.pending
+  - schedule.pending
+  - docTitle.repealed
+  - longTitle.repealed
+  - longTitle.pending
+
+graphics: [img]
+
+leaves:
+  - docTitle
+  - docTitle.operational
+  - longTitle
+  - longTitle.operational
+  - commencementNote
+  - enactingFormula
+  - crossHeading
+  - num
+  # A heading not read as a unit's (a table's, a note's).
+  - heading
+
+containers:
+  main: ""
+  preamble: ""
+  preamble.operational: ""
+  appendix.operational: ""
+  content.operational: ""
+  subsection.operational: ""
+  recital: ""
+  subsection: ""
+  paragraph: ""
+  subparagraph: ""
+  def: ""
+  content: ""
+  leadIn: ""
+  text: ""
+  continued: ""
+  proviso: ""
+  amendingFormula: ""
+  quotedStructure: ""
+  quotedText: ""
+  appendix: ""
+  center: ""
+  # `(Amended 32 of 1999 s. 3)`: the amendment history, kept beside the text it amends.
+  sourceNote: amendment_note
+  editorialNote: editorial_note
+  statutoryNote: note
+  notes: note
+  note: note
+  referenceNote: note
+
+# A provision an amendment inserts into another Ordinance, quoted.
+quoted: [quotedStructure]
+quotes_run_on: false
+
+inline:
+  - ref
+  - term
+  - shortTitle
+  - b
+  - i
+  - u
+  - sup
+  - sub
+  - ins
+  - span
+  - inline
+  - marker
+  - fillIn
+  - action
+  - a
+  - br
+  - refr
+  - rer
+  - marker.operational
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  # `<content>… shall be<table>…</table> and …</content>`: runs of text between blocks are
+  # paragraphs of their own.
+  mixed: true
+
+# A subsection's number opens its first paragraph, printed `(1)`, `(a)`, `(i)`.
+label:
+  tags: [num]
+  suffix: ""
+  max_chars: 12
+
+tables:
+  elements: {table: html}

@@ -457,22 +457,33 @@ class Fetcher:
         edition_dir = (
             datetime.now(UTC).strftime("%Y%m%d") if spec.edition == "latest" else spec.edition
         )
+        cursor: str | None = None
         while True:
             position = number if spec.paging == "page" else offset
             size = spec.page_size_value or spec.page_size
-            query = urllib.parse.urlencode(
-                {spec.limit_param: size, spec.offset_param: position}
-            )
+            params: dict[str, Any] = {spec.limit_param: size}
+            if spec.paging != "cursor":
+                params[spec.offset_param] = position
+            elif cursor is not None:
+                params[str(spec.cursor_param)] = cursor
+            # ! A cursor stays as the API prints it (`/akn/fi/…/fin@`): `/` and `@` unquoted.
+            query = urllib.parse.urlencode(params, safe="/@")
             url = f"{spec.listing}{joiner}{query}"
             if number > 1 and self._kept(url, edition_dir) is None:
                 self._sleep(spec.delay_s)
             page: Any = json.loads(self._page(url, edition_dir))
-            for key in spec.items.split("."):
+            # `items: "."`: the page is the list itself (Finlex's).
+            for key in [] if spec.items == "." else spec.items.split("."):
                 page = page.get(key, []) if isinstance(page, dict) else []
             rows = [page] if isinstance(page, dict) else page if isinstance(page, list) else []
             for row in rows:
                 ident = str(_dotted(row, spec.id_field)).strip()
-                if not _SAFE_ID.fullmatch(ident):
+                if spec.id_pattern is not None:
+                    found = re.search(spec.id_pattern, ident)
+                    if found is None:
+                        raise ValueError(f"{spec.listing}: item {ident!r} ✗ matches id_pattern")
+                    ident = found.group("id")
+                if not all(_SAFE_ID.fullmatch(part) for part in ident.split("/")):
                     raise ValueError(f"{spec.listing}: item id {ident!r} is not a file name")
                 edition = str(_dotted(row, spec.edition_field)) if spec.edition_field else ""
                 if not _SAFE_ID.fullmatch(edition or "x"):
@@ -481,6 +492,15 @@ class Fetcher:
                     newest[ident] = edition
             if len(rows) < spec.page_size:
                 break
+            if spec.paging == "cursor":
+                last = str(_dotted(rows[-1], spec.id_field)).strip()
+                found = re.search(spec.cursor_pattern, last) if spec.cursor_pattern else None
+                if spec.cursor_pattern and found is None:
+                    raise ValueError(f"{spec.listing}: item {last!r} ✗ matches cursor_pattern")
+                following = found.group("cursor") if found else last
+                if following == cursor:
+                    raise ValueError(f"{spec.listing}: the cursor did not move past {cursor!r}")
+                cursor = following
             offset += spec.page_size
             number += 1
         if not newest:

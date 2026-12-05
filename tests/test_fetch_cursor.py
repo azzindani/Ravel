@@ -1,0 +1,101 @@
+"""`json_api` with `paging: cursor`: Finlex pages its listing 10 at a time, each page after
+the first asked for by the last item's address (`lastSeen`), and names an item by a URL
+whose id is two segments (`1920/100`)."""
+
+from __future__ import annotations
+
+import io
+import json
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sources.fetch import Fetcher
+from spec.corpus import CorpusSpec
+
+API = "https://api.example.fi/v1/akn/fi/act/statute-consolidated"
+IDS = [f"19{n:02d}/{n}" for n in range(1, 24)]
+
+
+def _item(ident: str) -> dict[str, str]:
+    return {"akn_uri": f"{API}/{ident}/fin@", "status": "MODIFIED"}
+
+
+def _corpus(root: Path, **fetch: Any) -> CorpusSpec:
+    return CorpusSpec.model_validate(
+        {
+            "id": "fi_test",
+            "title": "t",
+            "sources": {"root": str(root), "snapshot": "current.txt"},
+            "fetch": {
+                "kind": "json_api",
+                "listing": f"{API}/list?format=json&isInForce=true",
+                "files": f"{API}/",
+                "items": ".",
+                "id_field": "akn_uri",
+                "id_pattern": "statute-consolidated/(?P<id>\\d{4}/\\d+)/",
+                "item_url": f"{API}/{{id}}/fin@",
+                "item_path": "{id}.xml",
+                "paging": "cursor",
+                "cursor_param": "lastSeen",
+                "cursor_pattern": "(?P<cursor>/akn/.*)$",
+                "page_size": 10,
+                "edition": "20261205",
+                **fetch,
+            },
+            "provenance": {"base_url": f"{API}/", "url_map": "url_map.jsonl"},
+        }
+    )
+
+
+def _serve(asked: list[str]) -> Any:
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        asked.append(url)
+        if "/list?" not in url:
+            return io.BytesIO(b"<akomaNtoso/>")
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        start = 0
+        if "lastSeen" in query:
+            last = query["lastSeen"][0].split("statute-consolidated/")[1].rsplit("/", 1)[0]
+            start = IDS.index(last) + 1
+        return io.BytesIO(json.dumps([_item(i) for i in IDS[start : start + 10]]).encode())
+
+    return opener
+
+
+def test_each_page_after_the_first_is_asked_for_by_the_last_items_cursor(
+    tmp_path: Path,
+) -> None:
+    asked: list[str] = []
+    Fetcher(_corpus(tmp_path), opener=_serve(asked), sleep=lambda _: None).run()
+    pages = [u for u in asked if "/list?" in u]
+    assert len(pages) == 3 and "lastSeen" not in pages[0]
+    assert "lastSeen=/akn/fi/act/statute-consolidated/1910/10/fin@" in pages[1]
+    lines = (tmp_path / "current.txt").read_text("utf-8").splitlines()
+    assert [x for x in lines if not x.startswith("#")] == sorted(f"{i}.xml" for i in IDS)
+    assert (tmp_path / "1901" / "1.xml").read_bytes() == b"<akomaNtoso/>"
+
+
+def test_cursor_paging_needs_its_parameter_and_groups(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="cursor_param"):
+        _corpus(tmp_path, cursor_param=None)
+    with pytest.raises(ValueError, match="id_pattern"):
+        _corpus(tmp_path, id_pattern="statute-consolidated/(\\d+)")
+
+
+def test_an_id_with_an_unsafe_segment_stops_the_fetch(tmp_path: Path) -> None:
+    asked: list[str] = []
+    corpus = _corpus(tmp_path, id_pattern="statute-consolidated/(?P<id>.*)$")
+    with pytest.raises(ValueError, match="not a file name"):
+        Fetcher(corpus, opener=_serve(asked), sleep=lambda _: None).run()
+
+
+def test_the_new_fields_change_no_other_corpus_hash(tmp_path: Path) -> None:
+    spec = _corpus(tmp_path).model_dump(mode="json")
+    for name in ("cursor_param", "cursor_pattern", "id_pattern"):
+        del spec["fetch"][name]
+    spec["fetch"]["paging"] = "offset"
+    dumped = CorpusSpec.model_validate(spec).model_dump(mode="json")["fetch"]
+    assert not {"cursor_param", "cursor_pattern", "id_pattern"} & set(dumped)

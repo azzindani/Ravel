@@ -236,6 +236,22 @@ class Document(_Base):
     #: Spain's BOE keeps every wording an article has had (`bloque/version`), and only the
     #: newest is in force. ! Left out of the dump while empty.
     latest: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
+    #: Path, relative to the root (after `namespaces`), -> a regex its text must match in
+    #: full for the document to be read. A collection that ships every chapter at its
+    #: current version, repealed ones too (Hong Kong's `<docStatus>Repealed</docStatus>`),
+    #: says which are in force: any other is counted as empty, ✗ failed, and not read. A
+    #: missing element fails the rule. ! Left out of the dump while empty.
+    in_force: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+
+    @field_validator("in_force")
+    @classmethod
+    def _in_force_compiles(cls, value: dict[str, str]) -> dict[str, str]:
+        for where, pattern in value.items():
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"document.in_force[{where!r}]: {exc}") from exc
+        return value
 
 
 class Text(_Base):

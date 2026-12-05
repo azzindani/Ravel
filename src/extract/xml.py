@@ -248,6 +248,13 @@ class XmlExtractor:
         assembled, lost = (
             _assemble(root, path, dialect, members) if dialect.links else (None, 0)
         )
+        for where, pattern in dialect.document.in_force.items():
+            found = root.find(where)
+            stated = "".join(found.itertext()).strip() if found is not None else None
+            if stated is None or not re.fullmatch(pattern, stated):
+                raise ExtractionEmpty(
+                    f"{path.name}: not in force, {where} is {stated!r} ({dialect.ref} dialect)"
+                )
         if dialect.names is not None:
             _name_by(root, dialect.names.attr, frozenset(dialect.names.keep))
         state = _Walk(compiled, root=root)

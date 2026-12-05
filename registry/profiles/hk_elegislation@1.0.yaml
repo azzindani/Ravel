@@ -1,0 +1,101 @@
+id: hk_elegislation
+version: "1.0"
+title: Hong Kong's legislation in force, in English (Hong Kong e-Legislation HKLM)
+description: >
+  One Hong Kong chapter or instrument per file, from the Department of Justice's bulk XML,
+  read by the `xml` extractor in the `hklm` dialect and chunked by `markup`
+  (docs/sources/SOURCE_HK_ELEGISLATION.md). Parts, Divisions and Subdivisions nest the
+  sections; each section (`s. 27`) and each schedule section is a chunk. Identity is the
+  chapter number and the provision, as Hong Kong practice cites them (`Cap. 622 s. 27`).
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['schemas/hklm/1.0', '<docNumber>', '<main']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [hklm@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: law, level: 1, pattern: '^.'}
+    # `Part 1 Preliminary`: the unit a reader names after the chapter. A schedule is at the
+    # same depth: it closes the Parts before it. The Basic Law's chapters are its Parts.
+    - {name: part, level: 2, pattern: '^.', role: chapter}
+    - {name: chapter, level: 2, pattern: '^.', role: chapter}
+    - {name: schedule, level: 2, pattern: '^.'}
+    - {name: division, level: 3, pattern: '^.'}
+    - {name: schedule_part, level: 3, pattern: '^.'}
+    - {name: subdivision, level: 4, pattern: '^.'}
+    - {name: schedule_division, level: 4, pattern: '^.'}
+    - {name: section, level: 7, pattern: '^.', role: article}
+    - {name: schedule_section, level: 7, pattern: '^.', role: article}
+    - {name: article, level: 7, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: law
+    facts:
+      # `cap` (an Ordinance), `sub. leg.` (subsidiary legislation), `instrument`.
+      regulation_type: "{law.type}"
+      # `622`, `1001A`, `A101`: the chapter, as `Cap. 622` cites it.
+      regulation_number: "{law.number}"
+      about: "{law.name}"
+      # The year its current version starts (`dc:date`), ✗ the year it was made.
+      year: "{law.year}"
+      effective_date: "{law.date}"
+    identifier:
+      # As Hong Kong practice cites them: `Cap. 622 s. 27`, `Cap. 1001A s. 3`, `Cap. 622
+      # Sch. 1 s. 3`, `Cap. 622 Pt. 2 Div. 1`, `Cap. A101 art. 18`.
+      section: "Cap. {law.number} s. {section.number}"
+      # A schedule's sections restart in each of its Parts, where it has them.
+      schedule_section: ["Cap. {law.number} Sch. {schedule.number} Pt. {schedule_part.number} s. {schedule_section.number}", "Cap. {law.number} Sch. {schedule.number} s. {schedule_section.number}", "Cap. {law.number} Sch. Pt. {schedule_part.number} s. {schedule_section.number}", "Cap. {law.number} Sch. s. {schedule_section.number}"]
+      article: "Cap. {law.number} art. {article.number}"
+      schedule: ["Cap. {law.number} Sch. {schedule.number}", "Cap. {law.number} Sch."]
+      schedule_part: ["Cap. {law.number} Sch. {schedule.number} Pt. {schedule_part.number}", "Cap. {law.number} Sch. Pt. {schedule_part.number}", "Cap. {law.number} Sch. {schedule.number}", "Cap. {law.number} Sch."]
+      schedule_division: ["Cap. {law.number} Sch. {schedule.number} Pt. {schedule_part.number} Div. {schedule_division.number}", "Cap. {law.number} Sch. {schedule.number} Div. {schedule_division.number}", "Cap. {law.number} Sch. {schedule.number}"]
+      part: ["Cap. {law.number} Pt. {part.number}", "Cap. {law.number}"]
+      chapter: ["Cap. {law.number} Ch. {chapter.number}", "Cap. {law.number}"]
+      division: ["Cap. {law.number} Pt. {part.number} Div. {division.number}", "Cap. {law.number} Div. {division.number}"]
+      subdivision: ["Cap. {law.number} Pt. {part.number} Div. {division.number} Subdiv. {subdivision.number}", "Cap. {law.number} Div. {division.number} Subdiv. {subdivision.number}"]
+      law: "Cap. {law.number}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per provision; a longer one splits into `part n of m` on paragraph
+    # boundaries. The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: Cap. 622 s. 27
+    #   Location: Cap. 622 Companies Ordinance › Part 2 Registrar of Companies … › 27. Registrar must keep records of companies
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Chapters cited by number: `Cap. 32`, `Cap 622`, `(Cap. 1001A)`.
+    chapter_references:
+      - {pattern: '\bCap\.?\s*(?P<ref>[A-Z]?\d+[A-Z]{0,2})\b', format: 'Cap. {ref}'}
+    # Ordinances cited by short title: `the Companies Ordinance`, `Interpretation and General
+    # Clauses Ordinance`.
+    ordinance_references:
+      - {pattern: '(?P<ref>(?:[A-Z][A-Za-z()''-]*\s+)(?:(?:and|of|for|the|to|in|on|or|\(|\)|[A-Z][A-Za-z()''-]*)\s+){0,10}?(?:Ordinance|Regulation|Regulations|Rules|Order|By-law|By-laws))\b', format: '{ref}'}
+    # Provisions cited by number: `section 27`, `section 27(1)(a)`, `sections 3 and 4`.
+    section_references:
+      - {pattern: '\bsections?\s+(?P<ref>\d+[A-Z]*(?:\(\w+\))*)', format: 's. {ref}'}

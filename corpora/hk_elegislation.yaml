@@ -1,0 +1,57 @@
+id: hk_elegislation
+title: Hong Kong's legislation in force, in English (Hong Kong e-Legislation, Department of Justice)
+description: >
+  Every Ordinance and every piece of subsidiary legislation in force in Hong Kong, in
+  English, as the Department of Justice's Hong Kong e-Legislation serves it in bulk on
+  DATA.GOV.HK (docs/sources/SOURCE_HK_ELEGISLATION.md): four zip archives, one XML file
+  (HKLM schema) per chapter or instrument, at its current version. Fetched by
+  `ravel sources fetch hk_elegislation` into a folder per day; sources are read-only and not
+  in git.
+
+sources:
+  root: sources/HK_ELEG
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: archive_url
+  # DATA.GOV.HK dataset `hk-doj-hkel-legislation-current`: the current version of each
+  # chapter, split by chapter number (Cap. 1 to 300: 236 MB; 301 to 600: 561 MB; 601 to the
+  # end: 129 MB, on 2026-12-05), and the constitutional instruments (52 MB). The archives
+  # carry no date in their names (`Last-Modified` 2026-11-30): the edition is the day fetched.
+  listing: https://resource.data.one.gov.hk/doj/data/hkel_c_leg_cap_1_cap_300_en.zip
+  files: https://resource.data.one.gov.hk/
+  archive: cap_1_300
+  archives:
+    cap_301_600: https://resource.data.one.gov.hk/doj/data/hkel_c_leg_cap_301_cap_600_en.zip
+    cap_601_end: https://resource.data.one.gov.hk/doj/data/hkel_c_leg_cap_601_cap_end_en.zip
+    instruments: https://resource.data.one.gov.hk/doj/data/hkel_c_instruments_en.zip
+  # `cap_1002_en_c/cap_1002_20230420000000_en_c.xml`: one file per chapter, named by the
+  # date of its current version. The images beside them (`.jpg`, `.gif`) are not read.
+  paths: ["*/*.xml"]
+  delay_s: 1.0
+  concurrency: 1
+  timeout_s: 3600
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://resource.data.one.gov.hk/
+  archive_suffix: .zip
+  note: >
+    Department of Justice of the Hong Kong SAR, Hong Kong e-Legislation (www.elegislation.gov.hk),
+    bulk XML on DATA.GOV.HK: the current version of each chapter and instrument, each cited
+    as the archive and the file in it. Terms: DATA.GOV.HK terms and conditions. The
+    verified copies on e-Legislation are the official text; this XML is not marked as one.
+
+extract:
+  profile: hk_elegislation@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0
