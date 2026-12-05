@@ -26,6 +26,7 @@ import html
 import json
 import os
 import re
+import ssl
 import tarfile
 import time
 import urllib.error
@@ -116,12 +117,33 @@ def _dotted(row: Any, path: str) -> Any:
     return row
 
 
-def _open(url: str, headers: dict[str, str], timeout: float) -> BinaryIO:
+def _open(
+    url: str, headers: dict[str, str], timeout: float, context: ssl.SSLContext | None = None
+) -> BinaryIO:
     request = urllib.request.Request(url, headers=headers)
-    response = urllib.request.urlopen(request, timeout=timeout)  # noqa: S310 — declared listing
+    response = urllib.request.urlopen(  # noqa: S310 — declared listing
+        request, timeout=timeout, context=context
+    )
     if response.headers.get("Content-Encoding", "").lower() == "gzip":
         return _Gunzip(response)  # type: ignore[return-value]
     return response  # type: ignore[no-any-return]
+
+
+def _lenient_context() -> ssl.SSLContext:
+    """The default context, verifying chain, expiry and hostname, without 3.13's strict
+    X.509 profile (`fetch.x509_strict: false`)."""
+    context = ssl.create_default_context()
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    return context
+
+
+def _lenient_opener() -> Opener:
+    context = _lenient_context()
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> BinaryIO:
+        return _open(url, headers, timeout, context)
+
+    return opener
 
 
 class Fetcher:
@@ -139,6 +161,8 @@ class Fetcher:
         self.corpus = corpus
         self.spec: FetchSpec = corpus.fetch
         self.root = Path(corpus.sources.root)
+        if opener is _open and not self.spec.x509_strict:
+            opener = _lenient_opener()
         self._opener = opener
         self._sleep = sleep
         self.held: dict[str, str] = {}

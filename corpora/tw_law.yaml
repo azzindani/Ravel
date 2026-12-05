@@ -39,6 +39,10 @@ fetch:
   concurrency: 1
   timeout_s: 1800
   user_agent: ravel-fetch/1.0
+  # ! law.moj.gov.tw's certificate has no Subject Key Identifier (2026-12-05): Python 3.13
+  # refuses it under its strict X.509 profile, curl and browsers do not. Only that profile
+  # is dropped; the chain, the expiry and the hostname are still verified.
+  x509_strict: false
 
 provenance:
   base_url: https://law.moj.gov.tw/

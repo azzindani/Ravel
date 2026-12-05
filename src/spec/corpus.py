@@ -226,6 +226,11 @@ class FetchSpec(Base):
     timeout_s: float = Field(default=300, gt=0)
     retries: int = Field(default=3, ge=0)
     user_agent: str = "ravel-fetch/1.0"
+    x509_strict: bool = Field(default=True, exclude_if=lambda v: v)
+    """`false` drops only Python 3.13's `VERIFY_X509_STRICT` for this corpus: the chain, the
+    expiry and the hostname are still verified. ! law.moj.gov.tw's certificate has no Subject
+    Key Identifier (2026-12-05), which curl and browsers accept and 3.13 refuses. Left out
+    of the dump while `true`, so it changes no corpus's `config_hash`."""
     accept: str = "*/*"
     """The `Accept` header a file is downloaded with. ! A publisher API that negotiates its
     format answers `*/*` with an error body, under HTTP 200 (the BOE's)."""

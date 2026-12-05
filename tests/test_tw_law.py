@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import ssl
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ import pytest
 from chunk import Builder, ChunkConfig, get
 from extract.structure import Structurer
 from extract.xml import XmlExtractor
-from sources.fetch import Fetcher
+from sources.fetch import Fetcher, _lenient_context
 from spec import default_registry
 from spec.corpus import CorpusSpec
 
@@ -266,3 +267,10 @@ def test_heading_rows_open_divisions_and_articles_cite_as_practice_does(tmp_path
     assert "土地登記法第2條" not in chunks
     assert not any("制定公布" in c.body for c in chunks.values())
     assert "本法未規定者" in first.body
+
+
+def test_a_lenient_corpus_drops_only_the_strict_x509_profile() -> None:
+    context = _lenient_context()
+    assert not context.verify_flags & ssl.VERIFY_X509_STRICT
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert CorpusSpec.load("corpora/tw_law.yaml").fetch.x509_strict is False  # type: ignore[union-attr]
