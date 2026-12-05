@@ -134,5 +134,10 @@ ravel publish no_lovdata -w work/std --repo Azzindani/NO_LAWS_2612 --no-vectors
 ```
 
 Published without vectors as `Azzindani/NO_LAWS_2612` (card: `datasets/NO_LAWS_2612.md`),
-Hub commit 706cd07: 116,807 rows and 33 columns read back from the parquet metadata. ✗ Not
-yet embedded or loaded into Vera. No eval set exists yet: "determined, ✗ measured".
+Hub commit 706cd07: 116,807 rows and 33 columns read back from the parquet metadata.
+
+Embedded 2026-12-05 (`ravel queue run`, 46.2 min, vectors `9c22970f5a9a`; 5 rows re-embedded
+from the card's template at cosine 1.00000) and republished with its `embedding` column, Hub
+commit cdf8bc2: 116,807 rows in 2 shards. Loaded into Vera's database `std`
+(`ravel db prepare`, 58 clusters) and served (Vera `68617f3`, canary 1.00000). No eval set
+exists yet: "determined, ✗ measured".
