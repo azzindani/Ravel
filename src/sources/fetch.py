@@ -91,6 +91,10 @@ class FetchReport:
         return not self.failed
 
 
+# What no Windows file name may hold; `/` stays, it is the archive's own separator.
+_UNSAFE_NAME = re.compile(r'[\x00-\x1f<>:"|?*\\]')
+
+
 class _Gunzip(gzip.GzipFile):
     """A gzip stream that also closes the response under it."""
 
@@ -914,7 +918,10 @@ class Fetcher:
                     continue
                 if ".." in Path(name).parts or Path(name).is_absolute():
                     raise ValueError(f"{item.path}: member {name} escapes the archive")
-                relative = f"{folder}/{name}"
+                # ! Stored under a name every file system holds, cited under its own:
+                # Riksdagen's `utr_1961_on.zip` holds `gub1136\x15.xml` (2026-12-06), and a
+                # control character or `<>:"|?*` is no Windows file name (WinError 123).
+                relative = f"{folder}/{_UNSAFE_NAME.sub('_', name)}"
                 target = self.root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 digest = hashlib.sha256()

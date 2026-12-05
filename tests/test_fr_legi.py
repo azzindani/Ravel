@@ -352,6 +352,24 @@ def test_an_archive_holding_no_file_is_an_empty_edition_not_a_wrong_glob(
     ] == []
 
 
+def test_a_member_windows_cannot_name_is_stored_safely_cited_as_itself(tmp_path: Path) -> None:
+    # ! Riksdagen's `utr_1961_on.zip` holds `gub1136\x15.xml` (2026-12-06): a control
+    # character no Windows file name may hold. Stored as `gub1136_.xml`, cited by its own name.
+    name = "x/legi/global/code_et_TNC_en_vigueur/a" + chr(0x15) + ".xml"
+    dump = _tar({name: b"<x/>"})
+    index = b'<a href="Freemium_legi_global_20261108-140000.tar.gz">new</a>'
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        return io.BytesIO(dump if url.endswith(".tar.gz") else index)
+
+    Fetcher(_legi_corpus(tmp_path), opener=opener, sleep=lambda _: None).run()
+    rows = [json.loads(x) for x in (tmp_path / "fetch.jsonl").read_text("utf-8").splitlines()]
+    member = next(r for r in rows if "#" in r["url"])
+    assert member["path"].endswith("code_et_TNC_en_vigueur/a_.xml")
+    assert member["url"].endswith("#" + name)
+    assert (tmp_path / member["path"]).is_file()
+
+
 def test_a_text_with_nothing_in_force_is_empty_not_failed(tmp_path: Path, profile: Any) -> None:
     root = tmp_path / "t"
     nothing = STRUCT.replace('etat="VIGUEUR"', 'etat=""')
