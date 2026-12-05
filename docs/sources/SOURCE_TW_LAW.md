@@ -25,7 +25,11 @@ not answer from outside Taiwan on 2026-12-05; the OpenAPI is the same database.
 The fetch day is the edition, `ChLaw_<yyyymmdd>/`, as for `de_gii`. Two generic rules:
 
 - **`fetch.archives`**: more archives of the same collection, name → URL, each fetched and
-  unpacked like the main one (the orders beside the laws).
+  unpacked like the main one (the orders beside the laws). An archive is saved under its
+  name and the day, not the publisher's file name, so a corpus with `archives` names
+  `provenance.url_map`: without `records` or `index`, each member is cited there as
+  `<archive url>#<member>` (Hong Kong; `archive_index` too, for DILA's case law). The
+  loader refuses `archives` without it.
 - **`fetch.records`**: a member that holds many documents is cut into one file per record,
   `{member folder}/{id}.xml`: the `element` (`Law`), the child holding its URL (`LawURL`),
   a regex with an `id` group over that URL (`pcode=(?P<id>…)`), and a `where` filter on
