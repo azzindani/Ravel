@@ -612,33 +612,41 @@ class Fetcher:
         return sorted(wanted, key=lambda w: w.path), {g: sha for g in sorted(groups)}
 
     def _plan_archive_index(self) -> tuple[list[Wanted], dict[str, str]]:
-        """The one archive of the edition: the newest the index lists, or the one named.
+        """The one archive of the edition in each index: the newest it lists, or the one named.
 
-        ! One archive, never a mix: a full dump and the increments published after it are
-        separate editions, and a corpus is built from one dump as it stands.
+        ! One archive per index, never a mix: a full dump and the increments published after
+        it are separate editions, and a corpus is built from one dump as it stands.
+        `fetch.archives` names further indexes of the same publisher, each read with the same
+        `archive` pattern (DILA's case law: JADE, CASS, CAPP, INCA and CONSTIT, one full dump
+        each). An archive is downloaded from the index that lists it.
         """
         assert self.spec.archive is not None  # the corpus loader holds it present
-        listing = self.spec.listing.rstrip("/") + "/"
-        html = self._retrying(
-            listing, lambda s: s.read().decode("utf-8", "replace"), compressed=False
-        )
-        pattern = re.compile(self.spec.archive)
-        found: dict[str, str] = {}
-        for href in re.findall(r'href="([^"?#]+)"', html):
-            name = urllib.parse.unquote(href.rsplit("/", 1)[-1])
-            match = pattern.fullmatch(name)
-            if match:
-                found[match.group("edition")] = name
-        if not found:
-            raise ValueError(f"{listing}: no archive matches {self.spec.archive!r}")
-        edition = max(found) if self.spec.edition == "latest" else self.spec.edition
-        if edition not in found:
-            raise ValueError(f"{listing}: no archive of edition {edition!r}")
-        name = found[edition]
-        url = self.spec.files.rstrip("/") + "/" + urllib.parse.quote(name)
-        return [Wanted(path=self._relative(url), url=url, group="archive")], {
-            "archive": edition
-        }
+        wanted: list[Wanted] = []
+        editions: dict[str, str] = {}
+        for group, listing in [("archive", self.spec.listing), *self.spec.archives.items()]:
+            listing = listing.rstrip("/") + "/"
+            html = self._retrying(
+                listing, lambda s: s.read().decode("utf-8", "replace"), compressed=False
+            )
+            pattern = re.compile(self.spec.archive)
+            found: dict[str, str] = {}
+            for href in re.findall(r'href="([^"?#]+)"', html):
+                name = urllib.parse.unquote(href.rsplit("/", 1)[-1])
+                match = pattern.fullmatch(name)
+                if match:
+                    found[match.group("edition")] = name
+            if not found:
+                raise ValueError(f"{listing}: no archive matches {self.spec.archive!r}")
+            edition = max(found) if self.spec.edition == "latest" else self.spec.edition
+            if edition not in found:
+                raise ValueError(f"{listing}: no archive of edition {edition!r}")
+            # ! The main index's archive is fetched from `files`, as it always was (LEGI's
+            # index and files are one folder); a further index's from that index.
+            base = self.spec.files if group == "archive" else listing
+            url = base.rstrip("/") + "/" + urllib.parse.quote(found[edition])
+            wanted.append(Wanted(path=self._relative(url), url=url, group=group))
+            editions[group] = edition
+        return wanted, editions
 
     def _plan_archive_url(self) -> tuple[list[Wanted], dict[str, str]]:
         """The archive one URL serves, dated by the day it was fetched.
@@ -975,8 +983,10 @@ class Fetcher:
             unpacked = [(w, self._unpack(w)) for w in wanted]
             members = [m for _, found in unpacked for m in found]
             report.unpacked = len(members)
-            if self.spec.kind == "listing":
+            if self.corpus.provenance.url_map and not self.spec.records:
                 # ! Each member is cited as the archive it was read from: `<url>#<member>`.
+                # An archive saved under a name of its own (`cap_1_300_<edition>.zip`) or in
+                # a folder per collection (`CASS/…`) has no URL `base_url` could make.
                 suffix = self.corpus.provenance.archive_suffix or ""
                 self._cite(
                     {

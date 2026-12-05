@@ -17,10 +17,11 @@ namespaces:
   http://www.w3.org/1999/xhtml: ""
   http://purl.org/dc/elements/1.1/: dc
   http://purl.org/dc/terms/: dct
+  http://www.w3.org/1998/Math/MathML: math
 
 document:
   # ! The root picks the dialect before the namespaces are read.
-  detect: {root: '^\{http://www\.xml\.gov\.hk/schemas/hklm/1\.0\}(ordinance|subLeg|lawDoc)$'}
+  detect: {root: '^\{http://www\.xml\.gov\.hk/schemas/hklm/1\.0\}(ordinance|subLeg|lawDoc|resolution)$'}
   # `2023-04-20`: the day its current version starts, ✗ the day it was made.
   date: ['meta/dc_date']
   dated_unit: law
@@ -40,32 +41,52 @@ units:
     ordinance: law
     subLeg: law
     lawDoc: law
+    # A resolution of the Legislative Council made under an Ordinance (`Cap. 2A`).
+    resolution: law
     part: part
     part.operational: part
     part.repealed: part
     part.omitted: part
+    part.expiredSpent: part
+    part.superseded: part
+    part.other: part
     division: division
     division.operational: division
     division.repealed: division
     division.omitted: division
+    division.expiredSpent: division
+    division.superseded: division
+    division.other: division
     subdivision: subdivision
     subdivision.operational: subdivision
     subdivision.repealed: subdivision
     subdivision.omitted: subdivision
+    subdivision.expiredSpent: subdivision
+    subdivision.superseded: subdivision
+    subdivision.other: subdivision
     section: section
     section.operational: section
     section.repealed: section
     section.omitted: section
+    section.expiredSpent: section
+    section.superseded: section
+    section.other: section
     schedule: schedule
     schedule.operational: schedule
     schedule.repealed: schedule
     schedule.omitted: schedule
+    schedule.expiredSpent: schedule
+    schedule.superseded: schedule
+    schedule.other: schedule
     # The Basic Law's chapters and articles (an instrument).
     chapter: chapter
     article: article
   inside:
     # A schedule's sections and parts are its own: `Cap. 622 Sch. 1 s. 3`.
     schedule: {section: schedule_section, part: schedule_part, division: schedule_division}
+    # Rules of court are numbered within Orders, and an Order is a section holding sections
+    # (`Order 1` › `2.`, Cap. 4A and Cap. 336H): `Cap. 4A O. 1 r. 2`.
+    section: {section: rule}
   attrs:
     law:
       # `622`, `1001A` (subsidiary legislation A under Cap. 1001), `A101` (an instrument):
@@ -99,9 +120,10 @@ labels:
     pattern: '^(?P<marker>Cap\.\s*\d*[A-Z]?\d+[A-Z]*(?:\s+sub\.\s+leg\.\s+[A-Z]+)?)\s*(?P<name>.*)$'
   # `27. Registrar must keep records of companies`, `12A.`, `Article 18`.
   section: &provision
-    pattern: '^(?P<marker>[A-Z]{0,2}\d+[A-Z]*)\.?\s*(?P<name>.*)$'
-    number: '^(?P<number>[A-Z]{0,2}\d+[A-Z]*)'
+    pattern: '^(?P<marker>(?:Order\s+)?[A-Z]{0,2}\d+[A-Z]*)\.?\s*(?P<name>.*)$'
+    number: '^(?:Order\s+)?(?P<number>[A-Z]{0,2}\d+[A-Z]*)'
   schedule_section: *provision
+  rule: *provision
   article:
     pattern: '^(?P<marker>(?i:article)\s+\d+[A-Z]*)\.?\s*(?P<name>.*)$'
     number: '(?P<number>\d+[A-Z]*)$'
@@ -109,8 +131,8 @@ labels:
 # A section repealed or omitted as spent prints only its number and the note
 # `(Repealed 31 of 2025 s. 238)`, `(Omitted as spent—E.R. 4 of 2022)`: counted, not emitted.
 reserved:
-  pattern: '^\(\s*(?:Repealed|Omitted as spent)\b'
-  body: '\s*\(\s*(?:Repealed|Omitted as spent)\b[^()]*(?:\([^()]*\)[^()]*)*\)\s*'
+  pattern: '^\(\s*(?:Repealed|Omitted as spent|Expired)\b'
+  body: '\s*\(\s*(?:Repealed|Omitted as spent|Expired)\b[^()]*(?:\([^()]*\)[^()]*)*\)\s*'
   never: [law]
 
 skip:
@@ -124,12 +146,23 @@ skip:
   - docTitle.repealed
   - longTitle.repealed
   - longTitle.pending
+  # Suspended during a concession period (Cap. 372A): ✗ in operation.
+  - section.suspended
+  - part.suspended
+  - schedule.suspended
+  - docTitle.suspended
+  - preamble.repealed
+  # Words struck out in the source's markup.
+  - del
 
-graphics: [img]
+graphics: [img, math_math]
 
 leaves:
   - docTitle
   - docTitle.operational
+  - docTitle.omitted
+  - docTitle.other
+  - p
   - longTitle
   - longTitle.operational
   - commencementNote
@@ -161,6 +194,7 @@ containers:
   quotedText: ""
   appendix: ""
   center: ""
+  level: ""
   # `(Amended 32 of 1999 s. 3)`: the amendment history, kept beside the text it amends.
   sourceNote: amendment_note
   editorialNote: editorial_note

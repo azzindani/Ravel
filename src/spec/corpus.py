@@ -197,8 +197,10 @@ class FetchSpec(Base):
     `Crawl-delay: 5` resumes without reading a thousand pages again."""
     archives: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     """`archive_url`: further archives of the same collection, name -> URL, each fetched and
-    read like `listing`'s (Taiwan serves its laws and its orders as two). ! Left out of the
-    dump while empty, so declaring it changes no corpus's `config_hash`."""
+    read like `listing`'s (Taiwan serves its laws and its orders as two). `archive_index`:
+    further indexes, name -> the index's URL, each read with the same `archive` pattern and
+    its archive downloaded from that index (DILA's five case-law collections). ! Left out of
+    the dump while empty, so declaring it changes no corpus's `config_hash`."""
     records: RecordsSpec | None = Field(default=None, exclude_if=lambda v: v is None)
     """`archive_url`: a member holding many documents, split into one file per record."""
     index: IndexSpec | None = None
@@ -741,6 +743,18 @@ class CorpusSpec(Base):
                     "fetch.kind archive_index needs provenance.archive_suffix: a member is "
                     "cited as the archive's"
                 )
+        if (
+            self.fetch
+            and self.fetch.kind in ("archive_index", "archive_url")
+            and self.fetch.archives
+            and not (self.fetch.index or self.fetch.records or self.provenance.url_map)
+        ):
+            # `base_url` + the path would cite `cap_1_300_<edition>.zip` or `CASS.tar.gz`:
+            # neither is an address the publisher serves.
+            raise ValueError(
+                "fetch.archives saves each archive under a name or a folder of its own, not "
+                "the publisher's: name provenance.url_map, where each member's URL is kept"
+            )
         if self.fetch and self.fetch.kind == "listing":
             if not (self.fetch.links and "(?P<url>" in self.fetch.links):
                 raise ValueError("fetch.kind listing needs fetch.links with (?P<url>)")
@@ -793,12 +807,14 @@ class CorpusSpec(Base):
                 )
             if self.fetch.records and self.fetch.index:
                 raise ValueError("fetch.records and fetch.index both pick the documents: one")
-        if (
-            self.fetch
-            and (self.fetch.archives or self.fetch.records)
-            and (self.fetch.kind != "archive_url")
+        if self.fetch and (
+            (self.fetch.archives and self.fetch.kind not in ("archive_url", "archive_index"))
+            or (self.fetch.records and self.fetch.kind != "archive_url")
         ):
-            raise ValueError("fetch.archives and fetch.records are fetch.kind archive_url's")
+            raise ValueError(
+                "fetch.archives is fetch.kind archive_url's or archive_index's, "
+                "fetch.records archive_url's"
+            )
         if self.fetch and self.fetch.files.rstrip("/") != self.provenance.base_url.rstrip("/"):
             raise ValueError(
                 f"fetch.files {self.fetch.files!r} must equal provenance.base_url "

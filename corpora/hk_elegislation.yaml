@@ -37,6 +37,9 @@ fetch:
 provenance:
   base_url: https://resource.data.one.gov.hk/
   archive_suffix: .zip
+  # Each member as the archive it was read from, `<archive url>#<member>`, kept by the
+  # fetch: the archives are saved under names of their own, not the publisher's.
+  url_map: url_map.jsonl
   note: >
     Department of Justice of the Hong Kong SAR, Hong Kong e-Legislation (www.elegislation.gov.hk),
     bulk XML on DATA.GOV.HK: the current version of each chapter and instrument, each cited

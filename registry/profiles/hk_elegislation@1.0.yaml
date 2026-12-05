@@ -34,6 +34,8 @@ structure:
     - {name: section, level: 7, pattern: '^.', role: article}
     - {name: schedule_section, level: 7, pattern: '^.', role: article}
     - {name: article, level: 7, pattern: '^.', role: article}
+    # A rule of court, within its Order (a section).
+    - {name: rule, level: 8, pattern: '^.', role: article}
 
 identity:
   markup:
@@ -54,6 +56,7 @@ identity:
       # A schedule's sections restart in each of its Parts, where it has them.
       schedule_section: ["Cap. {law.number} Sch. {schedule.number} Pt. {schedule_part.number} s. {schedule_section.number}", "Cap. {law.number} Sch. {schedule.number} s. {schedule_section.number}", "Cap. {law.number} Sch. Pt. {schedule_part.number} s. {schedule_section.number}", "Cap. {law.number} Sch. s. {schedule_section.number}"]
       article: "Cap. {law.number} art. {article.number}"
+      rule: ["Cap. {law.number} O. {section.number} r. {rule.number}"]
       schedule: ["Cap. {law.number} Sch. {schedule.number}", "Cap. {law.number} Sch."]
       schedule_part: ["Cap. {law.number} Sch. {schedule.number} Pt. {schedule_part.number}", "Cap. {law.number} Sch. Pt. {schedule_part.number}", "Cap. {law.number} Sch. {schedule.number}", "Cap. {law.number} Sch."]
       schedule_division: ["Cap. {law.number} Sch. {schedule.number} Pt. {schedule_part.number} Div. {schedule_division.number}", "Cap. {law.number} Sch. {schedule.number} Div. {schedule_division.number}", "Cap. {law.number} Sch. {schedule.number}"]
@@ -92,10 +95,12 @@ signals:
     # Chapters cited by number: `Cap. 32`, `Cap 622`, `(Cap. 1001A)`.
     chapter_references:
       - {pattern: '\bCap\.?\s*(?P<ref>[A-Z]?\d+[A-Z]{0,2})\b', format: 'Cap. {ref}'}
-    # Ordinances cited by short title: `the Companies Ordinance`, `Interpretation and General
-    # Clauses Ordinance`.
+    # Ordinances cited by short title: `the Companies (Amendment) Ordinance`, `Interpretation
+    # and General Clauses Ordinance`. The title opens with a capitalised word that is not
+    # `This`, `An`, an ordinal or a part's name (`This Ordinance`, `Fifteenth Schedule of the
+    # Ordinance` cite nothing), and keeps a parenthesised part whole.
     ordinance_references:
-      - {pattern: '(?P<ref>(?:[A-Z][A-Za-z()''-]*\s+)(?:(?:and|of|for|the|to|in|on|or|\(|\)|[A-Z][A-Za-z()''-]*)\s+){0,10}?(?:Ordinance|Regulation|Regulations|Rules|Order|By-law|By-laws))\b', format: '{ref}'}
+      - {pattern: '(?<![A-Za-z(’''])(?P<ref>(?!(?:This|That|An?|The|Such|Each|Any|Every|Principal|Said|Same|Other|Schedule|Part|Division|Section|First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth|Thirteenth|Fourteenth|Fifteenth)\b)[A-Z][a-z]+(?:\s+(?:[A-Z][A-Za-z’''.-]*|\([A-Z][^()]{0,80}\)|and|of|for|the|to|in|on|or|by|with|&)){0,12}?\s+(?:Ordinance|Regulations?|Rules|Order|By-laws?))\b', format: '{ref}'}
     # Provisions cited by number: `section 27`, `section 27(1)(a)`, `sections 3 and 4`.
     section_references:
       - {pattern: '\bsections?\s+(?P<ref>\d+[A-Z]*(?:\(\w+\))*)', format: 's. {ref}'}
