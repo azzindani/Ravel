@@ -454,12 +454,52 @@ class Fetcher:
         spec = self.spec
         assert spec.items and spec.id_field and spec.item_url and spec.item_path
         newest: dict[str, str] = {}
-        offset = 0
-        number = 1
-        joiner = "&" if "?" in spec.listing else "?"
+        fields: dict[str, dict[str, str]] = {}
         edition_dir = (
             datetime.now(UTC).strftime("%Y%m%d") if spec.edition == "latest" else spec.edition
         )
+        # `fetch.listings`: further listings of the collection (RIS's courts), read the same
+        # way, one after another.
+        for listing in [spec.listing, *spec.listings]:
+            for row in self._json_rows(listing, edition_dir):
+                ident = str(_dotted(row, spec.id_field)).strip()
+                if spec.id_pattern is not None:
+                    found = re.search(spec.id_pattern, ident)
+                    if found is None:
+                        raise ValueError(f"{listing}: item {ident!r} ✗ matches id_pattern")
+                    ident = found.group("id")
+                if not all(_SAFE_ID.fullmatch(part) for part in ident.split("/")):
+                    raise ValueError(f"{listing}: item id {ident!r} is not a file name")
+                edition = str(_dotted(row, spec.edition_field)) if spec.edition_field else ""
+                if not _SAFE_ID.fullmatch(edition or "x"):
+                    raise ValueError(f"{ident}: edition {edition!r} is not a file name")
+                if ident not in newest or edition > newest[ident]:
+                    newest[ident] = edition
+                    fields[ident] = {}
+                    for name, path in spec.item_fields.items():
+                        value = str(_dotted(row, path)).strip()
+                        if not _SAFE_ID.fullmatch(value):
+                            raise ValueError(f"{ident}: {name} {value!r} is not a file name")
+                        fields[ident][name] = value
+        if not newest:
+            raise ValueError(f"{spec.listing}: the listing named no item at {spec.items!r}")
+        wanted = []
+        for ident, edition in sorted(newest.items()):
+            url = spec.item_url.format(id=ident, **fields[ident])
+            self._relative(url)  # under the provenance root, or refused
+            path = spec.item_path.format(
+                id=ident, edition=edition or "current", **fields[ident]
+            )
+            wanted.append(Wanted(path=path, url=url, group=ident))
+        return wanted, {"listing": f"{len(wanted):,} documents"}
+
+    def _json_rows(self, listing: str, edition_dir: str) -> Iterator[Any]:
+        """Every item one paged JSON listing names, page by page until a short page."""
+        spec = self.spec
+        assert spec.items and spec.id_field
+        offset = 0
+        number = 1
+        joiner = "&" if "?" in listing else "?"
         cursor: str | None = None
         while True:
             position = number if spec.paging == "page" else offset
@@ -471,7 +511,7 @@ class Fetcher:
                 params[str(spec.cursor_param)] = cursor
             # ! A cursor stays as the API prints it (`/akn/fi/…/fin@`): `/` and `@` unquoted.
             query = urllib.parse.urlencode(params, safe="/@")
-            url = f"{spec.listing}{joiner}{query}"
+            url = f"{listing}{joiner}{query}"
             if number > 1 and self._kept(url, edition_dir) is None:
                 self._sleep(spec.delay_s)
             page: Any = json.loads(self._page(url, edition_dir))
@@ -479,42 +519,20 @@ class Fetcher:
             for key in [] if spec.items == "." else spec.items.split("."):
                 page = page.get(key, []) if isinstance(page, dict) else []
             rows = [page] if isinstance(page, dict) else page if isinstance(page, list) else []
-            for row in rows:
-                ident = str(_dotted(row, spec.id_field)).strip()
-                if spec.id_pattern is not None:
-                    found = re.search(spec.id_pattern, ident)
-                    if found is None:
-                        raise ValueError(f"{spec.listing}: item {ident!r} ✗ matches id_pattern")
-                    ident = found.group("id")
-                if not all(_SAFE_ID.fullmatch(part) for part in ident.split("/")):
-                    raise ValueError(f"{spec.listing}: item id {ident!r} is not a file name")
-                edition = str(_dotted(row, spec.edition_field)) if spec.edition_field else ""
-                if not _SAFE_ID.fullmatch(edition or "x"):
-                    raise ValueError(f"{ident}: edition {edition!r} is not a file name")
-                if ident not in newest or edition > newest[ident]:
-                    newest[ident] = edition
+            yield from rows
             if len(rows) < spec.page_size:
-                break
+                return
             if spec.paging == "cursor":
                 last = str(_dotted(rows[-1], spec.id_field)).strip()
                 found = re.search(spec.cursor_pattern, last) if spec.cursor_pattern else None
                 if spec.cursor_pattern and found is None:
-                    raise ValueError(f"{spec.listing}: item {last!r} ✗ matches cursor_pattern")
+                    raise ValueError(f"{listing}: item {last!r} ✗ matches cursor_pattern")
                 following = found.group("cursor") if found else last
                 if following == cursor:
-                    raise ValueError(f"{spec.listing}: the cursor did not move past {cursor!r}")
+                    raise ValueError(f"{listing}: the cursor did not move past {cursor!r}")
                 cursor = following
             offset += spec.page_size
             number += 1
-        if not newest:
-            raise ValueError(f"{spec.listing}: the listing named no item at {spec.items!r}")
-        wanted = []
-        for ident, edition in sorted(newest.items()):
-            url = spec.item_url.format(id=ident)
-            self._relative(url)  # under the provenance root, or refused
-            path = spec.item_path.format(id=ident, edition=edition or "current")
-            wanted.append(Wanted(path=path, url=url, group=ident))
-        return wanted, {"listing": f"{len(wanted):,} documents"}
 
     def _kept_path(self, url: str, edition: str) -> Path:
         name = hashlib.sha256(url.encode()).hexdigest()[:20] + ".txt"

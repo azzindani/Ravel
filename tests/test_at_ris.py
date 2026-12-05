@@ -175,6 +175,55 @@ def test_the_listing_is_paged_by_number_and_kept(tmp_path: Path) -> None:
     assert asked == []
 
 
+def test_several_listings_file_each_item_under_a_field_it_states(tmp_path: Path) -> None:
+    """! `fetch.listings` reads further listings like the first (RIS lists one court at a
+    time), and `fetch.item_fields` puts a field the item states into its URL and path:
+    a decision lives under its court, which only the item says."""
+    courts = "https://data.bka.gv.at/ris/api/v2.6/Judikatur"
+    docs = "https://ogd.ris.bka.gv.at/Dokumente/"
+
+    def decision(ident: str, court: str) -> dict[str, Any]:
+        row = _item(ident, "2026-11-09")
+        row["Data"]["Metadaten"]["Technisch"]["Applikation"] = court
+        return row
+
+    pages = {
+        f"{courts}?Applikation=Vfgh&DokumenteProSeite=Two&Seitennummer=1": _page(
+            decision("JFR_1", "Vfgh")
+        ),
+        f"{courts}?Applikation=Vwgh&DokumenteProSeite=Two&Seitennummer=1": _page(
+            decision("JWR_1", "Vwgh")
+        ),
+    }
+    corpus = _corpus(tmp_path).model_dump()
+    corpus["fetch"] |= {
+        "listing": f"{courts}?Applikation=Vfgh",
+        "listings": [f"{courts}?Applikation=Vwgh"],
+        "files": docs,
+        "item_url": docs + "{court}/{id}/{id}.xml",
+        "item_path": "{court}/{id}/{edition}.xml",
+        "item_fields": {"court": "Data.Metadaten.Technisch.Applikation"},
+    }
+    corpus["provenance"]["base_url"] = docs
+    asked: list[str] = []
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        asked.append(url)
+        return io.BytesIO(pages.get(url, b"<risdok/>"))
+
+    Fetcher(CorpusSpec.model_validate(corpus), opener=opener, sleep=lambda _: None).run()
+    assert asked[:2] == list(pages)
+    assert sorted(asked[2:]) == [
+        docs + "Vfgh/JFR_1/JFR_1.xml",
+        docs + "Vwgh/JWR_1/JWR_1.xml",
+    ]
+    lines = (tmp_path / "current.txt").read_text(encoding="utf-8").splitlines()
+    assert [x for x in lines if not x.startswith("#")] == [
+        "Vfgh/JFR_1/2026-11-09.xml",
+        "Vwgh/JWR_1/2026-11-09.xml",
+    ]
+
+
 def test_the_corpus_loads() -> None:
     corpus = CorpusSpec.find("at_ris")
     assert corpus.extract.profile == "at_ris@1.0"

@@ -278,6 +278,16 @@ class FetchSpec(Base):
     page_size_value: str | None = None
     """`json_api`: what `limit_param` is sent as, when the API names its sizes: RIS takes
     `DokumenteProSeite=OneHundred` for a page of 100. Empty: `page_size` itself."""
+    listings: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
+    """`json_api`: further listings of the same collection, each paged and read like
+    `listing`. RIS lists one court at a time (`Judikatur?Applikation=Vwgh`), and a corpus of
+    a country's case law is several. An id listed twice keeps its newest edition. ! Left out
+    of the dump while empty, so declaring it changes no corpus's `config_hash`."""
+    item_fields: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    """`json_api`: further fields of `item_url` and `item_path`, name -> a dotted item field
+    (`court: Data.Metadaten.Technisch.Applikation`), each value safe as a file name. RIS
+    files a decision under its court, `Dokumente/Vwgh/<id>/<id>.xml`, which only the item
+    says. ! Left out of the dump while empty."""
 
 
 class ProvenanceSpec(Base):
@@ -790,6 +800,8 @@ class CorpusSpec(Base):
                 self.fetch.item_path or ""
             ):
                 raise ValueError("fetch.item_url and fetch.item_path are templates on {id}")
+            if {"id", "edition"} & set(self.fetch.item_fields):
+                raise ValueError("fetch.item_fields cannot redefine {id} or {edition}")
             if not self.provenance.url_map:
                 raise ValueError(
                     "fetch.kind json_api saves a document under its id and edition, not its "
