@@ -1,8 +1,8 @@
 # SOURCE_AT_RIS.md — Ravel
 
 Austria's federal law in force, consolidated, in German: corpus `at_ris`, profile
-`at_ris@1.0`, dialect `ris@1.0`. `SOURCES_NEXT.md` #11. **In progress**: the fetch runs
-(§2); the dialect is written and tried on 40 provisions (§3). Read by the generic `xml`
+`at_ris@1.0`, dialect `ris@1.0`. `SOURCES_NEXT.md` #11. **In progress**: fetched, extracted,
+chunked and signalled (173,875 chunks); the build and its embed are next (§6). Read by the generic `xml`
 extractor; nothing in it is specific to Austria but YAML. Built by the process in
 `ADDING_A_SOURCE.md`.
 
@@ -69,6 +69,18 @@ metadata label a bare `ueberschrift`. Then `skip` lists the metadata, and the te
 Tried on 40 provisions from five spread listing pages and the ABGB, StGB and B-VG: 0
 failed, 0 unknown elements, 41 chunks.
 
+**A provision with no text is `empty`, ✗ failed.** The first full run failed 1,357 files
+(0.9%, over the 0.1% tolerance): each holds its metadata and nothing else, a norm RIS lists
+in force but prints no text for. The dialect says so (`document: empty_when_no_leaf: true`):
+a file with no leaf element is recorded `empty`, while one with leaves that yield no text
+still fails.
+
+| stage | result |
+|---|---|
+| extract | 158,976 files: **157,619 extracted, 1,357 empty, 0 failed**, 47 min |
+| chunk | **173,875 chunks**, 1.1 per document, median 223 tokens, 100% with locator and identifier, 10 min |
+| signals | gazette 26,492 (15.2%), law 13,953 (8.0%), EU 7,447 (4.3%), 59 s |
+
 ## 4. Identity
 
 | field | value |
@@ -83,6 +95,13 @@ failed, 0 unknown elements, 41 chunks.
 kept it: 4 of 40, and ABGB's § 20 does while StGB's § 19a does not. Cited by abbreviation
 where stated, one law would be cited two ways.
 
+**1,118 identifiers are shared, by 3,706 documents** (155,031 distinct over 157,619).
+Different norms under one short title: the Verfassungsgerichtshof's competence findings,
+for one, are each a norm whose short title is the same, 71 of them with one identifier.
+Accepted, as Hong Kong's 2.6% is (`SOURCE_HK_ELEGISLATION.md`): the chunk id, ✗ the
+identifier, is the key, and the exact-identifier arm returns every document that holds
+the name.
+
 ## 5. Signals
 
 | column | read from |
@@ -95,4 +114,5 @@ where stated, one law would be cited two ways.
 
 | date | |
 |---|---|
-| 2026-12-05 | fetch started in the background: the listing first (1,590 pages), then the provisions |
+| 2026-12-05 | fetch: the listing (1,590 pages), then 158,976 provisions |
+| 2026-12-05 | extract (1,357 empty, `empty_when_no_leaf`), chunk 173,875, signals; `ravel build --queue` |
