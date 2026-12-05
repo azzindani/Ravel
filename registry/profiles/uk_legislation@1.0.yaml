@@ -42,10 +42,10 @@ identity:
     facts:
       regulation_type: "Public General Act"
       # `2010 c. 15`: the year and the chapter, as legislation.gov.uk cites an Act.
-      regulation_number: "{law.year} c. {law.chapter}"
+      regulation_number: "{law.act_year} c. {law.chapter}"
       about: "{law.name}"
       # The year of the Act, ✗ the year it came into force.
-      year: "{law.year}"
+      year: "{law.act_year}"
     identifier:
       # As UK practice cites them: `Equality Act 2010 s. 1`, `Equality Act 2010 Sch. 1
       # para. 3`, `Trade Union and Labour Relations (Consolidation) Act 1992 Pt. I`.
@@ -53,12 +53,13 @@ identity:
       paragraph: ["{law.name} Sch. {schedule.number} para. {paragraph.number}", "{law.name} Sch. para. {paragraph.number}"]
       schedule: ["{law.name} Sch. {schedule.number}", "{law.name} Sch."]
       schedule_part: ["{law.name} Sch. {schedule.number} Pt. {schedule_part.number}", "{law.name} Sch. {schedule.number}"]
-      schedule_chapter: ["{law.name} Sch. {schedule.number} Pt. {schedule_part.number} Ch. {schedule_chapter.number}", "{law.name} Sch. {schedule.number}"]
+      schedule_chapter: ["{law.name} Sch. {schedule.number} Pt. {schedule_part.number} Ch. {schedule_chapter.number}", "{law.name} Sch. {schedule.number} Pt. {schedule_part.number}", "{law.name} Sch. {schedule.number}"]
       part: "{law.name} Pt. {part.number}"
       chapter: ["{law.name} Pt. {part.number} Ch. {chapter.number}", "{law.name} Ch. {chapter.number}"]
-      # Text a cross-heading holds itself is cited as the Part around it, else the Act.
-      crossheading: ["{law.name} Pt. {part.number}", "{law.name}"]
-      subheading: ["{law.name} Pt. {part.number}", "{law.name}"]
+      # Text a cross-heading holds itself is cited as what is around it: the schedule (and
+      # its Part), else the Act's Part, else the Act.
+      crossheading: &around ["{law.name} Sch. {schedule.number} Pt. {schedule_part.number}", "{law.name} Sch. {schedule.number}", "{law.name} Pt. {part.number}", "{law.name}"]
+      subheading: *around
       law: "{law.name}"
 
 pipeline:

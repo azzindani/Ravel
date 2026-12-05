@@ -291,3 +291,105 @@ def test_signals(tmp_path: Path) -> None:
     assert rows["Civil Liability (Contribution) Act 1978 Sch. 1 para. 3"]["act_references"] == [
         "Limitation Act 1980"
     ]
+
+
+# An older Act, as CLML prints what earlier rules misread: a number continued in `PuncAfter`,
+# `FIRST SCHEDULE`, a bare `SCHEDULE` and its title, and text a schedule's cross-heading holds.
+OLD = """<?xml version="1.0" encoding="UTF-8"?>
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" IdURI="http://www.legislation.gov.uk/id/ukpga/Edw7/7/51">
+<ukm:Metadata xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>Sheriff Courts (Scotland) Act 1907</dc:title>
+<ukm:PrimaryMetadata><ukm:Year Value="1907"/><ukm:Number Value="51"/><ukm:EnactmentDate Date="1907-08-28"/></ukm:PrimaryMetadata>
+</ukm:Metadata>
+<Primary><PrimaryPrelims><Title>Sheriff Courts (Scotland) Act 1907</Title><Number>1907 c.51</Number>
+<LongTitle>An Act to regulate the sheriff courts.</LongTitle><PrimaryPreamble><EnactingTextOmitted/></PrimaryPreamble></PrimaryPrelims>
+<Body>
+<P1group><Title>Repealed sections.</Title><P1><Pnumber PuncAfter="—12.">1</Pnumber><P1para><Text>Sections one to twelve are repealed.</Text></P1para></P1></P1group>
+<P1group><Title>Instalments.</Title><P1><Pnumber>13</Pnumber><P1para><Text>The amount is A × B,</Text><Where><Para><Text>where A is the instalment.</Text></Para></Where>
+<P2group><Title>Grouped subsection</Title><P2><Pnumber>1</Pnumber><P2para><Text>Grouped text.</Text></P2para></P2></P2group></P1para></P1></P1group>
+</Body>
+<Schedules>
+<Schedule><Number>FIRST SCHEDULE</Number><TitleBlock><Title>ORDINARY CAUSE RULES 1993</Title><Subtitle>Note: subject to alteration.</Subtitle></TitleBlock>
+<ScheduleBody><Pblock><Title>Interpretation</Title><P><Text>Text the cross-heading holds itself.</Text></P></Pblock>
+<P1group><Title>Interpretation of this Chapter</Title><P1><Pnumber PuncAfter=".1.">33</Pnumber><P1para><Text>In this Chapter, family action means an action of divorce.</Text></P1para></P1></P1group>
+<P1group><Title>Averments</Title><P1><Pnumber PuncAfter=".2.">33</Pnumber><P1para><Text>This rule applies to an action of divorce.</Text></P1para></P1></P1group>
+<P1><Pnumber PuncAfter=". 1A—">Work No</Pnumber><P1para><Text>A railway commencing by a junction.</Text></P1para></P1>
+<TableText><Para><Text>TABLE</Text></Para></TableText>
+</ScheduleBody></Schedule>
+<Abstract><AbstractBody><P><Text>Schedules</Text></P></AbstractBody></Abstract>
+<Schedule><Number>SCHEDULE</Number><TitleBlock><Title>Enactments repealed</Title></TitleBlock>
+<ScheduleBody><P><Text>The Sheriff Courts Act 1838.</Text></P></ScheduleBody></Schedule>
+</Schedules>
+</Primary>
+</Legislation>"""  # noqa: E501 -- CLML as legislation.gov.uk serves it, trimmed
+
+
+def _old(tmp_path: Path) -> tuple[Any, list[Any]]:
+    path = tmp_path / "old.xml"
+    path.write_text(OLD, encoding="utf-8")
+    profile = default_registry().get("uk_legislation@1.0")
+    raw = XmlExtractor().extract(path, title="x", url="u", profile=profile)
+    doc = Structurer(profile).apply(raw)
+    e = get("markup")
+    b = Builder(
+        doc=doc,
+        chunker=e.id,
+        version=e.version,
+        config=ChunkConfig(max_tokens=1024, min_tokens=0),
+        profile=profile,
+    )
+    return raw, list(e.fn(doc, b))
+
+
+ACT_1907 = "Sheriff Courts (Scotland) Act 1907"
+
+
+def _bodies(chunks: list[Any], identifier: str) -> list[str]:
+    return [c.body for c in chunks if c.identifier == f"{ACT_1907}{identifier}"]
+
+
+def test_a_number_continued_in_punc_after_is_read_whole(tmp_path: Path) -> None:
+    raw, chunks = _old(tmp_path)
+    assert raw.extraction.warnings == []
+    # `<Pnumber PuncAfter="—12.">1</Pnumber>`: sections 1 to 12, ✗ section 1.
+    assert _bodies(chunks, " s. 1—12") == ["Sections one to twelve are repealed."]
+    assert _bodies(chunks, " s. 1") == []
+    # Rules 33.1 and 33.2, ✗ two paragraphs 33, though the heading the `P1group` took its
+    # `Pnumber` for reads `33`; `Work No` + `. 1A—` is Work No. 1A.
+    [rule1] = _bodies(chunks, " Sch. FIRST para. 33.1")
+    [rule2] = _bodies(chunks, " Sch. FIRST para. 33.2")
+    assert rule1.startswith("In this Chapter") and rule2.startswith("This rule applies")
+    assert _bodies(chunks, " Sch. FIRST para. Work No. 1A") == [
+        "A railway commencing by a junction."
+    ]
+    # A number with nothing after it is the label's, as before; `Where`, `P2group` are text.
+    [s13] = _bodies(chunks, " s. 13")
+    assert "where A is the instalment." in s13 and "(1) Grouped text." in s13
+
+
+def test_schedules_numbered_as_printed_and_cross_headings_cite_them(tmp_path: Path) -> None:
+    _, chunks = _old(tmp_path)
+    # Text the schedule holds, its cross-heading's text, and the line over a table are cited
+    # as the schedule, ✗ the Act.
+    first = " ".join(_bodies(chunks, " Sch. FIRST"))
+    for text in ("Note: subject to alteration.", "Text the cross-heading holds", "TABLE"):
+        assert text in first
+    assert _bodies(chunks, "") == ["An Act to regulate the sheriff courts."]
+    # `SCHEDULE` and its title: no number, ✗ `E` of `Enactments`.
+    assert _bodies(chunks, " Sch.") == ["The Sheriff Courts Act 1838."]
+    # An editor's `Schedules` stand-in is not text.
+    assert not any(c.body == "Schedules" for c in chunks)
+
+
+def test_the_act_s_year_is_its_own_not_a_mistyped_enactment_date(tmp_path: Path) -> None:
+    # The Tattooing of Minors Act 1969 states `<ukm:EnactmentDate Date="0196-05-16"/>`.
+    path = tmp_path / "data.xml"
+    path.write_text(ACT.replace('Date="1978-07-31"', 'Date="0197-07-31"'), encoding="utf-8")
+    profile = default_registry().get("uk_legislation@1.0")
+    doc = Structurer(profile).apply(
+        XmlExtractor().extract(path, title="x", url="u", profile=profile)
+    )
+    e = get("markup")
+    b = Builder(doc=doc, chunker=e.id, version=e.version, config=ChunkConfig(), profile=profile)
+    one = next(c for c in e.fn(doc, b) if c.identifier.endswith(" s. 1"))
+    assert (one.regulation_number, one.year) == ("1978 c. 47", 1978)

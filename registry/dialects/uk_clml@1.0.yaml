@@ -60,11 +60,21 @@ units:
       # `15` of `2010 c. 15`: the chapter, numbered within its year. ! ✗ the printed
       # `<Number>1978 c.47</Number>`, which spaces it as each era printed it.
       chapter: ['ukm_Metadata/ukm_PrimaryMetadata/ukm_Number@Value']
-      year: ['ukm_Metadata/ukm_PrimaryMetadata/ukm_Year@Value']
+      # `2010`: the year the Act is numbered in. ! Named apart from `year`, which the
+      # enactment date sets and would overwrite: the Tattooing of Minors Act 1969 states
+      # `<ukm:EnactmentDate Date="0196-05-16"/>`.
+      act_year: ['ukm_Metadata/ukm_PrimaryMetadata/ukm_Year@Value']
       uri: ['.@IdURI']
     section: &provision
       # `12A`: stated apart from the heading, which prints the title.
       marker: ['P1/Pnumber', 'Pnumber']
+      # ! A number CLML prints in two pieces: the rest is in `PuncAfter`. Rule 33.1 is
+      # `<Pnumber PuncAfter=".1.">33</Pnumber>`, sections 1 to 12 `PuncAfter="—12."`,
+      # `Work No` + `. 1A—` is Work No. 1A. Where `PuncAfter` is empty or absent, the
+      # number is the label's, as before.
+      number:
+        - '+{P1/Pnumber}{P1/Pnumber@PuncAfter}~^(?P<value>.*[0-9A-Za-z])'
+        - '+{Pnumber}{Pnumber@PuncAfter}~^(?P<value>.*[0-9A-Za-z])'
     paragraph: *provision
 
 headings:
@@ -94,6 +104,13 @@ labels:
     number: '(?P<number>[\dA-Z]+[A-Z]*)$'
   law:
     pattern: '^(?P<marker>)(?P<name>.*)$'
+  # `SCHEDULE 1`, `Schedule 7A`, `SCHEDULE (B.)`, `SCHEDULE IV`, and as Acts before the 1960s
+  # print it, `FIRST SCHEDULE`: the number is the ordinal, as legislation.gov.uk addresses
+  # it (`…/schedule/FIRST`). ! A bare `SCHEDULE` followed by its title (`SCHEDULE Enactments
+  # repealed`) has no number: ✗ `E`, ✗ `ENACTMENTS`.
+  schedule:
+    pattern: '^(?P<marker>[A-Z]+(?:-[A-Z]+)?\s+SCHEDULE(?=\s|$)|(?i:schedules?)\s+\(?[\dA-Z]+\.?\)?\.?(?=\s|$)|(?i:schedules?)(?=\s|$))\s*(?P<name>.*)$'
+    number: '^(?:(?i:schedules?)\s+|(?=[A-Z]+(?:-[A-Z]+)?\s+SCHEDULE(?:\s|$)))\(?(?P<number>\d+[A-Z]*|[A-Z]{1,2}\d+[A-Z]*|(?=[IVXL])L?X{0,3}(?:IX|IV|V?I{0,3})|[A-Z]|[A-Z]+(?:-[A-Z]+)?(?=\s+SCHEDULE))\.?\)?\.?(?=\s|$)'
   crossheading:
     pattern: '^(?P<marker>)(?P<name>.*)$'
   subheading:
@@ -120,8 +137,13 @@ skip:
   - Contents
   - MarginNotes
   - Footnotes
+  # `<EnactingTextOmitted/>`: the place of a formula the revision does not print.
+  - EnactingTextOmitted
+  # An editor's stand-in for omitted schedules (`Schedules`, `. . .`), ✗ the Act's text.
+  - Abstract
 
-graphics: [Image, Figure, math_math]
+# `<IncludedDocument ResourceRef=…/>`: a scanned document printed in a schedule, no text.
+graphics: [Image, Figure, math_math, IncludedDocument]
 
 leaves:
   - Text
@@ -131,6 +153,8 @@ leaves:
   - Title
   - Number
   - Reference
+  # A note under a schedule's title (`Note: This Schedule is subject to alteration …`).
+  - Subtitle
 
 containers:
   Primary: ""
@@ -173,6 +197,25 @@ containers:
   JobTitle: ""
   Department: ""
   LSseal: ""
+  # A subsection or paragraph grouped under its own `Title` (`The Explosive Substances Act
+  # 1883`): the title is read as a line of text, the group is not a unit.
+  P2group: ""
+  P3group: ""
+  P4group: ""
+  # The `where—` explaining a formula's terms.
+  Where: ""
+  # The line printed over a table (`TABLE`).
+  TableText: ""
+  Form: ""
+  # In an amendment, the heading or number of the part it inserts (`FragmentTitle
+  # Context="Pblock"`), and the EU-law sections and chapters it inserts into retained EU
+  # law: quoted text, read as text and never units.
+  FragmentTitle: ""
+  FragmentNumber: ""
+  EUSection: ""
+  EUChapter: ""
+  EUPart: ""
+  EUTitle: ""
 
 quoted: [BlockAmendment, BlockExtract]
 quotes_run_on: false

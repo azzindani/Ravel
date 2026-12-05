@@ -31,6 +31,8 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -402,7 +404,8 @@ class XmlExtractor:
             return
         unit = d.within(unit, state.open_units)
         assert unit, "a unit read as no unit here is read by `_body`"
-        heading, consumed = found or self._heading(element, unit, state)
+        taken: list[tuple[ET.Element, int, ET.Element]] = []
+        heading, consumed = found or self._heading(element, unit, state, taken)
         state.units[unit] += 1
         if self._is_reserved(element, unit, heading, d, consumed):
             state.reserved[unit] += 1
@@ -416,9 +419,10 @@ class XmlExtractor:
                 self._child(child, state, dated)
                 consumed.add(index)
         page = state.page_at.get(id(element))
-        attrs = self._attrs(unit, heading, element, d, page=page, root=state.root) | (
-            extra or {}
-        )
+        with _restored(taken):
+            attrs = self._attrs(unit, heading, element, d, page=page, root=state.root) | (
+                extra or {}
+            )
         state.open_units.append((unit, attrs["number"]))
         if heading:
             self._flush_label(state)
@@ -448,9 +452,24 @@ class XmlExtractor:
         else:
             self._body(child, state, kind="")
 
-    def _heading(self, element: ET.Element, unit: str, state: _Walk) -> tuple[str, set[int]]:
-        """The unit's heading text, and the indexes of the children that held it."""
+    def _heading(
+        self,
+        element: ET.Element,
+        unit: str,
+        state: _Walk,
+        taken: list[tuple[ET.Element, int, ET.Element]] | None = None,
+    ) -> tuple[str, set[int]]:
+        """The unit's heading text, and the indexes of the children that held it.
+
+        `taken`: where each element a `take` rule removed was, `(parent, index, element)`,
+        so the unit's attributes can still be read from it (`_restored`). CLML's `<P1group>`
+        reads its number from `P1/Pnumber@PuncAfter`, the `Pnumber` its heading took."""
         rule = state.d.dialect.heading(unit)
+
+        def take(path: str, found: ET.Element) -> None:
+            if (spot := _take(element, path, found)) and taken is not None:
+                taken.append(spot)
+
         children = list(element)
         paths = [rule.path] if isinstance(rule.path, str) else rule.path or []
         for path in paths:
@@ -458,7 +477,7 @@ class XmlExtractor:
             text = self._text(found, state.d) if found is not None else ""
             if text:
                 if rule.take and found is not None:
-                    _take(element, path, found)
+                    take(path, found)
                 return text, set()
         if rule.join:
             used: list[int] = []
@@ -473,7 +492,7 @@ class XmlExtractor:
                 if inner is not None:
                     parts.append(self._text(inner, state.d))
                     if rule.take:
-                        _take(element, next(t for t in slot if element.find(t) is inner), inner)
+                        take(next(t for t in slot if element.find(t) is inner), inner)
                     continue
                 index = next(
                     (i for tag in slot for i, c in enumerate(children) if c.tag == tag), None
@@ -1001,6 +1020,11 @@ def _source(root: ET.Element, source: str, d: _Compiled) -> str | None:
         # `+{a}/{b}/{c}`: the sources inside braces, each read as above, put into the text
         # around them; any of them missing and the whole is missing, ✗ a partial number.
         # Formex states `93/626/EEC` as its parts: `NO.DOC/YEAR`, `NO.CURRENT`, `COM`.
+        # A `~pattern` after the last brace is applied to the whole, as below: CLML prints
+        # `<Pnumber PuncAfter=".1.">33</Pnumber>` for rule 33.1, so
+        # `+{Pnumber}{Pnumber@PuncAfter}~^(?P<value>.*\w)` reads `33.1`.
+        head, brace, tail = source[1:].rpartition("}~")
+        composed_source, pattern = (head + "}", tail) if brace else (source[1:], "")
         values: list[str] = []
 
         def part(match: re.Match[str]) -> str:
@@ -1008,8 +1032,10 @@ def _source(root: ET.Element, source: str, d: _Compiled) -> str | None:
             values.append(value)
             return value
 
-        composed = _COMPOSED.sub(part, source[1:])
-        return composed if values and all(values) else None
+        composed = _COMPOSED.sub(part, composed_source)
+        if not (values and all(values)):
+            return None
+        return _matched(composed, pattern)
     source, _, pattern = source.partition("~")
     # `NO.DOC[@FORMAT="YN"]/YEAR` names an attribute in a predicate, ✗ the one to read.
     path, at, attr = source.rpartition("@")
@@ -1019,12 +1045,17 @@ def _source(root: ET.Element, source: str, d: _Compiled) -> str | None:
     if found is None:
         return None
     value = found.get(attr) if attr else XmlExtractor()._text(found, d)
+    return _matched(value, pattern)
+
+
+def _matched(value: str | None, pattern: str) -> str | None:
+    """`value` where `pattern` is found in it (all of it with no pattern), or its `value`
+    group: the part the publisher prints inside other text, the Federal Register's
+    `[FR Doc. 2024-04579 Filed 2-29-24; 11:15 am]` -> 2024-04579."""
     if value and pattern:
         match = re.search(pattern, value)
         if not match:
             return None
-        # A `value` group takes the part the publisher prints inside other text: the
-        # Federal Register's `[FR Doc. 2024-04579 Filed 2-29-24; 11:15 am]` -> 2024-04579.
         if "value" in match.re.groupindex:
             value = match["value"]
     return value or None
@@ -1213,9 +1244,28 @@ if TYPE_CHECKING:
 registry.register(XmlExtractor())
 
 
-def _take(element: ET.Element, path: str, found: ET.Element) -> None:
-    """Remove `found`, which `path` reached from `element`, so the body does not read it."""
+def _take(
+    element: ET.Element, path: str, found: ET.Element
+) -> tuple[ET.Element, int, ET.Element] | None:
+    """Remove `found`, which `path` reached from `element`, so the body does not read it;
+    where it was, `(parent, index, found)`, or None when it was not there to remove."""
     parent_path = path.rpartition("/")[0]
     parent = element.find(parent_path) if parent_path else element
     if parent is not None and found in list(parent):
+        index = list(parent).index(found)
         parent.remove(found)
+        return parent, index, found
+    return None
+
+
+@contextmanager
+def _restored(taken: list[tuple[ET.Element, int, ET.Element]]) -> Iterator[None]:
+    """The elements a heading took, back where they were while the block runs: a unit's
+    attributes are read from the element as printed, its body without its heading."""
+    for parent, index, found in reversed(taken):
+        parent.insert(index, found)
+    try:
+        yield
+    finally:
+        for parent, _, found in taken:
+            parent.remove(found)
