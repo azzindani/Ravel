@@ -333,6 +333,25 @@ def test_archive_index_refuses_a_glob_matching_nothing(tmp_path: Path) -> None:
     assert not (tmp_path / "current.txt").exists()
 
 
+def test_an_archive_holding_no_file_is_an_empty_edition_not_a_wrong_glob(
+    tmp_path: Path,
+) -> None:
+    # ! Riksdagen serves `rskr_1980_1989.zip` as a 22-byte zip of nothing (2026-12-06): the
+    # publisher's empty edition, ✗ a glob that misses. It unpacks to nothing; the run goes on.
+    dump = _tar({})
+    index = b'<a href="Freemium_legi_global_20261108-140000.tar.gz">new</a>'
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        return io.BytesIO(dump if url.endswith(".tar.gz") else index)
+
+    Fetcher(_legi_corpus(tmp_path), opener=opener, sleep=lambda _: None).run()
+    assert [
+        x
+        for x in (tmp_path / "current.txt").read_text("utf-8").splitlines()
+        if not x.startswith("#")
+    ] == []
+
+
 def test_a_text_with_nothing_in_force_is_empty_not_failed(tmp_path: Path, profile: Any) -> None:
     root = tmp_path / "t"
     nothing = STRUCT.replace('etat="VIGUEUR"', 'etat=""')

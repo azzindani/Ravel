@@ -905,8 +905,10 @@ class Fetcher:
         if done.is_file():
             return done.read_text(encoding="utf-8").split("\n")[:-1]
         members: list[str] = []
+        held = 0
         with open(self.manifest_path, "a", encoding="utf-8", newline=NL) as manifest:
             for raw, size, source in self._members(self.root / item.path):
+                held += 1
                 name = raw.lstrip("./")
                 if not any(fnmatch.fnmatchcase(name, glob) for glob in self.spec.paths):
                     continue
@@ -930,11 +932,15 @@ class Fetcher:
                 }
                 manifest.write(json.dumps(entry, ensure_ascii=False) + "\n")
                 members.append(relative)
-        if not members:
+        if not members and held:
             # ! An archive whose members the globs never match is a corpus of nothing, and
             # a wrong glob, not an empty edition.
             raise ValueError(f"{item.path}: no member matches fetch.paths {self.spec.paths}")
+        # ! An archive holding no file at all is the publisher's empty edition, ✗ a wrong
+        # glob: Riksdagen serves `rskr_1980_1989.zip` as a 22-byte zip (2026-12-06). It is
+        # unpacked to nothing and the run goes on.
         members.sort()
+        done.parent.mkdir(parents=True, exist_ok=True)
         done.write_text("".join(m + "\n" for m in members), encoding="utf-8", newline="\n")
         return members
 
