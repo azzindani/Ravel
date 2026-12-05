@@ -104,3 +104,8 @@ ravel build   tw_law --no-fetch -w $W --out $W/bundles/tw_law --base-url http://
 | `law_references` | 8,924 chunks (5.2%) |
 | `article_references` | 27,060 (15.9%) |
 | warnings | 0; 0 unknown elements |
+
+Embedded 2026-12-05 (`ravel queue run`, 31.9 min, vectors `058f499fdcfc`; 5 rows re-embedded
+from the card's template at cosine 1.00000) and published with its `embedding` column as
+`Azzindani/TW_LAWS_2612` (card: `datasets/TW_LAWS_2612.md`), Hub commit fa51afe: 170,329
+rows and 31 columns in 1 shard, read back from the parquet metadata.
