@@ -50,7 +50,7 @@ had a third-party route now names the official one, even where that is a web cra
 | 31 | **Australia (Commonwealth)**, Federal Register of Legislation | federal legislation | keyless REST API, JSON + documents | JSON, DOCX | | candidate; replaces "not bulk" note above |
 | 32 | **Singapore**, Statutes Online | Acts, subsidiary legislation | ✗ API; scrape only | HTML | | weak candidate |
 | 33 | **Ireland**, eISB | Acts 1922-present (SIs too) | ELI URI with `xml` suffix per Act; data.gov.ie listing | XML | Oireachtas PSI Licence (CC BY 4.0) | candidate |
-| 34 | **Hong Kong**, e-Legislation (DoJ) | all current + past (from 1997) legislation, EN + Traditional Chinese | data.gov.hk ZIP packages by cap range; weekly XML list | HKLM XML in ZIP | data.gov.hk terms | **in build**: `hk_elegislation`, English, 3,173 files (817 not in force), 93,600 chunks in a trial on 2026-12-05 (`SOURCE_HK_ELEGISLATION.md`) |
+| 34 | **Hong Kong**, e-Legislation (DoJ) | all current + past (from 1997) legislation, EN + Traditional Chinese | data.gov.hk ZIP packages by cap range; weekly XML list | HKLM XML in ZIP | data.gov.hk terms | `hk_elegislation`, English: 2,356 chapters and instruments in effect (817 not), 93,523 chunks; published with embeddings as `Azzindani/HK_LAWS_2612` (`SOURCE_HK_ELEGISLATION.md`) |
 | 35 | **Canada (BC)**, BC Laws | all B.C. provincial legislation | CiviX API (XML, XPath) + REST API | XML | OGL-BC | candidate |
 | 36 | **Lithuania**, TAR (Seimas) | Register of Legal Acts: objects, adopters, chronologies, texts | data.gov.lt dataset 2613 | open data formats | open data | candidate |
 | 37 | **Luxembourg**, Legilux | national legislation | SPARQL endpoint (data.public.lu, Casemates) | RDF | CC BY 4.0 | candidate |

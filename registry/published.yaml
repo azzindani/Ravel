@@ -71,6 +71,12 @@ published:
     files:
       registry/dialects/moj_tw@1.0.yaml: c048bd325ad405c02fe0f33b66552e6114738cb1f91ba2f7f930b03654108336
       registry/profiles/tw_law@1.0.yaml: 08531079e61cdb5a2110ebebf297226f47f8027545d386a2ed80c90f353c1d80
+  # Published 2026-12-05 with vectors (data commit ca49fcc, card corrected in ee64fff).
+  - dataset: Azzindani/HK_LAWS_2612
+    commit: ca49fcc
+    files:
+      registry/dialects/hklm@1.0.yaml: da3c4c7e4b4585099e3e37487d11f6cdd8b0a5de607b563bf86578664da5f28e
+      registry/profiles/hk_elegislation@1.0.yaml: 9e607896c41fba4af314b52d154b781ec5273872fa3d6f3ae5e159aa23fd2c63
   # Republished 2026-12-05 with vectors, rebuilt to the standard (revision 4).
   - dataset: Azzindani/ID_REG_RAG_2611
     commit: 2a446e5
