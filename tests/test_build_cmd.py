@@ -28,6 +28,11 @@ STAGES = (
 )
 
 
+@pytest.fixture(autouse=True)
+def key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EMBED_API_KEY", "local")
+
+
 @pytest.fixture
 def ran(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
     calls: list[tuple[str, dict[str, Any]]] = []
@@ -84,6 +89,25 @@ def test_a_corpus_with_no_signals_skips_the_stage_and_is_still_embedded(
     names = [name for name, _ in ran]
     assert "signals_cmd" not in names
     assert names[-3:] == ["sparse_cmd", "embed_cmd", "bundle_build"]
+
+
+def test_a_build_through_an_endpoint_without_its_key_stops_before_any_stage(
+    ran: list[tuple[str, dict[str, Any]]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """! ✗ an hour of extract, chunk and signals first: the key is read at the endpoint
+    check, the last step before the queue (Austria, 2026-12-05)."""
+    monkeypatch.delenv("EMBED_API_KEY")
+    for queue in (False, True):
+        with pytest.raises(typer.Exit):
+            cli.build_cmd(
+                "ca_laws",
+                tmp_path / "bundle",
+                workspace=tmp_path / "ws",
+                fetch=False,
+                base_url="http://localhost:8000/v1",
+                queue=queue,
+            )
+    assert ran == []
 
 
 def test_a_sealed_bundle_is_never_built_over(

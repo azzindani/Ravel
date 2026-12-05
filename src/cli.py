@@ -1410,6 +1410,17 @@ def build_cmd(
     if Path(bundle_dir).exists():
         err.print(f"[red]{bundle_dir} exists · a bundle is sealed once, give a new --out[/red]")
         raise typer.Exit(2)
+    # ! Checked before the CPU stages, ✗ at the endpoint check after them: Austria's build
+    # ran extract, chunk and signals for an hour and then stopped on a missing key
+    # (2026-12-05). The key is read where the endpoint is first asked, which is the end.
+    if spec.embed is not None and (base_url or spec.embed.kind == "api"):
+        key_env = spec.embed.api_key_env if not base_url else "EMBED_API_KEY"
+        if key_env and not os.environ.get(key_env):
+            err.print(
+                f"[red]${key_env} is not set · the embed endpoint needs it "
+                f"(the local vLLM container takes {key_env}=local)[/red]"
+            )
+            raise typer.Exit(2)
 
     def step(name: str) -> None:
         err.print(f"[bold]build {spec.id}[/bold] · {name}")
