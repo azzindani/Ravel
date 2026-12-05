@@ -59,6 +59,12 @@ published:
     files:
       registry/dialects/lovdata@1.0.yaml: f6fe3081f3873a26657a4bd998e1d98643797c23631db973f6de75f80839dea2
       registry/profiles/no_lovdata@1.0.yaml: 4d0fc415adb8ab6eefac21f0c00d6e41a297e6a933b59ca35db740603ec4cf7b
+  # Published 2026-12-05 with vectors.
+  - dataset: Azzindani/UK_LAWS_2612
+    commit: 95c73cf
+    files:
+      registry/dialects/uk_clml@1.0.yaml: b4ac1924839c85b49dbefda9e0ed8e37cf000681e3a5b7834bfb8d609e7071d6
+      registry/profiles/uk_legislation@1.0.yaml: 358b923634697a3a7f18df58f1b9398fc421fefe5af8a12dcc1af061b4a90e12
   # Republished 2026-12-05 with vectors, rebuilt to the standard (revision 4).
   - dataset: Azzindani/ID_REG_RAG_2611
     commit: 2a446e5

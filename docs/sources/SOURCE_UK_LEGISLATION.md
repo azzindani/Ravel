@@ -183,3 +183,10 @@ Before the two rules of §3 and the schedule label, 20,744 chunks shared an iden
 |---|---|
 | 2026-12-04 | fetch started in the background: index pages first, then the Acts. Restarted the same evening with the in-force filter; the 121 pages already read came from `listing/`. Dialect and profile tried on 15 Acts: 0 failed, 0 unknown elements, no repeated identifier but concurrent versions |
 | 2026-12-05 | fetch done (9.9 h). Built (§6) |
+| 2026-12-05 | embedded (`ravel queue run`, 82.1 min, vectors `86342a28b9f1`; 5 rows re-embedded from the card's template at cosine 1.00000), published with vectors, loaded into Vera's database `std` (125 clusters) and served |
+
+Published with vectors as `Azzindani/UK_LAWS_2612` (card: `datasets/UK_LAWS_2612.md`), Hub
+commit ff782b9: 250,244 rows and 33 columns in 4 shards, read back from the parquet metadata.
+Loaded into Vera's database `std` (`ravel db prepare`: load 35.6 min, layout 48.3 min, while
+other scans shared the database; 125 clusters) and served (canary 1.00000). No eval set exists
+yet: "determined, ✗ measured".

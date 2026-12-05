@@ -19,6 +19,7 @@ never generated at publish time.
 | `ES_LAWS_2611` | `es_boe` | published, with embeddings (2026-12-05) |
 | `US_FR_2611` | `us_fr` | published, with embeddings (2026-12-02) |
 | `NO_LAWS_2612` | `no_lovdata` | published, with embeddings (2026-12-05) |
+| `UK_LAWS_2612` | `uk_legislation` | published, with embeddings (2026-12-05) |
 | `ID_REG_RAG_2611` | `id_reg_markdown` | rebuilt to the standard and republished with embeddings (2026-12-05, revision 4) |
 
 On publishing, add the registry files the dataset was built with to
