@@ -457,6 +457,23 @@ class BundleWriter:
         self.record("failed.jsonl", written)
         return written
 
+    def write_empty(self, entries: Iterable[dict[str, Any]]) -> int:
+        """The documents that state they hold nothing (not in force, withdrawn).
+
+        ! Apart from `failed.jsonl`: the completeness check holds failures to the corpus
+        tolerance, and a repealed chapter is not one. Written only when there are any, so
+        a bundle of a corpus with none is byte-for-byte what it was.
+        """
+        rows = list(entries)
+        if not rows:
+            return 0
+        path = self.root / "empty.jsonl"
+        with path.open("w", encoding="utf-8", newline="\n") as handle:
+            for entry in rows:
+                handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+        self.record("empty.jsonl", len(rows))
+        return len(rows)
+
     # -- sealing --------------------------------------------------------------------
 
     def seal(self, *, clustering: dict[str, Any] | None = None) -> Path:

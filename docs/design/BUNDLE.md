@@ -105,7 +105,8 @@ bundles/<corpus>/<variant>/<version>/
 ├── relations.parquet            source_doc_id, relation, target, target_doc_id, resolution, quote
 ├── doc_status.parquet           doc_id, status, revoked_by[], amended_by[]   (RELATIONS.md)
 ├── doc_quality.parquet          doc_id, verdict, indexable, damaged_chunks, reasons[]   (QUALITY.md)
-└── failed.jsonl                 what did not make it, and why
+├── failed.jsonl                 what did not make it, and why (this generation's only)
+└── empty.jsonl                  documents that state they hold nothing (not in force), when any
 ```
 
 Vectors are a separate file set from chunks on purpose: a re-embed replaces `vectors/`
@@ -133,6 +134,9 @@ Shard size targets ~256MB–1GB — small enough to checkpoint and retry, large 
 3. **Canary** — the query-side embedder reproduces `reference.npy` at cosine ≥ 0.999.
 4. **Completeness** — row counts match the manifest; `failed.jsonl` count is within the
    corpus's declared tolerance. A bundle missing 400 documents must not load silently.
+   A document that states it holds nothing (`ExtractionEmpty`: a chapter not in force) is
+   in `empty.jsonl`, counted and hashed but ✗ a failure: Hong Kong's 817 of 3,173 would
+   otherwise fail a corpus whose tolerance is 0.
 5. **Checksums** — every parquet file matches its recorded hash.
 6. **Disk** — free space exceeds the projected load size plus index build headroom.
    (At ~0.8TB for 100M rows, running out mid-`COPY` is a real and ugly failure.)

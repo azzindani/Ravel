@@ -46,6 +46,11 @@ class Status(StrEnum):
     QUARANTINED = "quarantined"
     """Deterministically unprocessable by this configuration. Never retried."""
 
+    EMPTY = "empty"
+    """The document states it holds nothing to read (`ExtractionEmpty`: not in force,
+    withdrawn). ✗ a failure and ✗ the corpus: bundled apart in `empty.jsonl`, so it is
+    still counted, but never against the tolerance (817 of Hong Kong's 3,173 files)."""
+
     DEFERRED = "deferred"
     """Waiting on a stage that does not exist yet — a scanned page with no OCR path.
 

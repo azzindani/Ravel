@@ -41,6 +41,17 @@ from spec.corpus import CorpusSpec
 
 STAGE = "extract"
 
+FAILED_MARK = "not-written"
+"""The `shard` a failed, empty or deferred document is recorded under: its generation's
+directory and this name, never a file. `of_generation` reads it back."""
+
+
+def of_generation(shard: str | None, corpus_id: str, generation: str) -> bool:
+    """Whether a ledger entry's `shard` lies in this generation's canon directory."""
+    parts = tuple((shard or "").replace("\\", "/").split("/"))
+    return parts[-3:-1] == (corpus_id, generation)
+
+
 #: How much of a document the router reads to score profiles. Enough to carry a
 #: title block and a preamble; small enough to stay free.
 ROUTE_SAMPLE_CHARS = 4000
@@ -256,13 +267,11 @@ class Extraction:
         directory nothing reads any more. Skipping it is how a new generation of
         fr_legi came out with 3 documents of 121,463 (2026-11-29).
         """
-        here = (self.corpus.id, self.generation)
-        done = set()
-        for key, shard in ledger.done_shards(STAGE).items():
-            parts = tuple((shard or "").replace("\\", "/").split("/"))
-            if parts[-3:-1] == here:
-                done.add(key)
-        return done
+        return {
+            key
+            for key, shard in ledger.done_shards(STAGE).items()
+            if of_generation(shard, self.corpus.id, self.generation)
+        }
 
     @property
     def canon_dir(self) -> Path:
@@ -444,14 +453,20 @@ class Extraction:
                             report.failed += 1
                             report.errors.append((result.path, result.error or "unknown"))
                         if result.key:
+                            # ! `shard` names this generation's directory, so a bundle takes
+                            # the failures of the generation it bundles: a rebuild after a
+                            # config change counted Hong Kong's 817 files twice.
                             ledger.record(
                                 result.key,
                                 STAGE,
                                 Status.DEFERRED
                                 if result.deferred
+                                else Status.EMPTY
+                                if result.empty
                                 else Status.QUARANTINED
                                 if result.quarantine
                                 else Status.FAILED,
+                                shard=str(self.canon_dir / FAILED_MARK),
                                 detail=result.error,
                             )
                         continue

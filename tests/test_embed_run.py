@@ -1118,3 +1118,33 @@ def test_a_routed_corpus_shows_each_chunk_as_its_own_profile_does(
         assert np.allclose(vectors[chunk.id], expected, atol=1e-2), chunk.id
     # The bundle finds the vectors where the run wrote them.
     assert locate_vectors(routed, workspace=ws)[1] == run.vector_dir
+
+
+def test_a_bundle_takes_its_own_generations_failures_and_keeps_empties_apart(
+    corpus: CorpusSpec, workspace: Path, tmp_path: Path
+) -> None:
+    # A rebuild after a config change left the earlier generation's failures in the
+    # ledger: Hong Kong's 817 chapters not in force were bundled twice (1,634), and as
+    # failures, so a corpus of tolerance 0 could not load.
+    import json
+
+    from bundle.build import build_bundle
+    from extract.run import FAILED_MARK, STAGE
+    from load.preflight import Status as Check
+    from load.preflight import check_completeness
+    from runtime.ledger import Status
+
+    stage(corpus, workspace).run()
+    here = Extraction(corpus, workspace=workspace).canon_dir / FAILED_MARK
+    old = workspace / "canon" / corpus.id / "an-earlier-generation" / FAILED_MARK
+    with Ledger(workspace / "state" / corpus.id / "ledger.db") as ledger:
+        ledger.record("k-empty", STAGE, Status.EMPTY, shard=str(here), detail="not in force")
+        ledger.record("k-stale", STAGE, Status.EMPTY, shard=str(old), detail="not in force")
+    report = build_bundle(corpus, workspace=workspace, root=tmp_path / "b")
+
+    assert report.failed == 0 and report.empty == 1
+    assert (report.root / "failed.jsonl").read_text(encoding="utf-8") == ""
+    (row,) = map(json.loads, (report.root / "empty.jsonl").read_text("utf-8").splitlines())
+    assert row["status"] == "empty" and row["detail"] == "not in force"
+    document = json.loads((report.root / "manifest.json").read_text(encoding="utf-8"))
+    assert check_completeness(document).status is Check.OK

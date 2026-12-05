@@ -46,7 +46,8 @@ from embed.factory import spec_of
 from embed.run import locate_vectors
 from enrich.sparse import Bm25Vectorizer
 from enrich.sparse_run import VOCAB_NAME
-from runtime.ledger import Ledger
+from extract.run import Extraction, of_generation
+from runtime.ledger import Ledger, Status
 from spec import Registry, default_registry
 from spec.corpus import CorpusSpec
 
@@ -65,6 +66,8 @@ class BuildReport:
     sparse: int = 0
     documents: int = 0
     failed: int = 0
+    empty: int = 0
+    """Documents that state they hold nothing (`empty.jsonl`): ✗ failures."""
     sidecars: dict[str, int] = field(default_factory=dict)
     dropped: dict[str, int] = field(default_factory=dict)
     manifest_sha256: str = ""
@@ -235,19 +238,30 @@ def build_bundle(
     # -- what did not make it, from the ledger that recorded it -------------------------
     ledger_path = workspace / "state" / corpus.id / "ledger.db"
     entries: list[dict[str, Any]] = []
+    empties: list[dict[str, Any]] = []
+    generation = Extraction(corpus, workspace=workspace, registry=registry).generation
     if ledger_path.exists():
         with Ledger(ledger_path) as ledger:
             for stage in ("extract", f"chunk:{variant}"):
-                for entry in ledger.failures(stage):
-                    entries.append(
-                        {
-                            "stage": stage,
-                            "doc_id": entry.doc_id,
-                            "status": entry.status.value,
-                            "detail": entry.detail,
-                        }
-                    )
+                found = ledger.failures(stage)
+                if stage == "extract" and any(
+                    of_generation(e.shard, corpus.id, generation) for e in found
+                ):
+                    # ! Only this generation's: an entry of an earlier configuration is
+                    # a document that has since been read again under another key.
+                    # ✗ narrowed when nothing names a generation (a ledger written
+                    # before failures did): then every entry stays, loudly.
+                    found = [e for e in found if of_generation(e.shard, corpus.id, generation)]
+                for entry in found:
+                    row = {
+                        "stage": stage,
+                        "doc_id": entry.doc_id,
+                        "status": entry.status.value,
+                        "detail": entry.detail,
+                    }
+                    (empties if entry.status is Status.EMPTY else entries).append(row)
     report.failed = writer.write_failed(entries)
+    report.empty = writer.write_empty(empties)
 
     if reference is not None:
         writer.write_reference(reference[0], reference[1])

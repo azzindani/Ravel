@@ -333,3 +333,28 @@ def test_a_document_done_in_another_generation_is_extracted_again(
     assert len(list(iter_canon(workspace, "fixture", second.generation))) == 5
     # And a third run in the same generation resumes as before.
     assert Extraction(corpus, workspace=workspace).run().skipped_done == 5
+
+
+def test_a_document_that_states_it_holds_nothing_is_empty_under_its_generation(
+    corpus: CorpusSpec, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from extract.base import ExtractionEmpty
+    from extract.run import of_generation
+
+    extraction = Extraction(corpus, workspace=tmp_path / "ws")
+    original = extraction.extractors["text"].extract
+
+    def repealed(path: Path, **kw: object):  # noqa: ANN202
+        if path.name == "perbup_3.md":
+            raise ExtractionEmpty(f"{path.name}: not in force")
+        return original(path, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(extraction.extractors["text"], "extract", repealed)
+    report = extraction.run()
+    assert report.extracted == 4 and report.empty == 1 and report.failed == 0
+
+    with Ledger(tmp_path / "ws" / "state" / "fixture" / "ledger.db") as ledger:
+        (entry,) = ledger.failures(STAGE)
+    assert entry.status.value == "empty"
+    assert of_generation(entry.shard, "fixture", extraction.generation)
+    assert not of_generation(entry.shard, "fixture", "another-generation")

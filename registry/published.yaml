@@ -75,8 +75,8 @@ published:
   - dataset: Azzindani/HK_LAWS_2612
     commit: ca49fcc
     files:
-      registry/dialects/hklm@1.0.yaml: da3c4c7e4b4585099e3e37487d11f6cdd8b0a5de607b563bf86578664da5f28e
-      registry/profiles/hk_elegislation@1.0.yaml: 9e607896c41fba4af314b52d154b781ec5273872fa3d6f3ae5e159aa23fd2c63
+      registry/dialects/hklm@1.0.yaml: 4fefaa9e584289dfc002195689a133954b35b0e664167f04231f4252189019a2
+      registry/profiles/hk_elegislation@1.0.yaml: 6e664dfb58dbf0f3b4c4c3bd69c45a01cc467d9080e10c44887ef01eef87e12e
   # Republished 2026-12-05 with vectors, rebuilt to the standard (revision 4).
   - dataset: Azzindani/ID_REG_RAG_2611
     commit: 2a446e5
