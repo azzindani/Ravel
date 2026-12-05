@@ -16,7 +16,7 @@ never generated at publish time.
 | `FR_LAWS_2611` | `fr_legi` | published, with embeddings (2026-12-05) |
 | `DE_LAWS_2611` | `de_gii` | published, with embeddings |
 | `EU_LAWS_2611` | `eu_lex` | published, with embeddings |
-| `ES_LAWS_2611` | `es_boe` | published without embeddings (2026-11-29); they follow once embedded |
+| `ES_LAWS_2611` | `es_boe` | published, with embeddings (2026-12-05) |
 | `US_FR_2611` | `us_fr` | published, with embeddings (2026-12-02) |
 | `NO_LAWS_2612` | `no_lovdata` | published without embeddings (2026-12-04); they follow once embedded |
 | `ID_REG_RAG_2611` | `id_reg_markdown` | rebuilt to the standard and republished with embeddings (2026-12-05, revision 4) |

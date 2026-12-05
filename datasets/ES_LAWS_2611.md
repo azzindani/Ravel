@@ -76,10 +76,7 @@ Oficial del Estado (or the regional gazette) as published does.
 | `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic chunk id, source hash, order and blocks within the law, token count (Qwen3's tokenizer) |
 | `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `es_boe@1.0` | how it was built |
 | `locator_page` | | empty: not read from this source |
-
-**No `embedding` column yet.** This version is the text, citations and signals. The vectors
-are being computed and will be added as a new commit of this dataset, with the same rows
-and ids (see Embeddings).
+| `embedding` | 1,024 x float16 | the chunk's dense vector, unit length (see Embeddings) |
 
 ### Signals
 
@@ -103,8 +100,8 @@ numbered paragraph in this source.
 
 ## Embeddings
 
-**Not in this version.** They are queued on the build machine and will be added in a later
-commit. Each chunk's `embedding` will be the vector of exactly this text:
+Every chunk carries its embedding (added 2026-12-05, same rows and ids). `embedding` is the
+vector of exactly this text:
 
 ```
 Citation: {identifier}
@@ -116,26 +113,27 @@ Location: {heading_path}
 | | |
 |---|---|
 | model | [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) at revision `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` |
-| pooling | last token, left padding, L2-normalised; max length 8,192 tokens |
+| pooling | last token, left padding, L2-normalised; max length 8,192 tokens (1 chunk is longer and is embedded cut to it) |
 | documents | embedded bare, no instruction |
 | queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it\nQuery: ` (the model card's format) |
 | precision | float16 |
-| served by | vLLM, checked against the `transformers` reference (float32, on the CPU) on this corpus's chunks: min cosine 1.00000 |
+| served by | vLLM, checked against the `transformers` reference (float32, on the CPU) on this corpus's chunks before the run: min cosine 1.00000 |
 
-The vectors will be unit length, in the same space as `Azzindani/CA_LAWS_2611`,
-`Azzindani/US_CFR_2611`, `Azzindani/JP_LAWS_2611`, `Azzindani/DE_LAWS_2611` and
-`Azzindani/EU_LAWS_2611`, so one index can hold them all.
+The vectors are unit length, so cosine similarity is a dot product. They are in the same
+space as `Azzindani/CA_LAWS_2611`, `Azzindani/US_CFR_2611`, `Azzindani/JP_LAWS_2611`,
+`Azzindani/DE_LAWS_2611`, `Azzindani/EU_LAWS_2611`, `Azzindani/US_FR_2611`,
+`Azzindani/FR_LAWS_2611` and `Azzindani/ID_REG_RAG_2611`, so one index can hold them all.
 
 ## Technical details
 
 | | |
 |---|---|
-| build | chunks `8f771b90994e`; chunker `markup 1.2`, profile `es_boe@1.0`, dialect `boe@1.0` |
+| build | Ravel bundle `8f771b90994e`, manifest SHA-256 `03b941a93fad6234…`, source manifest `b45897b413ce213c…`, vectors `dc36e77a9eef`; chunker `markup 1.2`, profile `es_boe@1.0`, dialect `boe@1.0` |
 | size | 525,866 chunks, 12,498 laws, 250,535,057 tokens (Qwen3) |
 | chunk length (Qwen3 tokens) | median 206 · p90 1,029 · p99 4,008 · max 9,037 |
 | over the budget | 1 chunk is longer than 4,096 tokens (and 8,192): a single paragraph with nowhere to split |
-| files | `data/train-*.parquet`, 9 shards |
-| sparse index | the build also fits BM25 for hybrid search. It is not in this dataset |
+| files | `data/train-*.parquet`, 9 shards; `embedding` is a fixed-size list of 1,024 float16 |
+| sparse index | the build also fits BM25 (20,000 terms, k1 1.5, b 0.75, over 525,801 chunks) for hybrid search. It is not in this dataset |
 
 ## How it was built
 
@@ -145,8 +143,9 @@ Built with [Ravel](https://github.com/azzindani/Ravel):
 ravel sources fetch es_boe     # the API's listing, then one XML per law: 12,498 fetched, 0 failed
 ravel build es_boe --no-fetch -w work/std --out work/std/bundles/es_boe --base-url http://localhost:8000/v1 --queue
                                # extract (12,498, 0 failed) · chunk (markup, es_boe@1.0, 4,096 Qwen3 tokens)
-                               # · signals · sparse · verify-backend, then queued for embed (vLLM)
-ravel publish es_boe -w work/std --repo Azzindani/ES_LAWS_2611 --no-vectors   # this version: chunks, signals
+                               # · signals · sparse · verify-backend, then queued
+ravel queue run -w work/std --follow   # embed (vLLM) · bundle, one corpus at a time
+ravel publish es_boe -w work/std --repo Azzindani/ES_LAWS_2611   # this dataset
 ```
 
 There is no code specific to Spain. Every element name, heading rule and number pattern is
