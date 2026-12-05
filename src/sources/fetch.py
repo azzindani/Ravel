@@ -38,6 +38,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from http.client import HTTPException
 from pathlib import Path
 from typing import IO, Any, BinaryIO
 
@@ -198,7 +199,11 @@ class Fetcher:
                 # A 404 is an answer, not a transient: retrying it only delays the report.
                 if (exc.code < 500 and exc.code != 429) or attempt >= self.spec.retries:
                     raise
-            except urllib.error.URLError, TimeoutError, ConnectionError, OSError:
+            # ! `http.client.IncompleteRead` is an `HTTPException`, ✗ an `OSError`: a chunked
+            # answer cut off mid-stream (rechtsprechung-im-internet.de's index, twice at
+            # ~8.6 MB, 2026-12-05) is a transport failure like a reset, and a download keeps
+            # its `.part` for the next attempt to resume.
+            except urllib.error.URLError, TimeoutError, ConnectionError, OSError, HTTPException:
                 if attempt >= self.spec.retries:
                     raise
             attempt += 1

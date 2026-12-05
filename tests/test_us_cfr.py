@@ -836,3 +836,43 @@ def test_a_server_that_ignores_range_is_read_from_the_start(tmp_path: Path) -> N
 
     Fetcher(cfr_corpus(tmp_path), opener=opener, sleep=lambda _: None).run()
     assert target.read_bytes() == BODY
+
+
+class _CutChunked(io.BytesIO):
+    """A chunked answer cut off mid-stream: `http.client.IncompleteRead`, ✗ an `OSError`."""
+
+    status = 200
+
+    def __init__(self, data: bytes, after: int) -> None:
+        super().__init__(data)
+        self.after = after
+
+    def read(self, size: int | None = -1) -> bytes:
+        if self.tell() >= self.after:
+            from http.client import IncompleteRead
+
+            raise IncompleteRead(self.getvalue()[: self.after])
+        return super().read(
+            min(size if size and size > 0 else self.after, self.after - self.tell())
+        )
+
+
+def test_a_chunked_answer_cut_off_is_retried_and_resumed(tmp_path: Path) -> None:
+    """! rechtsprechung-im-internet.de cut its index off twice at ~8.6 MB (2026-12-05), and
+    `IncompleteRead` ended the run instead of being retried like a reset connection."""
+    body_url = f"{G}/CFR/2026/title-2/CFR-2026-title2-vol01.xml"
+    web = FakeWeb()
+    ranges: list[str] = []
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        if url != body_url:
+            return web(url, headers, timeout)
+        if "Range" not in headers:
+            return _CutChunked(BODY, after=7)
+        ranges.append(headers["Range"])
+        start = int(headers["Range"].removeprefix("bytes=").rstrip("-"))
+        return _Partial(BODY[start:])
+
+    Fetcher(cfr_corpus(tmp_path), opener=opener, sleep=lambda _: None).run()
+    assert ranges == ["bytes=7-"]
+    assert (tmp_path / "2026/title-2/CFR-2026-title2-vol01.xml").read_bytes() == BODY
