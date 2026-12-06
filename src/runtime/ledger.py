@@ -22,6 +22,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 
+LOCK_WAIT_S = 300.0
+"""Seconds one writer waits for another's transaction. A shard's record is one transaction
+of a few thousand rows, well under a second; the wait covers many workers sealing at once."""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS entries (
     key        TEXT PRIMARY KEY,   -- the content-addressed stage key
@@ -78,7 +82,10 @@ class Ledger:
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(self.path, isolation_level=None)
+        # ! Several writers: each worker process records the shards it seals
+        # (`runtime.parallel`). One waits for another's transaction, up to `timeout`
+        # seconds, rather than failing on `database is locked` after sqlite's default 5.
+        self._db = sqlite3.connect(self.path, isolation_level=None, timeout=LOCK_WAIT_S)
         self._db.row_factory = sqlite3.Row
         # WAL so a reader (`ravel status`) never blocks a running build.
         self._db.execute("PRAGMA journal_mode=WAL")

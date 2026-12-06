@@ -523,6 +523,12 @@ class ExtractSpec(Base):
     work waits on other hardware and shares it (docling: one GPU, one VLM server).
     Packaging, ✗ content. ! Left out of the dump while `process`."""
 
+    batch_files: int = Field(default=2000, ge=1, exclude_if=lambda v: v == 2000)
+    """`pool: process`: files a worker reads and seals into shards of its own
+    (`part-{batch}-NNNNN`). Batches follow the file list, ✗ the workers, so the shards are
+    the same whatever `workers` says. Smaller: more batches to share among workers, more
+    and smaller shards. Packaging, ✗ content. ! Left out of the dump while 2000."""
+
     failure_tolerance: float = Field(default=0.02, ge=0.0, le=1.0)
     """Share of documents that may fail before the run is considered broken.
 

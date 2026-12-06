@@ -320,23 +320,49 @@ def test_a_routing_corpus_chunks_each_document_by_its_own_profile(tmp_path: Path
     assert pinned.config_for(doc("us_cfr@1.0")) is pinned.config
 
 
-def test_chunk_workers_write_the_same_rows_in_the_same_order(
-    corpus: CorpusSpec, workspace: Path, tmp_path: Path
-) -> None:
-    """! Chunking in processes (`chunk.workers`) seals what one process does: the same
-    chunks, in the same order, under the same generation."""
-    one = Chunking(corpus, workspace=workspace)
-    one.run()
-    parallel = corpus.model_copy(deep=True)
-    parallel.chunk.workers = 3
-    many_ws = tmp_path / "many"
-    import shutil
+def _sharded(corpus: CorpusSpec, workspace: Path) -> CorpusSpec:
+    """The corpus extracted one document per canonical shard, so chunking has several."""
+    sharded = corpus.model_copy(deep=True)
+    sharded.extract.shard_max_docs = 1
+    Extraction(sharded, workspace=workspace).run()
+    return sharded
 
-    shutil.copytree(workspace / "canon", many_ws / "canon")
-    many = Chunking(parallel, workspace=many_ws)
+
+def _all_rows(run: Chunking) -> tuple[list[str], list[tuple[str, str]]]:
+    files = sorted(run.chunk_dir.glob("part-*.parquet"))
+    rows = [(c.id, c.body) for f in files for c in read_chunks(str(f))]
+    return [f.name for f in files], rows
+
+
+def test_chunk_workers_write_the_same_files_and_rows(
+    corpus: CorpusSpec, tmp_path: Path
+) -> None:
+    """! Workers read their canonical shard and write their own chunk shards, named after
+    it (`CLAUDE.md` §5.21): one worker and three write the same files, the same rows, in
+    the same order, under the same generation."""
+    sharded = _sharded(corpus, tmp_path / "one")
+    _sharded(corpus, tmp_path / "many")
+    one = Chunking(sharded, workspace=tmp_path / "one")
+    one.run()
+    parallel = sharded.model_copy(deep=True)
+    parallel.chunk.workers = 3
+    many = Chunking(parallel, workspace=tmp_path / "many")
     report = many.run()
-    assert report.chunked == 4 and report.failed == 0
+
+    assert (report.chunked, report.failed, report.shards) == (4, 0, 4)
     assert many.output_generation == one.output_generation
-    first = [(c.id, c.body) for c in read_chunks(str(next(one.chunk_dir.glob("*.parquet"))))]
-    second = [(c.id, c.body) for c in read_chunks(str(next(many.chunk_dir.glob("*.parquet"))))]
-    assert first == second
+    names, rows = _all_rows(many)
+    assert (names, rows) == _all_rows(one)
+    assert names == [f"part-00000-0000{n}-00000.parquet" for n in range(4)]
+
+
+def test_a_resumed_parallel_run_chunks_each_document_once(
+    corpus: CorpusSpec, tmp_path: Path
+) -> None:
+    sharded = _sharded(corpus, tmp_path)
+    sharded.chunk.workers = 2
+    first = Chunking(sharded, workspace=tmp_path).run(limit=2)
+    second = Chunking(sharded, workspace=tmp_path).run()
+    assert (first.chunked, second.chunked, second.skipped_done) == (2, 2, 2)
+    _, rows = _all_rows(Chunking(sharded, workspace=tmp_path))
+    assert len(rows) == len({cid for cid, _ in rows})

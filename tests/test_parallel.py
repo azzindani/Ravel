@@ -97,4 +97,4 @@ def test_bench_times_each_stage_at_each_worker_count(tmp_path) -> None:  # noqa:
     assert chunked[0].outputs == chunked[1].outputs > 0
     assert [t.items for t in extracted] == [4, 4]
     assert extracted[0].outputs == extracted[1].outputs == 4
-    assert not (ws / "chunks").exists()
+    assert not (ws / "chunks").exists() and not any((ws / "bench").iterdir())

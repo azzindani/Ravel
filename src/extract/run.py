@@ -14,7 +14,8 @@ import hashlib
 import json
 import time
 from collections import deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Set as AbstractSet
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -94,6 +95,28 @@ class RunReport:
     by_extractor: dict[str, int] = field(default_factory=dict)
     by_profile: dict[str, int] = field(default_factory=dict)
     errors: list[tuple[str, str]] = field(default_factory=list)
+
+    def add(self, part: RunReport) -> None:
+        """Fold in one batch's report from a worker (`Extraction.extract_batch`)."""
+        for name in (
+            "skipped_done",
+            "duplicates",
+            "extracted",
+            "failed",
+            "deferred",
+            "empty",
+            "invalid",
+            "shards",
+            "bytes_written",
+        ):
+            setattr(self, name, getattr(self, name) + getattr(part, name))
+        for mine, theirs in (
+            (self.by_extractor, part.by_extractor),
+            (self.by_profile, part.by_profile),
+        ):
+            for name, count in theirs.items():
+                mine[name] = mine.get(name, 0) + count
+        self.errors.extend(part.errors)
 
     @property
     def attempted(self) -> int:
@@ -431,6 +454,87 @@ class Extraction:
                 clear_shards(self.canon_dir)
             done = set() if force else self._done_here(ledger)
 
+        if self.corpus.extract.pool == "thread":
+            self._write(
+                self._results(files, root, corpus_hash, done), done, report, on_progress, "part"
+            )
+        else:
+            workers = workers_for(self.corpus.extract.workers)
+            # ! One worker is this process and this `Extraction`, ✗ a copy of it.
+            frozen = frozenset(done)
+            parts = (
+                (self.extract_batch(b, root, corpus_hash, frozen) for b in self._batches(files))
+                if workers <= 1
+                else ordered(
+                    _extract_batch_in_worker,
+                    self._batches(files),
+                    workers=workers,
+                    initializer=_start_extract_worker,
+                    initargs=(
+                        self.corpus,
+                        self.workspace,
+                        self.registry,
+                        root,
+                        corpus_hash,
+                        done,
+                    ),
+                )
+            )
+            for part in parts:
+                report.add(part)
+                if on_progress:
+                    on_progress(report)
+
+        report.seconds = time.time() - started
+        return report
+
+    def extract_batch(
+        self, batch: ExtractBatch, root: Path, corpus_hash: str, done: frozenset[str]
+    ) -> RunReport:
+        """One batch of files, read here and sealed into shards named after the batch.
+
+        ! A worker's work end to end (`CLAUDE.md` §5.21): it reads its files, writes its own
+        shards (`part-00012-00000`) and records them in the ledger once sealed. A file's
+        copies, identical bytes elsewhere in the corpus, are in its batch (`_batches`), so
+        the check that two paths holding the same bytes are one document stays whole.
+        """
+        report = RunReport(corpus=self.corpus.id)
+        results = (self.process(s, root, corpus_hash, done) for s in batch.files)
+        self._write(results, done, report, None, f"part-{batch.index:05d}")
+        return report
+
+    def _batches(self, files: list[SourceFile]) -> Iterator[ExtractBatch]:
+        """The files in batches of `extract.batch_files`, in file order; a file whose bytes
+        an earlier file holds goes in that file's batch, after it.
+
+        ! Batches depend on the files alone, ✗ the workers, so the shards do too.
+        """
+        size = self.corpus.extract.batch_files
+        groups: list[list[SourceFile]] = []
+        home: dict[str, int] = {}
+        for source in files:
+            where = home.get(source.sha256)
+            if where is not None:
+                groups[where].append(source)
+                continue
+            if not groups or len(groups[-1]) >= size:
+                groups.append([])
+            home[source.sha256] = len(groups) - 1
+            groups[-1].append(source)
+        for index, group in enumerate(groups):
+            yield ExtractBatch(index, tuple(group))
+
+    def _write(
+        self,
+        results: Iterable[DocResult],
+        done: AbstractSet[str],
+        report: RunReport,
+        on_progress: Callable[[RunReport], None] | None,
+        prefix: str,
+    ) -> None:
+        """Results into sealed shards named `prefix-NNNNN`, each recorded once sealed."""
+        with Ledger(self.ledger_path) as ledger:
+
             def commit(shard: SealedShard) -> None:
                 ledger.record_many(
                     (key, STAGE, Status.DONE, None, str(shard.path)) for key in shard.keys
@@ -444,9 +548,10 @@ class Extraction:
                 max_blocks=self.corpus.extract.shard_max_blocks,
                 max_docs=self.corpus.extract.shard_max_docs,
                 on_seal=commit,
+                prefix=prefix,
             ) as writer:
                 seen: set[str] = set()
-                for result in self._results(files, root, corpus_hash, done):
+                for result in results:
                     if result.key and result.key in done:
                         report.skipped_done += 1
                         continue
@@ -498,33 +603,19 @@ class Extraction:
                     if on_progress:
                         on_progress(report)
 
-        report.seconds = time.time() - started
-        return report
-
     def _results(
         self, files: list[SourceFile], root: Path, corpus_hash: str, done: set[str]
     ) -> Iterator[DocResult]:
-        """Every file's result, in file order: one at a time, or `workers` at once.
+        """`pool: thread`: every file's result, in file order, `workers` read at once.
 
-        ! In order, so a run writes the same shards whatever `workers` is. The window
-        is bounded, so finished documents waiting behind a slow one cost a few documents
-        of memory, ✗ the corpus. Processes by default (`runtime.parallel`): reading XML is
-        Python, and threads run one at a time. `pool: thread` for docling, whose lanes
-        share one GPU and one VLM server.
+        ! For an extractor whose work waits on hardware it shares (docling's lanes: one GPU,
+        one VLM server). The window is bounded (twice the workers), so finished documents
+        waiting behind a slow one cost a few documents of memory, ✗ the corpus.
         """
         workers = workers_for(self.corpus.extract.workers)
         if workers <= 1:
             for source in files:
                 yield self.process(source, root, corpus_hash, done)
-            return
-        if self.corpus.extract.pool == "process":
-            yield from ordered(
-                _extract_in_worker,
-                files,
-                workers=workers,
-                initializer=_start_extract_worker,
-                initargs=(self.corpus, self.workspace, self.registry, root, corpus_hash, done),
-            )
             return
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="extract") as pool:
             pending: deque[Future[DocResult]] = deque()
@@ -545,8 +636,16 @@ class Extraction:
 
 # -- worker processes ---------------------------------------------------------
 # ! Module-level: a spawned worker imports these. Each worker builds its own `Extraction`
-# once, from what its initializer is handed, ✗ per file.
+# once, from what its initializer is handed, ✗ per batch.
 _WORKER: tuple[Extraction, Path, str, frozenset[str]] | None = None
+
+
+@dataclass(frozen=True)
+class ExtractBatch:
+    """Files a worker reads and seals into shards of its own: `part-{index}-NNNNN`."""
+
+    index: int
+    files: tuple[SourceFile, ...]
 
 
 def _start_extract_worker(
@@ -566,7 +665,14 @@ def _start_extract_worker(
     )
 
 
+def _extract_batch_in_worker(batch: ExtractBatch) -> RunReport:
+    assert _WORKER is not None, "a worker extracts only after its initializer ran"
+    run, root, corpus_hash, done = _WORKER
+    return run.extract_batch(batch, root, corpus_hash, done)
+
+
 def _extract_in_worker(source: SourceFile) -> DocResult:
+    """One file read in a worker (`runtime.bench`)."""
     assert _WORKER is not None, "a worker extracts only after its initializer ran"
     run, root, corpus_hash, done = _WORKER
     return run.process(source, root, corpus_hash, done)

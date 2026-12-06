@@ -391,3 +391,47 @@ def test_a_text_file_is_probed_without_the_pdf_lock(corpus: CorpusSpec, tmp_path
     holder.join()
     worker.join()
     assert finished, "probing a text file waited on the PDF lock"
+
+
+def _canon(workspace: Path) -> tuple[list[str], list[str]]:
+    gen = next((workspace / "canon" / "fixture").iterdir())
+    files = sorted(gen.glob("part-*.parquet"))
+    docs = [d.source.path for d in iter_canon(workspace, "fixture")]
+    return [f.name for f in files], docs
+
+
+def test_extract_workers_write_the_same_shards_whatever_their_number(
+    corpus: CorpusSpec, tmp_path: Path
+) -> None:
+    """! Workers read a batch of files and seal shards named after it (`CLAUDE.md` §5.21):
+    batches follow the file list, so one worker and three write the same files."""
+    small = corpus.model_copy(deep=True)
+    small.extract.batch_files = 2
+    many = small.model_copy(deep=True)
+    many.extract.workers = 3
+    one_report, many_report = run(small, tmp_path / "one"), run(many, tmp_path / "many")
+
+    assert (one_report.extracted, many_report.extracted) == (5, 5)
+    assert many_report.shards == 3
+    names, docs = _canon(tmp_path / "many")
+    assert (names, docs) == _canon(tmp_path / "one")
+    assert names == [
+        "part-00000-00000.parquet",
+        "part-00001-00000.parquet",
+        "part-00002-00000.parquet",
+    ]
+
+
+def test_identical_bytes_far_apart_are_one_document_in_parallel(
+    corpus: CorpusSpec, tmp_path: Path
+) -> None:
+    """A copy goes into its original's batch, so the duplicate check sees both."""
+    root = Path(corpus.sources.root)
+    (root / "zz_copy_of_1.md").write_bytes((root / "perbup_1.md").read_bytes())
+    parallel = corpus.model_copy(deep=True)
+    parallel.extract.batch_files = 1
+    parallel.extract.workers = 3
+    report = run(parallel, tmp_path / "ws")
+    assert (report.considered, report.extracted, report.duplicates) == (6, 5, 1)
+    _, docs = _canon(tmp_path / "ws")
+    assert sorted(Path(d).name for d in docs) == [f"perbup_{n}.md" for n in range(1, 6)]
