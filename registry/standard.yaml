@@ -1,0 +1,13 @@
+# The one standard every corpus is chunked and embedded by (docs/pipeline/STANDARD.md).
+#
+# ! Read by the chunking run itself (`spec.standard`), ✗ only by a test. Until 2026-12-06
+# it lived in tests/test_standard.py alone, which runs over the corpus files committed to
+# git: a corpus file not yet committed, naming a profile not yet written, fell back to the
+# engine's old defaults (512 / 16) without a word. Four drafts did (at_judikatur, de_rii,
+# eu_curia, fr_cnil). Now a build whose config is not this one refuses before it chunks.
+chunk:
+  max_tokens: 4096
+  min_tokens: 8
+  overlap_tokens: 0
+embed:
+  max_length: 8192

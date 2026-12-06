@@ -39,6 +39,7 @@ from runtime.shards import (
 )
 from spec import Profile, Registry, default_registry
 from spec.corpus import CorpusSpec
+from spec.standard import StandardError
 
 STAGE = "chunk"
 
@@ -190,7 +191,14 @@ class Chunking:
         try:
             return self.registry.get(ref)
         except KeyError:
-            return None
+            # ! ✗ None: a profile not written yet chunked to the engine's own defaults
+            # (512 / 16) without a word (four drafts, 2026-12-06). `auto` names none.
+            if ref == "auto":
+                return None
+            raise StandardError(
+                f"{self.corpus.id}: profile {ref} is not in the registry, so its chunk "
+                "settings are unknown"
+            ) from None
 
     # -- paths --------------------------------------------------------------
     @property
@@ -560,3 +568,27 @@ def _chunk_in_worker(
     assert _WORKER is not None, "a worker chunks only after its initializer ran"
     key, doc = item
     return (key, *_chunk_one(_WORKER, doc))
+
+
+def check_standard(run: Chunking) -> None:
+    """Refuse a corpus whose chunk settings are not the standard (`registry/standard.yaml`).
+
+    ! Called by every command that chunks a corpus file (`build`, `chunk`, `trial`), ✗ by
+    `Chunking` itself: a test chunks a fixture at 256 tokens on purpose. Until 2026-12-06
+    the standard was held by `tests/test_standard.py` alone, over committed corpus files.
+    """
+    from spec.standard import standard
+
+    rule = standard()
+    rule.check_chunk(run.config, where=run.corpus.id)
+    if run._routed:
+        for profile in run.registry:
+            rule.check_chunk(
+                run.corpus.chunk.to_config(profile), where=f"{run.corpus.id} via {profile.ref}"
+            )
+    embed = run.corpus.embed
+    if embed is not None and embed.max_length != rule.embed_max_length:
+        raise StandardError(
+            f"{run.corpus.id}: embeds at max_length {embed.max_length}, the standard is "
+            f"{rule.embed_max_length} (registry/standard.yaml)"
+        )

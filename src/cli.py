@@ -488,6 +488,20 @@ def trial_cmd(
         raise typer.Exit(1)
 
 
+def _standard_run(spec: CorpusSpec, workspace: Path, **kwargs: Any) -> Any:
+    """The corpus's chunking run, refused unless it is to `registry/standard.yaml`."""
+    from chunk.run import Chunking, check_standard
+    from spec.standard import StandardError
+
+    try:
+        run = Chunking(spec, workspace=workspace, **kwargs)
+        check_standard(run)
+    except StandardError as exc:
+        err.print(f"[red]{exc}[/red]")
+        raise typer.Exit(2) from None
+    return run
+
+
 @app.command(name="chunk")
 def chunk_cmd(
     corpus_id: CorpusArg,
@@ -515,10 +529,9 @@ def chunk_cmd(
     and re-runnable by design, which is what makes a chunking experiment a command
     rather than a project.
     """
-    import chunk as chunking
 
     spec = CorpusSpec.find(corpus_id)
-    run = chunking.Chunking(spec, workspace=workspace, chunker=chunker or None, variant=variant)
+    run = _standard_run(spec, workspace, chunker=chunker or None, variant=variant)
     with _mirrored(workspace, remote, spec.id):
         report = run.run(limit=limit, force=force)
 
@@ -1605,6 +1618,9 @@ def build_cmd(
                 f"(the local vLLM container takes {key_env}=local)[/red]"
             )
             raise typer.Exit(2)
+
+    # Held to the standard before the CPU stages too, for the same reason.
+    _standard_run(spec, workspace)
 
     def step(name: str) -> None:
         err.print(f"[bold]build {spec.id}[/bold] · {name}")

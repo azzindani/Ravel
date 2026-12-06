@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The chunking standard is enforced by the build** (`registry/standard.yaml`): `build`,
+  `chunk` and `trial` refuse a corpus that is not 4,096 / 8 / 0 or embeds at other than
+  8,192, and a profile missing from the registry is an error, ✗ the old 512 / 16 defaults.
 - **XML dialects state two table rules** (`tables.running_header`, `tables.inline_cells`):
   a page's running header set as a table is dropped and counted, and a table of a few
   cells is read as a paragraph. Riksdagen states both: a sample of 66 documents chunks

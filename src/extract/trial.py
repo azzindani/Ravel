@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from chunk.models import Chunk
-from chunk.run import Chunking
+from chunk.run import Chunking, check_standard
 from extract.run import Extraction
 from sources.scan import scan, walk
 from spec.corpus import CorpusSpec
@@ -89,6 +89,7 @@ def trial(corpus: CorpusSpec, paths: list[str], *, show: int = 8) -> TrialReport
     with tempfile.TemporaryDirectory(prefix="ravel-trial-") as scratch:
         extraction = Extraction(corpus, workspace=Path(scratch))
         chunking = Chunking(corpus, workspace=Path(scratch), generation="trial")
+        check_standard(chunking)
         for source in files:
             result = extraction.process(source, root, corpus_hash="trial")
             name = PurePosixPath(source.path).name
