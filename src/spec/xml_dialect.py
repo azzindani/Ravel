@@ -369,6 +369,19 @@ class Tables(_Base):
     elements: dict[str, Literal["gpo", "html", "cals", "formex"]] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
     note_kind: str = "table_note"
+    # A page's running header set as a table (`| SOU 2004:12 | Bilaga 3 |`, once per page
+    # of a PDF converted to HTML): at most `running_header_cells` cells with text, one of
+    # them matching this regex in full. Dropped and counted; it says nothing the
+    # document's identity does not.
+    running_header: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    running_header_cells: int = Field(default=3, ge=1, exclude_if=lambda v: v == 3)
+    # A table of at most this many cells with text is read as one paragraph, its cells in
+    # order: a layout grid (`| Nuvarande lydelse | Föreslagen lydelse |`, a signature
+    # `| Stockholm den 27 september 2013 | Name (M) |`) has no structure to keep, and as a
+    # table it is a chunk of its own. 0 keeps every table.
+    inline_cells: int = Field(default=0, ge=0, exclude_if=lambda v: not v)
+
+    _running_header = field_validator("running_header")(_regex)
 
 
 class Page(_Base):

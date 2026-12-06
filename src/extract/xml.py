@@ -896,6 +896,20 @@ class XmlExtractor:
         rows, header_rows, caption = reader(element, lambda e: self._text(e, d))
         if not rows:
             return
+        rule = d.dialect.tables
+        texts = [text for row in rows for text in row if text]
+        if (
+            rule.running_header
+            and len(texts) <= rule.running_header_cells
+            and any(re.fullmatch(rule.running_header, text) for text in texts)
+        ):
+            state.skipped[f"running header: {element.tag}"] += 1
+            return
+        if texts and len(texts) <= rule.inline_cells:
+            line = " ".join([caption, *texts]) if caption else " ".join(texts)
+            self._paragraph(line, state, kind=kind, tag=element.tag)
+            self._table_notes(element, state)
+            return
         n_cols = max(len(r) for r in rows)
         cells = [
             Cell(r=r, c=c, text=text)
@@ -918,6 +932,10 @@ class XmlExtractor:
         attrs = {"tag": element.tag, **({"kind": kind} if kind else {})}
         # The caption lives on the table; a table reference carries no text of its own.
         state.builder.add(BlockType.TABLE_REF, "", page=state.page, ref=table_id, attrs=attrs)
+        self._table_notes(element, state)
+
+    def _table_notes(self, element: ET.Element, state: _Walk) -> None:
+        d = state.d
         for note_tag in d.dialect.tables.notes:
             for note in element.iter(note_tag):
                 self._paragraph(

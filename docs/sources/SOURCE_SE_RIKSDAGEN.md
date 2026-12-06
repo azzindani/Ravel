@@ -84,3 +84,19 @@ a document with no text: 272 records of metadata alone, every field empty and no
 (`GEB429`, a Ds of 1990 filed as `html-ec`). Both now count as empty: an `<html>` absent
 altogether is as bare as an empty one (`empty_when_bare` names the dialect's `top`), and an
 `<html>` whose text is blank is excluded as a scan. Rebuilt the same day.
+
+The rebuild extracted 381,255 files with 0 failed and chunked them into **3,063,748
+chunks, median 61-89 tokens**: held from embedding. In every tenth chunk shard, 215,984 of
+321,026 chunks were tables and 154,889 were tables under 100 tokens (48%), most a page's
+running header that a PDF converted to HTML (`html-ec`) sets as a one-row table, once per
+page: `| SOU 2004:12 | Bilaga 3 |`, `| 2013/14:KU20 | BILAGA B | UTFRÅGNINGAR |`. The next
+most common were the column headings of a law's comparison, `| Nuvarande lydelse |
+Föreslagen lydelse |` (1,323 in a sixth of the documents), whose columns the conversion
+read as paragraphs, and signatures, `| Stockholm den 27 september 2013 | Name (M) |`.
+
+The dialect now states both (`tables.running_header`, `tables.inline_cells`): a table of
+at most 3 cells with text, one of them a designation in full (`SOU 2004:12`,
+`2013/14:KU20`), is dropped and counted in `extraction.params.skipped`; any other table of
+at most 4 cells is read as one paragraph. `SFS 2014:836` is not a designation of the
+Riksdag's, so a table of the laws a bill amends stays a table. The same `--seed 11` trial:
+66 extracted, **661 chunks, was 1,817**, the same one over budget.

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **XML dialects state two table rules** (`tables.running_header`, `tables.inline_cells`):
+  a page's running header set as a table is dropped and counted, and a table of a few
+  cells is read as a paragraph. Riksdagen states both: a sample of 66 documents chunks
+  into 661 chunks, was 1,817 (`docs/sources/SOURCE_SE_RIKSDAGEN.md` §6).
+
 ## 0.1.0 · 2026-12-06
 
 The first release: the whole local pipeline, from a publisher's bulk source to a database

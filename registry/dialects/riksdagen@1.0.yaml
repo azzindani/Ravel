@@ -102,3 +102,12 @@ text:
   mixed: true
 tables:
   elements: {table: html}
+  # ! A PDF converted to HTML (`html-ec`) sets each page's running header as a one-row
+  # table: the designation and a section title or page number (`| SOU 2004:12 | Bilaga 3 |`,
+  # `| 2013/14:KU20 | BILAGA B | UTFRÅGNINGAR |`). Read as tables, they were 48% of the
+  # corpus's chunks, each under 100 tokens (a tenth of the chunk shards, 2026-12-06).
+  running_header: '(?:(?:SOU|Ds)\s+)?\d{4}(?:/\d{2,4})?:[A-Za-zÅÄÖåäö]{0,4}\d{1,4}[a-zåäö]?'
+  # The two column headings of a law's comparison (`| Nuvarande lydelse | Föreslagen
+  # lydelse |`), whose columns the conversion read as paragraphs, and the signature
+  # (`| Stockholm den 27 september 2013 | Name (M) |`): a line of the text, ✗ a table.
+  inline_cells: 4

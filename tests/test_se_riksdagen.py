@@ -46,7 +46,9 @@ PDF_HTML = """<!DOCTYPE HTML><HTML><HEAD><STYLE>#page_1 {position:relative}</STY
 <P class="p0 ft0">Regeringens proposition 2022/23:143</P>
 <P class="p1 ft1">Näringsförbud till följd av förbud i en annan stat</P>
 <P class="p2 ft2">Regeringen överlämnar denna proposition till riksdagen.
-<TABLE><TR><TD><P>Lag</P><TD><P>SFS 2014:836</P></TABLE>
+<TABLE><TR><TD><P>Lag</P><TD><P>SFS</P>
+<TR><TD><P>Lag om näringsförbud</P><TD><P>SFS 2014:836</P>
+<TR><TD><P>Konkurslag</P><TD><P>SFS 1987:672</P></TABLE>
 <P class="p3 ft2">Se även prop. 2013/14:1 och SOU 2021:12.</P>
 <INGENBILD zsrc="x.jpg"></DIV></BODY></HTML>"""
 
@@ -161,3 +163,25 @@ def test_a_scan_served_as_page_images_only_is_left_out(tmp_path: Path) -> None:
     )
     with pytest.raises(ExtractionEmpty, match="left out"):
         _chunks(tmp_path, _dokument(pages))
+
+
+PAGES_HTML = """<HTML><BODY><DIV id="page_2">
+<TABLE><TR><TD><P>SOU 2004:12</P><TD><P>Bilaga 3</P><TR><TD><TD></TABLE>
+<P>Utredningen föreslår en ny lag om näringsförbud.</P>
+<TABLE><TR><TD><P>2013/14:KU20</P><TD><P>BILAGA B</P><TD><P>UTFRÅGNINGAR</P></TABLE>
+<TABLE><TR><TD><P>Nuvarande lydelse</P><TD><P>Föreslagen lydelse</P></TABLE>
+<P>38 § Den som har ålagts näringsförbud får inte driva näring.</P>
+<TABLE><TR><TD><P>Stockholm den 27 september 2013</P><TD><P>Krister Hammarbergh (M)</P></TABLE>
+</DIV></BODY></HTML>"""
+
+
+def test_running_headers_are_dropped_and_small_grids_read_as_text(tmp_path: Path) -> None:
+    raw, chunks = _chunks(tmp_path, _dokument(PAGES_HTML))
+    # Two running headers, counted; no table is left, so one chunk holds the text.
+    assert raw.extraction.params["skipped"]["running header: table"] == 2
+    assert raw.tables == []
+    assert [c.attrs.get("kind") for c in chunks] == [None]
+    body = chunks[0].body
+    assert "SOU 2004:12" not in body and "UTFRÅGNINGAR" not in body
+    assert "Nuvarande lydelse Föreslagen lydelse" in body
+    assert "Stockholm den 27 september 2013 Krister Hammarbergh (M)" in body
