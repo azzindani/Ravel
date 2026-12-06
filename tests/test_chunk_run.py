@@ -318,3 +318,25 @@ def test_a_routing_corpus_chunks_each_document_by_its_own_profile(tmp_path: Path
 
     pinned = Chunking(CorpusSpec.find("us_fr"), workspace=tmp_path)
     assert pinned.config_for(doc("us_cfr@1.0")) is pinned.config
+
+
+def test_chunk_workers_write_the_same_rows_in_the_same_order(
+    corpus: CorpusSpec, workspace: Path, tmp_path: Path
+) -> None:
+    """! Chunking in processes (`chunk.workers`) seals what one process does: the same
+    chunks, in the same order, under the same generation."""
+    one = Chunking(corpus, workspace=workspace)
+    one.run()
+    parallel = corpus.model_copy(deep=True)
+    parallel.chunk.workers = 3
+    many_ws = tmp_path / "many"
+    import shutil
+
+    shutil.copytree(workspace / "canon", many_ws / "canon")
+    many = Chunking(parallel, workspace=many_ws)
+    report = many.run()
+    assert report.chunked == 4 and report.failed == 0
+    assert many.output_generation == one.output_generation
+    first = [(c.id, c.body) for c in read_chunks(str(next(one.chunk_dir.glob("*.parquet"))))]
+    second = [(c.id, c.body) for c in read_chunks(str(next(many.chunk_dir.glob("*.parquet"))))]
+    assert first == second

@@ -29,6 +29,7 @@ from extract.structure import Structurer
 from extract.text import TextExtractor, probe_text
 from extract.xml import XmlExtractor
 from runtime.ledger import Ledger, Status
+from runtime.parallel import ordered, workers_for
 from runtime.shards import (
     SealedShard,
     ShardWriter,
@@ -506,13 +507,24 @@ class Extraction:
         """Every file's result, in file order: one at a time, or `workers` at once.
 
         ! In order, so a run writes the same shards whatever `workers` is. The window
-        is bounded (twice the workers), so finished documents waiting behind a slow one
-        cost a few documents of memory, ✗ the corpus.
+        is bounded, so finished documents waiting behind a slow one cost a few documents
+        of memory, ✗ the corpus. Processes by default (`runtime.parallel`): reading XML is
+        Python, and threads run one at a time. `pool: thread` for docling, whose lanes
+        share one GPU and one VLM server.
         """
-        workers = self.corpus.extract.workers
+        workers = workers_for(self.corpus.extract.workers)
         if workers <= 1:
             for source in files:
                 yield self.process(source, root, corpus_hash, done)
+            return
+        if self.corpus.extract.pool == "process":
+            yield from ordered(
+                _extract_in_worker,
+                files,
+                workers=workers,
+                initializer=_start_extract_worker,
+                initargs=(self.corpus, self.workspace, self.registry, root, corpus_hash, done),
+            )
             return
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="extract") as pool:
             pending: deque[Future[DocResult]] = deque()
@@ -529,6 +541,35 @@ class Extraction:
                 result = pending.popleft().result()
                 submit()
                 yield result
+
+
+# -- worker processes ---------------------------------------------------------
+# ! Module-level: a spawned worker imports these. Each worker builds its own `Extraction`
+# once, from what its initializer is handed, ✗ per file.
+_WORKER: tuple[Extraction, Path, str, frozenset[str]] | None = None
+
+
+def _start_extract_worker(
+    corpus: CorpusSpec,
+    workspace: Path,
+    registry: Registry,
+    root: Path,
+    corpus_hash: str,
+    done: set[str],
+) -> None:
+    global _WORKER
+    _WORKER = (
+        Extraction(corpus, workspace=workspace, registry=registry),
+        root,
+        corpus_hash,
+        frozenset(done),
+    )
+
+
+def _extract_in_worker(source: SourceFile) -> DocResult:
+    assert _WORKER is not None, "a worker extracts only after its initializer ran"
+    run, root, corpus_hash, done = _WORKER
+    return run.process(source, root, corpus_hash, done)
 
 
 def iter_canon(

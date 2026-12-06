@@ -59,6 +59,8 @@ extract:
   # A clean PDF reads on this GPU, a scanned one on the VLM server: three workers keep
   # one of each in flight (docling's lanes allow one per pipeline) instead of taking turns.
   workers: 3
+  # Threads, ✗ processes: the workers share docling's lanes, one GPU and one VLM server.
+  pool: thread
   failure_tolerance: 0.05
 
 chunk:

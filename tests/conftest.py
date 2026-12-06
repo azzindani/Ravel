@@ -122,3 +122,11 @@ def _embed_lock_apart(
     """Each test its own embed lock, never the machine's (`runtime.embed_queue`)."""
     monkeypatch.setenv("RAVEL_EMBED_LOCK", str(tmp_path_factory.mktemp("lock") / "embed.lock"))
     monkeypatch.delenv("RAVEL_EMBED_LOCK_HELD", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _one_worker_unless_a_test_says(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stage runs in one process under test, ✗ half the machine (`runtime.parallel`): a
+    test that patches a function in this process must see it called. The tests of
+    parallel runs state their workers."""
+    monkeypatch.setenv("RAVEL_WORKERS", "1")

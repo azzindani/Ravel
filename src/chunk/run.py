@@ -28,6 +28,7 @@ from chunk.store import write_chunks
 from chunk.tokens import counter_for, tokenizer_ref
 from extract.run import iter_canon
 from runtime.ledger import Ledger, Status
+from runtime.parallel import ordered, workers_for
 from runtime.shards import (
     SealedShard,
     ShardWriter,
@@ -316,29 +317,32 @@ class Chunking:
                 seen: set[str] = set()
                 covered = tuple(expected.coverage) if expected else ()
                 cap = expected.max_row_tokens if expected else None
-                for doc in iter_canon(self.workspace, self.corpus.id, self.generation):
-                    if limit and report.documents >= limit:
-                        break
-                    report.documents += 1
-                    key = self._key(doc)
 
-                    if key in done:
-                        report.skipped_done += 1
-                        continue
-                    # ! One document chunked twice is one document in the corpus twice.
-                    # `done` is read once at the start, so it cannot see this run's own
-                    # work — 931 documents became 1,862 the first time this was missing.
-                    if key in seen:
-                        report.duplicates += 1
-                        continue
-                    seen.add(key)
+                def todo() -> Iterator[tuple[str, CanonicalDoc]]:
+                    for doc in iter_canon(self.workspace, self.corpus.id, self.generation):
+                        if limit and report.documents >= limit:
+                            return
+                        report.documents += 1
+                        key = self._key(doc)
 
-                    try:
-                        chunks = self.chunks_for(doc)
-                    except Exception as exc:  # noqa: BLE001 — one document must not kill a run
+                        if key in done:
+                            report.skipped_done += 1
+                            continue
+                        # ! One document chunked twice is one document in the corpus
+                        # twice. `done` is read once at the start, so it cannot see this
+                        # run's own work — 931 documents became 1,862 the first time this
+                        # was missing.
+                        if key in seen:
+                            report.duplicates += 1
+                            continue
+                        seen.add(key)
+                        yield key, doc
+
+                for key, path, chunks, error in self._chunked(todo()):
+                    if error is not None:
                         report.failed += 1
-                        report.errors.append((doc.source.path, f"{type(exc).__name__}: {exc}"))
-                        ledger.record(key, self._stage(), Status.FAILED, detail=str(exc)[:500])
+                        report.errors.append((path, error))
+                        ledger.record(key, self._stage(), Status.FAILED, detail=error[:500])
                         continue
 
                     if not chunks:
@@ -375,6 +379,38 @@ class Chunking:
         report.seconds = time.time() - started
         return report
 
+    def _chunked(
+        self, todo: Iterator[tuple[str, CanonicalDoc]]
+    ) -> Iterator[tuple[str, str, list[Chunk], str | None]]:
+        """Each document's chunks, in document order: `(key, path, chunks, error)`.
+
+        ! In processes by default (`runtime.parallel`): chunking is Python and counts every
+        chunk in the embedder's tokenizer, and one process chunked fr_juri's 1.19M decisions
+        at ~70 a second on a 20-core machine. In order, so the shards are the same
+        whatever `chunk.workers` says.
+        """
+        workers = workers_for(self.corpus.chunk.workers)
+        if workers <= 1:
+            for key, doc in todo:
+                yield (key, *_chunk_one(self, doc))
+            return
+        state = (
+            self.corpus,
+            self.workspace,
+            self._fixed,
+            self.entry.id,
+            self.variant,
+            self.generation,
+            self.registry,
+        )
+        yield from ordered(
+            _chunk_in_worker,
+            todo,
+            workers=workers,
+            initializer=_start_chunk_worker,
+            initargs=state,
+        )
+
     def _stage(self) -> str:
         # Variants share a ledger file but never a stage namespace, so one variant's
         # completed work can never satisfy another's resume.
@@ -406,3 +442,45 @@ def iter_chunk_shards(
         return
     for shard in sorted(directory.glob("part-*.parquet")):
         yield from iter_chunks(str(shard))
+
+
+# -- worker processes ---------------------------------------------------------
+# ! Module-level: a spawned worker imports these. Each builds its own `Chunking` once, ✗ per
+# document; a document goes out and its chunks come back.
+_WORKER: Chunking | None = None
+
+
+def _chunk_one(run: Chunking, doc: CanonicalDoc) -> tuple[str, list[Chunk], str | None]:
+    try:
+        return doc.source.path, run.chunks_for(doc), None
+    except Exception as exc:  # noqa: BLE001 — one document must not kill a run
+        return doc.source.path, [], f"{type(exc).__name__}: {exc}"
+
+
+def _start_chunk_worker(
+    corpus: CorpusSpec,
+    workspace: Path,
+    config: ChunkConfig | None,
+    chunker: str,
+    variant: str,
+    generation: str | None,
+    registry: Registry,
+) -> None:
+    global _WORKER
+    _WORKER = Chunking(
+        corpus,
+        workspace=workspace,
+        config=config,
+        chunker=chunker,
+        variant=variant,
+        generation=generation,
+        registry=registry,
+    )
+
+
+def _chunk_in_worker(
+    item: tuple[str, CanonicalDoc],
+) -> tuple[str, str, list[Chunk], str | None]:
+    assert _WORKER is not None, "a worker chunks only after its initializer ran"
+    key, doc = item
+    return (key, *_chunk_one(_WORKER, doc))

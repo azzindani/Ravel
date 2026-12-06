@@ -376,6 +376,46 @@ def extract(
         raise typer.Exit(1)
 
 
+@app.command(name="bench-workers")
+def bench_workers_cmd(
+    corpus_id: CorpusArg,
+    stage: Annotated[str, typer.Option("--stage", help="`chunk` or `extract`.")] = "chunk",
+    n: Annotated[int, typer.Option("--n", help="Documents (chunk) or files (extract).")] = 6000,
+    workers: Annotated[
+        str, typer.Option("--workers", help="Worker counts to time, comma-separated.")
+    ] = "1,8",
+    workspace: WORKSPACE = Path("."),
+) -> None:
+    """Time a CPU stage over real documents at each number of workers; write nothing.
+
+    The source of `CLAUDE.md` §5.21's numbers. Chunking reads the newest canonical
+    generation; extraction re-reads source files drawn from the snapshot.
+    """
+    from runtime.bench import bench_chunk, bench_extract
+
+    counts = [int(w) for w in workers.split(",") if w.strip()]
+    if stage not in ("chunk", "extract") or not counts or min(counts) < 1:
+        err.print("[red]--stage is chunk or extract; --workers a list of counts ≥ 1[/red]")
+        raise typer.Exit(2)
+    spec = CorpusSpec.find(corpus_id)
+    run = bench_chunk if stage == "chunk" else bench_extract
+    timings = run(spec, Path(workspace), n, counts)
+    table = RichTable(title=f"{spec.id} · {stage}")
+    for name in ("workers", "items", "out", "seconds", "per second", "speed-up"):
+        table.add_column(name, justify="right")
+    base = timings[0].rate or 1.0
+    for t in timings:
+        table.add_row(
+            str(t.workers),
+            f"{t.items:,}",
+            f"{t.outputs:,}",
+            f"{t.seconds:.1f}",
+            f"{t.rate:.1f}",
+            f"{t.rate / base:.1f}x",
+        )
+    out.print(table)
+
+
 @app.command(name="trial")
 def trial_cmd(
     corpus_id: CorpusArg,

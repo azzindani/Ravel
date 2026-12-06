@@ -105,6 +105,15 @@ CI. What is built and what is not: `PROGRESS.md`.
 20. **Measure, then claim.** Every number in `docs/` and `datasets/` names the command
     that produced it, and anything designed but not built says so. Vera holds the same
     rule (Vera `CLAUDE.md` §5.8).
+21. **A CPU stage uses the machine's cores, and its output does not depend on how many.**
+    Work that is Python runs in worker processes, ✗ threads (one Python thread runs at a
+    time); results are written in input order, so one worker and twenty seal the same
+    shards. Workers are packaging, never content: they are in no key or hash. Default half
+    the cores, `RAVEL_WORKERS` or the corpus's `workers` to change it; threads only where
+    the work waits on shared hardware (docling's GPU and VLM server). `ravel bench-workers`
+    on the 20-core build machine, other builds running (2026-12-06): chunking 12,000 fr_juri
+    decisions 56 → 234 a second at 8 workers (4.2x), extracting 6,000 Riksdag files 47 → 95
+    (2.0x). (`runtime/parallel.py`)
 
 ## 6. The lifecycle of a corpus
 

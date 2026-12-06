@@ -504,8 +504,9 @@ class ExtractSpec(Base):
     shard_max_docs: int = Field(default=MAX_DOCS, ge=0)
     """Documents buffered before sealing. 0 disables."""
 
-    workers: int = Field(default=1, ge=1, le=16)
-    """Documents read at once. Packaging, ✗ content: not in `extraction_hash`.
+    workers: int = Field(default=0, ge=0, le=64)
+    """Documents read at once; 0, the default, is `RAVEL_WORKERS`, else half the machine's
+    cores (`runtime.parallel.workers_for`). Packaging, ✗ content: not in `extraction_hash`.
 
     ! For a corpus whose documents wait on different hardware. Docling reads a clean
     PDF on this machine's GPU and CPU and a scanned one on a VLM server; one at a time,
@@ -513,6 +514,14 @@ class ExtractSpec(Base):
     time whatever this says (`DoclingExtractor` lanes), so a worker beyond two only
     waits in line to keep both lanes full. Results are written in file order either way.
     """
+
+    pool: Literal["process", "thread"] = Field(
+        default="process", exclude_if=lambda v: v == "process"
+    )
+    """How `workers` read at once: in processes, the default, since reading a document is
+    Python and Python threads run one at a time; or in threads, for an extractor whose
+    work waits on other hardware and shares it (docling: one GPU, one VLM server).
+    Packaging, ✗ content. ! Left out of the dump while `process`."""
 
     failure_tolerance: float = Field(default=0.02, ge=0.0, le=1.0)
     """Share of documents that may fail before the run is considered broken.
@@ -559,6 +568,12 @@ class ChunkSpec(Base):
     shard_max_chunks: int = Field(default=200_000, ge=0)
     """Chunks buffered before sealing. The Phase B counterpart of `shard_max_blocks`;
     a chunk is far lighter than a document, so this number is far larger."""
+
+    workers: int = Field(default=0, ge=0, le=64, exclude_if=lambda v: v == 0)
+    """Documents chunked at once, in processes; 0, the default, is `RAVEL_WORKERS`, else
+    half the machine's cores (`runtime.parallel.workers_for`). Chunks are written in
+    document order whatever this says. Packaging, ✗ content: ! left out of the dump while
+    0, and of every chunk key."""
 
     def to_config(self, profile: Any = None) -> Any:
         """Engine default < the profile's `pipeline.chunk` < what this corpus states.
