@@ -358,3 +358,36 @@ def test_a_document_that_states_it_holds_nothing_is_empty_under_its_generation(
     assert entry.status.value == "empty"
     assert of_generation(entry.shard, "fixture", extraction.generation)
     assert not of_generation(entry.shard, "fixture", "another-generation")
+
+
+def test_a_text_file_is_probed_without_the_pdf_lock(corpus: CorpusSpec, tmp_path: Path) -> None:
+    """! The pymupdf lock is for PDFs: held for every file, it made a resumed build probe
+    1.19M finished XML files one at a time (fr_juri, 2026-12-06)."""
+    import threading
+
+    from extract.native import PYMUPDF
+
+    files, _ = scan(Path(corpus.sources.root), corpus.sources.include)
+    held, release = threading.Event(), threading.Event()
+    results: list[object] = []
+
+    def hold() -> None:
+        with PYMUPDF:
+            held.set()
+            release.wait(30)
+
+    def work() -> None:
+        run = Extraction(corpus, workspace=tmp_path / "ws")
+        results.append(run.process(files[0], Path(corpus.sources.root), corpus_hash="x"))
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    held.wait(5)
+    worker = threading.Thread(target=work)
+    worker.start()
+    worker.join(10)
+    finished = not worker.is_alive()
+    release.set()
+    holder.join()
+    worker.join()
+    assert finished, "probing a text file waited on the PDF lock"

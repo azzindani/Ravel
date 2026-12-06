@@ -16,6 +16,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -309,7 +310,11 @@ class Extraction:
         done: frozenset[str] | set[str] = frozenset(),
     ) -> DocResult:
         path = root / source.path
-        with PYMUPDF:
+        # ! The lock is pymupdf's, ✗ the probe's: held for every file, it made `workers`
+        # probe one file at a time. A resumed fr_juri build re-probed its 1.19M finished
+        # XML decisions at ~155 files/s, three hours before the first was skipped past.
+        lock = PYMUPDF if guess_mime(path) == "application/pdf" else nullcontext()
+        with lock:
             probe = probe_any(path)
             profile = self.profile_for(path, probe)
         if profile is None:
