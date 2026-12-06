@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import huggingface_hub
 import pytest
 from typer.testing import CliRunner
 
 from cli import app
+
+# The samples job installs no publishing extra; this test needs the client to patch it.
+huggingface_hub = pytest.importorskip("huggingface_hub")
 
 
 @pytest.fixture
