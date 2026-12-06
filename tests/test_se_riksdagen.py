@@ -143,3 +143,21 @@ def test_a_blank_line_of_breaks_ends_a_paragraph() -> None:
     assert [p.tag for p in root] == ["p", "p"]
     assert "".join(root[0].itertext()) == "Regeringens proposition 1997/98:71"
     assert [c.tag for c in root[1]] == ["br"]  # a single break stays inside its paragraph
+
+
+def test_a_record_with_no_html_states_no_text(tmp_path: Path) -> None:
+    """272 records are metadata alone, every field empty and no `<html>` (`GD01SkU31`)."""
+    stub = "<dokument><dok_id>GD01SkU31</dok_id><rm/><beteckning/><doktyp/><titel/></dokument>"
+    with pytest.raises(ExtractionEmpty, match="states no text"):
+        _chunks(tmp_path, stub)
+
+
+def test_a_scan_served_as_page_images_only_is_left_out(tmp_path: Path) -> None:
+    """A Ds of 1990 filed as `html-ec`: a style sheet and one image per page (`GEB429`)."""
+    pages = (
+        '<div style="margin-left:-50px;"><!-- APA-123 --><STYLE>#page_1 {position:relative}'
+        '</STYLE><DIV id="page_1"><DIV id="dimg1"><IMG src="http://data.riksdagen.se/fil/'
+        'GEB429/GEB4291x1.jpg" id="img1"></DIV></DIV></div>'
+    )
+    with pytest.raises(ExtractionEmpty, match="left out"):
+        _chunks(tmp_path, _dokument(pages))

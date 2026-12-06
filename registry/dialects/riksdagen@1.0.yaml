@@ -39,8 +39,11 @@ document:
     'html//div[@class="sida"]': '(?s).*'
     # A document whose text was never converted states its title and `[konvertering pågår]`
     # ("conversion in progress"): EU memoranda filed as `base64`, 2018-2021. No text.
-    html: '(?s).{0,400}\[konvertering pågår\]\s*'
-  # A document filed with its metadata and no text (an answer not yet given) states none.
+    # A scan served as page images only (`<IMG src=".../GEB4291x1.jpg">` per page, a Ds of
+    # 1990 filed as `html-ec`) has no text at all once its style sheet is dropped.
+    html: '(?s)\s*|.{0,400}\[konvertering pågår\]\s*'
+  # A document filed with its metadata and no text (an answer not yet given), or with no
+  # `<html>` at all, states none.
   empty_when_bare: [html]
 
 units:

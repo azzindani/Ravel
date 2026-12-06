@@ -381,6 +381,11 @@ class XmlExtractor:
 
         top_element = root.find(rule.top)
         if top_element is None:
+            # ! A holder of the text `empty_when_bare` names, absent altogether, is as bare as
+            # an empty one: the Riksdag files 272 records as metadata alone, every field
+            # empty, with no `<html>` (`GD01SkU31`, 2026-12-06).
+            if rule.top in rule.empty_when_bare:
+                raise ExtractionEmpty(f"{root.tag} states no text: no {rule.top} element")
             raise ExtractionFailed(f"{root.tag} without a {rule.top} element")
         trailing: list[ET.Element] = []
         after = False

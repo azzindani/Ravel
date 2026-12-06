@@ -77,4 +77,10 @@ In a random 300, the formats were `html` 147, unstated 121, `html-ec` 17, `skann
 
 ## 6. Build
 
-Not yet built.
+2026-12-06, generation `d093c86f6a20`: 381,255 considered, 306,324 extracted, 74,587 empty,
+**344 failed (0.1%), over the tolerance of 0.1%**, so nothing was chunked. Every failure was
+a document with no text: 272 records of metadata alone, every field empty and no `<html>`
+(`GD01SkU31`), and scans served as page images only, a style sheet and one `<IMG>` per page
+(`GEB429`, a Ds of 1990 filed as `html-ec`). Both now count as empty: an `<html>` absent
+altogether is as bare as an empty one (`empty_when_bare` names the dialect's `top`), and an
+`<html>` whose text is blank is excluded as a scan. Rebuilt the same day.
