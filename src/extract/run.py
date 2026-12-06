@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import threading
 import time
 from collections import deque
 from collections.abc import Callable, Container, Iterable, Iterator, Mapping
@@ -27,8 +29,8 @@ from extract.native import PYMUPDF, NativeExtractor
 from extract.native import probe as probe_pdf
 from extract.structure import Structurer
 from extract.text import TextExtractor, probe_text
-from extract.xml import XmlExtractor
-from runtime.ledger import Ledger, Status
+from extract.xml import Assembly, XmlExtractor, assembly_digest
+from runtime.ledger import Assembled, Ledger, Status
 from runtime.parallel import ordered, workers_for
 from runtime.shards import (
     SealedShard,
@@ -70,6 +72,8 @@ class DocResult:
     deferred: bool = False
     empty: bool = False
     """The document states it holds nothing (`ExtractionEmpty`): quarantined, not failed."""
+    assembled: Assembled | None = None
+    """What a linked document read, recorded with its result (`Ledger.assembly`)."""
 
 
 @dataclass
@@ -235,6 +239,8 @@ class Extraction:
             "docling": DoclingExtractor(corpus.extract.docling),
         }
         self._structurers: dict[str, Structurer] = {}
+        # One ledger connection per thread that asks it what a linked document read.
+        self._local = threading.local()
 
     # -- paths --------------------------------------------------------------
     @property
@@ -364,28 +370,41 @@ class Extraction:
             profile=profile,
             corpus_hash=corpus_hash,
         )
-        if key in done:
+        known = self._assembled(key) if done else None
+        if known is not None:
+            # A linked document: settled when the files it read are the ones it read then.
+            if known.result_key in done and _unchanged(known, root, source.sha256):
+                return DocResult(key=known.result_key, path=source.path)
+        elif key in done:
             # ! Known before reading, so a resumed run costs a probe per finished document,
             # ✗ a second extraction: a restarted docling run re-read every PDF it had
             # already sealed, minutes each, only to skip it.
             return DocResult(key=key, path=source.path)
 
+        assembly = Assembly() if isinstance(extractor, XmlExtractor) else None
         try:
             doc = extractor.extract(
                 path,
                 title=path.stem,
                 url=self.corpus.url_for(source.path),
                 profile=profile,
+                **({"assembly": assembly} if assembly is not None else {}),
             )
         except ExtractionEmpty as exc:
             return DocResult(
-                key=key, path=source.path, quarantine=True, empty=True, error=str(exc)
+                key=key,
+                path=source.path,
+                quarantine=True,
+                empty=True,
+                error=str(exc),
+                assembled=_record(assembly, key, key, root, source.sha256, None),
             )
         except ExtractionFailed as exc:
             return DocResult(key=key, path=source.path, quarantine=True, error=str(exc))
         except Exception as exc:  # noqa: BLE001 — transient; retryable, not quarantined
             return DocResult(key=key, path=source.path, error=f"{type(exc).__name__}: {exc}")
 
+        source_key = key
         if doc.source.sha256 != source.sha256:
             # ! A document assembled from linked files is identified by all of them
             # (`xml._assembly_digest`), so its key is too: two folders whose linking files
@@ -411,7 +430,28 @@ class Extraction:
                 error=f"invalid canonical document: {errors[0].message}",
             )
 
-        return DocResult(key=key, path=source.path, doc=doc, profile=profile.ref)
+        return DocResult(
+            key=key,
+            path=source.path,
+            doc=doc,
+            profile=profile.ref,
+            assembled=_record(
+                assembly,
+                source_key,
+                key,
+                root,
+                source.sha256,
+                doc.source.sha256 if assembly is not None and assembly.members else None,
+            ),
+        )
+
+    def _assembled(self, key: str) -> Assembled | None:
+        """What the linked document whose linking file has `key` read, when it was last
+        extracted; one ledger connection per thread asks."""
+        ledger = getattr(self._local, "ledger", None)
+        if ledger is None:
+            ledger = self._local.ledger = Ledger(self.ledger_path)
+        return ledger.assembly(key)
 
     # -- the run ------------------------------------------------------------
     def run(
@@ -486,6 +526,10 @@ class Extraction:
                 if on_progress:
                     on_progress(report)
 
+        asking: Ledger | None = getattr(self._local, "ledger", None)
+        if asking is not None:
+            asking.close()
+            self._local.ledger = None
         report.seconds = time.time() - started
         return report
 
@@ -535,10 +579,15 @@ class Extraction:
     ) -> None:
         """Results into sealed shards named `prefix-NNNNN`, each recorded once sealed."""
         with Ledger(self.ledger_path) as ledger:
+            assemblies: dict[str, Assembled] = {}
 
             def commit(shard: SealedShard) -> None:
                 ledger.record_many(
                     (key, STAGE, Status.DONE, None, str(shard.path)) for key in shard.keys
+                )
+                # After the record it explains, so an assembly never names an unsealed one.
+                ledger.record_assemblies(
+                    assemblies.pop(key) for key in shard.keys if key in assemblies
                 )
                 report.shards += 1
                 report.bytes_written += shard.bytes
@@ -592,6 +641,8 @@ class Extraction:
                                 shard=str(self.canon_dir / FAILED_MARK),
                                 detail=result.error,
                             )
+                            if result.empty and result.assembled is not None:
+                                ledger.record_assemblies([result.assembled])
                         continue
 
                     # ! Two paths can hold identical bytes, and identical bytes are one
@@ -603,6 +654,8 @@ class Extraction:
                         continue
                     seen.add(result.key)
 
+                    if result.assembled is not None:
+                        assemblies[result.key] = result.assembled
                     writer.add(result.doc, result.key)
                     report.extracted += 1
                     name = result.doc.extraction.extractor
@@ -643,6 +696,41 @@ class Extraction:
                 result = pending.popleft().result()
                 submit()
                 yield result
+
+
+def _record(
+    assembly: Assembly | None,
+    source_key: str,
+    result_key: str,
+    root: Path,
+    own: str,
+    digest: str | None,
+) -> Assembled | None:
+    """What a linked document read, for the ledger; None for a document with no links."""
+    if assembly is None or assembly.folder is None:
+        return None
+    folder = assembly.folder
+    return Assembled(
+        source_key=source_key,
+        result_key=result_key,
+        digest=digest or assembly_digest(own, folder, assembly.members),
+        folder=Path(os.path.relpath(folder, root.resolve())).as_posix(),
+        members=tuple(m.relative_to(folder).as_posix() for m in assembly.members),
+        absent=tuple(Path(os.path.relpath(a, folder)).as_posix() for a in assembly.absent),
+    )
+
+
+def _unchanged(known: Assembled, root: Path, own: str) -> bool:
+    """Whether a linked document would read the same files now: its linking file's bytes
+    are in its key, so the files it read hold the same bytes and the targets it missed are
+    still missing. ✗ a guess from sizes or times: the files are hashed again."""
+    folder = (root / known.folder).resolve()
+    if any((folder / name).is_file() for name in known.absent):
+        return False
+    try:
+        return assembly_digest(own, folder, (folder / m for m in known.members)) == known.digest
+    except OSError:
+        return False
 
 
 # -- worker processes ---------------------------------------------------------

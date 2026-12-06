@@ -26,6 +26,9 @@ LOCK_WAIT_S = 300.0
 """Seconds one writer waits for another's transaction. A shard's record is one transaction
 of a few thousand rows, well under a second; the wait covers many workers sealing at once."""
 
+SEP = chr(10)
+"""Between the paths of an assembly in its row."""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS entries (
     key        TEXT PRIMARY KEY,   -- the content-addressed stage key
@@ -39,6 +42,14 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 CREATE INDEX IF NOT EXISTS entries_stage_idx  ON entries (stage, status);
 CREATE INDEX IF NOT EXISTS entries_doc_idx    ON entries (doc_id);
+CREATE TABLE IF NOT EXISTS assemblies (
+    source_key TEXT PRIMARY KEY,   -- the linking file's own stage key
+    result_key TEXT NOT NULL,      -- the key its result was recorded under
+    digest     TEXT NOT NULL,      -- `assembly_digest` of the files it read
+    folder     TEXT NOT NULL,      -- where its links resolve, relative to the corpus root
+    members    TEXT NOT NULL,      -- the files it read, in order, relative to `folder`
+    absent     TEXT NOT NULL       -- the targets it did not find, relative to `folder`
+);
 """
 
 
@@ -74,6 +85,24 @@ class Entry:
     shard: str | None
     detail: str | None
     attempts: int
+
+
+@dataclass(frozen=True, slots=True)
+class Assembled:
+    """What a document stored as many linked files read (`extract.xml.Assembly`), so a
+    resumed run can tell it is unchanged by hashing those files, ✗ reading the document.
+
+    ! A linked document is recorded under its assembled digest, which only reading it
+    gives; its linking file's key never matches, so a resumed fr_jorf build re-extracted
+    all 415,000 documents it had sealed, only to skip them (2026-12-06).
+    """
+
+    source_key: str
+    result_key: str
+    digest: str
+    folder: str
+    members: tuple[str, ...]
+    absent: tuple[str, ...]
 
 
 class Ledger:
@@ -143,6 +172,22 @@ class Ledger:
             sql += f" LIMIT {int(limit)}"
         return [_entry(row) for row in self._db.execute(sql, (stage,))]
 
+    def assembly(self, source_key: str) -> Assembled | None:
+        """What a linked document read when its linking file was last extracted."""
+        row = self._db.execute(
+            "SELECT * FROM assemblies WHERE source_key = ?", (source_key,)
+        ).fetchone()
+        if row is None:
+            return None
+        return Assembled(
+            source_key=row["source_key"],
+            result_key=row["result_key"],
+            digest=row["digest"],
+            folder=row["folder"],
+            members=tuple(filter(None, row["members"].split(SEP))),
+            absent=tuple(filter(None, row["absent"].split(SEP))),
+        )
+
     def attempts(self, key: str) -> int:
         row = self._db.execute("SELECT attempts FROM entries WHERE key = ?", (key,)).fetchone()
         return row["attempts"] if row else 0
@@ -204,6 +249,27 @@ class Ledger:
                 rows,
             )
         return len(rows)
+
+    def record_assemblies(self, rows: Iterable[Assembled]) -> int:
+        """What linked documents read, recorded with their result (after its shard seals)."""
+        values = [
+            (
+                a.source_key,
+                a.result_key,
+                a.digest,
+                a.folder,
+                SEP.join(a.members),
+                SEP.join(a.absent),
+            )
+            for a in rows
+        ]
+        if not values:
+            return 0
+        with self.transaction():
+            self._db.executemany(
+                "INSERT OR REPLACE INTO assemblies VALUES (?,?,?,?,?,?)", values
+            )
+        return len(values)
 
     def forget(self, stage: str, *, status: Status | None = None) -> int:
         """Drop entries so they are recomputed. Used when a stage version changes."""

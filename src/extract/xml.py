@@ -31,7 +31,7 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -228,8 +228,17 @@ class XmlExtractor:
         return path.suffix.lower() == ".xml" or probe.mime in ("text/xml", "application/xml")
 
     def extract(
-        self, path: Path, *, title: str, url: str | None = None, profile: Profile | None = None
+        self,
+        path: Path,
+        *,
+        title: str,
+        url: str | None = None,
+        profile: Profile | None = None,
+        assembly: Assembly | None = None,
     ) -> CanonicalDoc:
+        """`assembly`, when given, is filled with what a linked document depended on, even
+        when it then raises `ExtractionEmpty`: a resumed run checks those files rather than
+        reading the document again (`extract.run`)."""
         if profile is None:
             raise ExtractionFailed(f"{path.name}: xml reads by a profile's dialect, none given")
         try:
@@ -246,8 +255,12 @@ class XmlExtractor:
         if dialect.namespaces:
             _unqualify(root, dialect.namespaces)
         members: list[Path] = []
+        absent: list[Path] = []
+        if assembly is not None and dialect.links:
+            assembly.folder = (path.parent / dialect.links.base).resolve()
+            assembly.members, assembly.absent = members, absent
         assembled, lost = (
-            _assemble(root, path, dialect, members) if dialect.links else (None, 0)
+            _assemble(root, path, dialect, members, absent) if dialect.links else (None, 0)
         )
         for where, pattern in dialect.document.in_force.items():
             found = root.find(where)
@@ -913,12 +926,17 @@ class XmlExtractor:
 
 
 def _assemble(
-    root: ET.Element, path: Path, dialect: XmlDialect, members: list[Path]
+    root: ET.Element,
+    path: Path,
+    dialect: XmlDialect,
+    members: list[Path],
+    absent: list[Path] | None = None,
 ) -> tuple[dict[str, int], int]:
     """Put every followed link's file inside its link element, in place, depth first.
-    Each file read is appended to `members`, in the order it was read. Returns the counts
-    and how many links that passed a `keep` filter had no file: content lost, ✗ a page the
-    dump never holds (LEGI's `JORFTEXT` title page).
+    Each file read is appended to `members`, in the order it was read, and each target
+    inside the folder that is no file to `absent`: the document depends on both. Returns
+    the counts and how many links that passed a `keep` filter had no file: content lost,
+    ✗ a page the dump never holds (LEGI's `JORFTEXT` title page).
 
     ! A link whose file is missing keeps its own text and is counted, never guessed at: an
     article the dump does not hold is a gap that shows, not an empty article.
@@ -954,6 +972,8 @@ def _assemble(
             if not target.is_relative_to(base) or not target.is_file():
                 counts["missing"] += 1
                 lost += bool(rule.keep)
+                if absent is not None and target.is_relative_to(base):
+                    absent.append(target)
                 continue
             if counts["followed"] >= links.max_files:
                 limit = f"{links.max_files:,}"
@@ -981,13 +1001,28 @@ def _assembly_digest(path: Path, own: str, members: list[Path], base: str) -> tu
     bytes linked from another folder are another text.
     """
     folder = (path.parent / base).resolve()
+    size = path.stat().st_size + sum(member.stat().st_size for member in members)
+    return assembly_digest(own, folder, members), size
+
+
+def assembly_digest(own: str, folder: Path, members: Iterable[Path]) -> str:
+    """The digest `_assembly_digest` gives, from the linking file's digest and the files it
+    read, in order. Also how a resumed run checks a document it assembled before."""
     digest = hashlib.sha256(f"assembly:1 {own}\n".encode())
-    size = path.stat().st_size
     for member in members:
         name = member.relative_to(folder).as_posix()
         digest.update(f"{name} {sha256_file(member)}\n".encode())
-        size += member.stat().st_size
-    return digest.hexdigest(), size
+    return digest.hexdigest()
+
+
+@dataclass
+class Assembly:
+    """What one linked document depended on: the folder its links resolve in, the files it
+    read in order, and the targets inside that folder it looked for and did not find."""
+
+    folder: Path | None = None
+    members: list[Path] = field(default_factory=list)
+    absent: list[Path] = field(default_factory=list)
 
 
 def _dialect_for(profile: Profile, root_tag: str) -> _Compiled | None:

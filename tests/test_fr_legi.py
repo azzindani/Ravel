@@ -453,3 +453,88 @@ def test_the_same_struct_in_two_folders_is_two_documents(
         other / f"texte/struct/{TEXT}.xml", title=TEXT, url="u", profile=profile
     )
     assert a.doc_id != b.doc_id
+
+
+# -- a resumed run checks a linked text by its files ------------------------------------
+def _run(root: Path, workspace: Path, workers: int, **patch: Any) -> Any:
+    from extract import Extraction
+
+    corpus = CorpusSpec.model_validate(
+        {
+            "id": "legi_fixture",
+            "title": "LEGI fixture",
+            "sources": {"root": str(root), "include": ["**/texte/struct/*.xml"]},
+            "provenance": {"base_url": "hf://datasets/example/legi/"},
+            "extract": {
+                "profile": "fr_legi@1.0",
+                "extractors": ["xml"],
+                "shard_target_mb": 1,
+                "workers": workers,
+            },
+        }
+    )
+    extraction = Extraction(corpus, workspace=workspace)
+    for name, fake in patch.items():
+        setattr(extraction.extractors["xml"], name, fake)
+    return extraction.run()
+
+
+def _never(*_: object, **__: object) -> None:
+    raise AssertionError("an unchanged linked text was read again")
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_a_resumed_run_checks_a_linked_text_by_its_files_not_by_reading_it(
+    folder: Path, tmp_path: Path, workers: int
+) -> None:
+    """! A linked text is recorded under the digest of every file it read, which only
+    reading it gives, so its linking file's key never matched: a resumed fr_jorf build
+    re-extracted all 415,000 texts it had sealed, only to skip them (2026-12-06). The files
+    it read are hashed again instead, and any change to one of them reads it again."""
+    root, workspace = folder.parent, tmp_path / "ws"
+    assert _run(root, workspace, workers).extracted == 1
+    # One process asks the ledger here; the workers ask it from their own processes.
+    assert _run(root, workspace, 1, extract=_never).skipped_done == 1
+
+    _write(
+        _article_path(folder, "LEGIARTI000006219000"),
+        _article("LEGIARTI000006219000", "L1", "<p>Premier article, modifié.</p>"),
+    )
+    edited = _run(root, workspace, workers)
+    assert (edited.extracted, edited.skipped_done) == (1, 0)
+    assert _run(root, workspace, workers).skipped_done == 1
+
+    # A linked article that was missing and now is a file: the text is read again.
+    _write(
+        _article_path(folder, "LEGIARTI000006219001"),
+        _article("LEGIARTI000006219001", "L2", "<p>Deuxième article.</p>"),
+    )
+    grown = _run(root, workspace, workers)
+    assert (grown.extracted, grown.skipped_done) == (1, 0)
+
+
+def test_a_resumed_run_reads_an_empty_linked_text_again_once_a_file_it_read_changes(
+    tmp_path: Path,
+) -> None:
+    root, workspace = tmp_path / "src", tmp_path / "ws"
+    folder = root / "JORFTEXT000000000001"
+    _write(
+        folder / f"texte/struct/{TEXT}.xml",
+        STRUCT.replace(
+            'etat="VIGUEUR" fin="2999-01-01" id="LEGIARTI',
+            'etat="MODIFIE" fin="2003-03-19" id="LEGIARTI',
+        ),
+    )
+    _write(folder / f"texte/version/{TEXT}.xml", VERSION)
+    section = folder / "section_ta/LEGI/SCTA/00/00/06/08/32/LEGISCTA000006083281.xml"
+    _write(section, SECTION.replace('etat="VIGUEUR"', 'etat="MODIFIE"'))
+    _write(
+        _article_path(folder, "LEGIARTI000030927196"),
+        _article("LEGIARTI000030927196", "L233-3", "<p>Article en vigueur.</p>"),
+    )
+    assert _run(root, workspace, 1).empty == 1
+    assert _run(root, workspace, 1, extract=_never).empty == 1
+
+    _write(section, SECTION)
+    now = _run(root, workspace, 1)
+    assert (now.extracted, now.empty) == (1, 0)
