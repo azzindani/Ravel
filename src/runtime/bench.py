@@ -85,7 +85,8 @@ def bench_extract(
                 discovered_at=now,
             )
         )
-    state = (corpus, workspace, run.registry, root, corpus.extraction_hash, set())
+    done: set[str] = set()
+    state = (corpus, workspace, run.registry, root, corpus.extraction_hash, done)
     out = []
     for count in workers:
         started = time.time()
