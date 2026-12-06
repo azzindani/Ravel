@@ -474,14 +474,18 @@ class Fetcher:
         for listing in [spec.listing, *spec.listings]:
             for row in self._json_rows(listing, edition_dir):
                 ident = str(_dotted(row, spec.id_field)).strip()
+                if spec.item_skip is not None and re.search(spec.item_skip, ident):
+                    continue
+                edition = str(_dotted(row, spec.edition_field)) if spec.edition_field else ""
                 if spec.id_pattern is not None:
                     found = re.search(spec.id_pattern, ident)
                     if found is None:
                         raise ValueError(f"{listing}: item {ident!r} ✗ matches id_pattern")
+                    if "edition" in found.groupdict():
+                        edition = found.group("edition") or ""
                     ident = found.group("id")
                 if not all(_SAFE_ID.fullmatch(part) for part in ident.split("/")):
                     raise ValueError(f"{listing}: item id {ident!r} is not a file name")
-                edition = str(_dotted(row, spec.edition_field)) if spec.edition_field else ""
                 if not _SAFE_ID.fullmatch(edition or "x"):
                     raise ValueError(f"{ident}: edition {edition!r} is not a file name")
                 if ident not in newest or edition > newest[ident]:
@@ -498,7 +502,9 @@ class Fetcher:
         for ident, edition in sorted(newest.items()):
             # Percent-encoded in the URL (a no-op for an ASCII id); the path keeps the id.
             quoted = {k: urllib.parse.quote(v, safe="") for k, v in fields[ident].items()}
-            url = spec.item_url.format(id=urllib.parse.quote(ident, safe="/"), **quoted)
+            url = spec.item_url.format(
+                id=urllib.parse.quote(ident, safe="/"), edition=edition, **quoted
+            )
             self._relative(url)  # under the provenance root, or refused
             path = spec.item_path.format(
                 id=ident, edition=edition or "current", **fields[ident]

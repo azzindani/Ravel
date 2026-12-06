@@ -54,10 +54,12 @@ units:
       # `729` and `2018`: the statute, as `729/2018` cites it.
       serial: ['meta/identification/FRBRWork/FRBRnumber@value']
       issued_year: ['meta/proprietary/finlex_documentYear']
-      # `act` (laki), `decree` (asetus), …: Finlex's type of the statute.
-      type: ['meta/proprietary/finlex_typeStatute@refersTo~type-statute\.(?P<value>[a-z.-]+)$']
-      # `ministry-of-transport-and-communications`: the branch that prepared it.
-      branch: ['meta/proprietary/finlex_administrativeBranch@refersTo~organization_fi\.(?P<value>[a-z.-]+)$']
+      # `act` (laki), `decree` (asetus), …: Finlex's type of the statute,
+      # `<finlex:typeStatute refersTo="#decree"/>`.
+      type: ['meta/proprietary/finlex_typeStatute@refersTo~^#(?P<value>[a-z.-]+)$']
+      # `ministry-of-transport-and-communications`: the branch that prepared it,
+      # `<finlex:administrativeBranch refersTo="#fi.ministry-of-agriculture-and-forestry"/>`.
+      branch: ['meta/proprietary/finlex_administrativeBranch@refersTo~^#fi\.(?P<value>[a-z.-]+)$']
       consolidated: ['meta/identification/FRBRExpression/FRBRdate.dateConsolidated@date']
 
 headings:

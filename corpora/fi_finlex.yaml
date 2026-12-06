@@ -14,20 +14,27 @@ sources:
 
 fetch:
   kind: json_api
-  # The publisher's own index of the consolidated statutes in force, in Finnish, paged by
-  # `lastSeen` (the last item's address) 10 at a time, the most the API serves.
-  listing: https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/list?format=json&langAndVersion=fin%40&isInForce=true
+  # The publisher's own index of the consolidated statutes in force, paged by `lastSeen`
+  # (the last item's address) 10 at a time, the most the API serves. It names every version
+  # of a statute in each language (`.../2001/55/fin@20160448`), the newest of which is its
+  # text in force. ! ✗ `langAndVersion=fin@`: that names only the statutes never amended
+  # (`.../1920/100/fin@`), and left out every amended act: the Employment Contracts Act
+  # 55/2001, the Criminal Code 39/1889 (2026-12-06).
+  listing: https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/list?format=json&isInForce=true
   files: https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/
   items: "."
   id_field: akn_uri
-  # `…/statute-consolidated/1920/100/fin@` is statute 100/1920.
-  id_pattern: 'statute-consolidated/(?P<id>\d{4}/\d+[0-9A-Za-z-]*)/'
+  # `…/statute-consolidated/2001/55/fin@20160448` is statute 55/2001, version 20160448; the
+  # newest version listed is fetched. A statute never amended has none (`fin@`).
+  id_pattern: 'statute-consolidated/(?P<id>\d{4}/\d+[0-9A-Za-z-]*)/fin@(?P<edition>\d*)$'
+  # The corpus is Finnish: the Swedish (`swe@`) and any other language's versions are not.
+  item_skip: '/(?!fin@)[a-z]{3}@\d*$'
   paging: cursor
   cursor_param: lastSeen
   cursor_pattern: '(?P<cursor>/akn/fi/.*)$'
   page_size: 10
-  item_url: "https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/{id}/fin@"
-  item_path: "{id}.xml"
+  item_url: "https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/{id}/fin@{edition}"
+  item_path: "{id}/{edition}.xml"
   accept: application/xml
   delay_s: 1.0
   concurrency: 4

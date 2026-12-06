@@ -19,7 +19,8 @@ HEAD = """<akomaNtoso xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0"
 <meta><identification source="#f"><FRBRWork><FRBRthis value="/akn/fi/act/statute-consolidated/2018/729/!main"/>
 <FRBRdate date="2018-08-10" name="dateIssued"/><FRBRnumber value="729"/></FRBRWork></identification>
 <proprietary source="#f"><finlex:documentYear>2018</finlex:documentYear>
-<finlex:typeStatute refersTo="#act"/><finlex:isInForce value="true"/></proprietary></meta>
+<finlex:typeStatute refersTo="#act"/><finlex:isInForce value="true"/>
+<finlex:administrativeBranch refersTo="#fi.ministry-of-justice"/></proprietary></meta>
 <preface><p><docNumber>729/2018</docNumber><docTitle>Laki esimerkistä</docTitle></p></preface>"""  # noqa: E501 -- the publisher's markup
 
 WITH_TEXT = (
@@ -58,6 +59,8 @@ def test_a_section_cites_as_finnish_practice_does(tmp_path: Path) -> None:
     one = chunks["729/2018 1 §"]
     assert "sovelletaan esimerkkeihin" in one.body
     assert one.about == "Laki esimerkistä"
+    # Finlex's type and branch, as `refersTo="#act"`, `"#fi.ministry-of-justice"` state them.
+    assert (one.regulation_type, one.enacting_body) == ("act", "ministry-of-justice")
     # The statute's own entry into force is its text.
     assert any("tulee voimaan" in c.body for c in chunks.values())
 

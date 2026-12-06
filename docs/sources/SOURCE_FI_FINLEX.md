@@ -11,7 +11,7 @@ needed cursor paging and two-segment ids (§2), the rest is YAML. Built by the p
 |---|---|
 | publisher | Ministry of Justice, Finlex open-data API (`opendata.finlex.fi/finlex/avoindata/v1`, keyless) |
 | format | Akoma Ntoso 3.0 XML, one consolidated statute (ajantasainen lainsäädäntö) per file |
-| index | `statute-consolidated/list?isInForce=true&langAndVersion=fin@`: 31,837 statutes on 2026-12-05, 10 per page |
+| index | `statute-consolidated/list?isInForce=true`: every version of every statute in force, in Finnish and Swedish, 10 per page |
 | licence | Finnish statutes are not subject to copyright (Tekijänoikeuslaki 404/1961, 9 §) |
 | status | ✗ not the official text. The Finnish Statute Book (Suomen säädöskokoelma) is |
 
@@ -20,8 +20,20 @@ needed cursor paging and two-segment ids (§2), the rest is YAML. Built by the p
     ravel sources fetch fi_finlex
 
 The list is paged by the last item's address (`lastSeen=/akn/fi/act/…/1910/10/fin@`), 10 at
-a time, the most the API serves; an item's id is two segments, `1910/10`, written as
-`1910/10.xml`. `concurrency: 4`, `delay_s: 1.0`: at 6 the API answered `429`. Re-reading the
+a time, the most the API serves (`limit=100` returns nothing). It names a statute once per
+version and language: `…/2001/55/fin@20150418`, `…/fin@20160102`, `…/fin@20160448`,
+`…/swe@20160448`. The newest Finnish version is the text in force, fetched as
+`2001/55/20160448.xml` (an `id_pattern` `edition` group); the Swedish ones are not
+(`item_skip`); a statute never amended has no version (`fin@`), saved as
+`1920/100/current.xml`. All three versions of 55/2001 state `dateConsolidated` 2026-05-29;
+the newest has one section more.
+
+! **The first fetch (2026-12-05) filtered the list by `langAndVersion=fin@`**, which names
+only the never-amended statutes: 31,837 of them, 3,927 with text, and none of the acts that
+matter. The Employment Contracts Act 55/2001, the Criminal Code 39/1889, the Administrative
+Procedure Act 434/2003, the Consumer Protection Act 38/1978 and the Companies Act 624/2006
+were missing, each `404` at `…/fin@` and present at its newest version. Found by looking for
+them in the built bundle (2026-12-06), ✗ by any count: 47,244 chunks looked like a corpus. `concurrency: 4`, `delay_s: 1.0`: at 6 the API answered `429`. Re-reading the
 list costs about an hour (3,184 pages), so a rerun for a few files takes as long.
 2026-12-05/06: 31,833 on the first run, the last 4 (`2006/17`, `170`, `171`, `172`) after a
 `429`, on a rerun.
@@ -56,4 +68,10 @@ and 805 chunks, 100% with an identifier, none over 4,096 tokens, no unknown elem
 
 ## 6. Build
 
-Not yet built.
+2026-12-06, the never-amended statutes only (§2): 3,927 documents, 47,244 chunks, 27,910
+empty, 0 failed; loaded in Vera `std` (24 clusters) and replaced when the full corpus is
+built. Not published.
+It also had no `regulation_type` or `enacting_body` on any row: the dialect read
+`refersTo` as `type-statute.act` and `organization_fi.…`, where the files say `#act` and
+`#fi.ministry-of-justice` (`bundle stats`: 0.0% filled). Fixed in the dialect before the
+full build.

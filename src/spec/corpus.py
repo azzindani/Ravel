@@ -254,7 +254,7 @@ class FetchSpec(Base):
     first. A new value is a new file: the fetcher never overwrites, so each edition is kept
     under its own path."""
     item_url: str | None = None
-    """`json_api`: the document's URL, a template on `{id}`, under `files`."""
+    """`json_api`: the document's URL, a template on `{id}` and `{edition}`, under `files`."""
     item_path: str | None = None
     """`json_api`: where the document is saved below `sources.root`, a template on `{id}` and
     `{edition}` (`{id}/{edition}.xml`). Its URL is kept in `provenance.url_map`."""
@@ -274,7 +274,13 @@ class FetchSpec(Base):
     id_pattern: str | None = Field(default=None, exclude_if=lambda v: v is None)
     """`json_api`: a regex with an `id` group over `id_field`, when the field is a URL
     (`.../statute-consolidated/1920/100/fin@` -> `1920/100`). An id may be several
-    `/`-separated segments, each one safe as a file name."""
+    `/`-separated segments, each one safe as a file name. An optional `edition` group dates
+    the item when `edition_field` is unset: Finlex lists every version of a statute,
+    `.../2001/55/fin@20150418` to `.../2001/55/fin@20160448`, and the newest is fetched."""
+    item_skip: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    """`json_api`: a regex over `id_field`; a listed item it matches is not fetched. Finlex
+    lists each version in Finnish and in Swedish (`.../swe@20160448`), and a corpus is one
+    language. ! Left out of the dump while unset."""
     page_size_value: str | None = None
     """`json_api`: what `limit_param` is sent as, when the API names its sizes: RIS takes
     `DokumenteProSeite=OneHundred` for a page of 100. Empty: `page_size` itself."""
@@ -802,6 +808,11 @@ class CorpusSpec(Base):
                 raise ValueError("fetch.item_url and fetch.item_path are templates on {id}")
             if {"id", "edition"} & set(self.fetch.item_fields):
                 raise ValueError("fetch.item_fields cannot redefine {id} or {edition}")
+            if self.fetch.edition_field and "(?P<edition>" in (self.fetch.id_pattern or ""):
+                raise ValueError(
+                    "an item is dated by fetch.edition_field or an id_pattern "
+                    "(?P<edition>) group, not both"
+                )
             if not self.provenance.url_map:
                 raise ValueError(
                     "fetch.kind json_api saves a document under its id and edition, not its "

@@ -94,11 +94,53 @@ def test_an_id_with_an_unsafe_segment_stops_the_fetch(tmp_path: Path) -> None:
 
 def test_the_new_fields_change_no_other_corpus_hash(tmp_path: Path) -> None:
     spec = _corpus(tmp_path).model_dump(mode="json")
+    spec["fetch"]["item_skip"] = None
     for name in ("cursor_param", "cursor_pattern", "id_pattern"):
         del spec["fetch"][name]
     spec["fetch"]["paging"] = "offset"
     dumped = CorpusSpec.model_validate(spec).model_dump(mode="json")["fetch"]
-    assert not {"cursor_param", "cursor_pattern", "id_pattern"} & set(dumped)
+    assert not {"cursor_param", "cursor_pattern", "id_pattern", "item_skip"} & set(dumped)
+
+
+def test_the_newest_version_in_the_corpus_language_is_fetched(tmp_path: Path) -> None:
+    """Finlex lists every version of a statute in Finnish and Swedish; a never-amended one
+    has no version (`fin@`). Filtering the listing by `langAndVersion=fin@` kept only those,
+    and left out every amended act."""
+    asked: list[str] = []
+    listed = [
+        f"{API}/2001/55/fin@20150418",
+        f"{API}/2001/55/swe@20160448",
+        f"{API}/2001/55/fin@20160448",
+        f"{API}/2001/55/fin@20160102",
+        f"{API}/1920/100/fin@",
+        f"{API}/1920/100/swe@",
+    ]
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        asked.append(url)
+        if "/list?" in url:
+            return io.BytesIO(json.dumps([{"akn_uri": u} for u in listed]).encode())
+        return io.BytesIO(b"<akomaNtoso/>")
+
+    corpus = _corpus(
+        tmp_path,
+        id_pattern="statute-consolidated/(?P<id>\\d{4}/\\d+)/fin@(?P<edition>\\d*)$",
+        item_skip="/swe@",
+        item_url=f"{API}/{{id}}/fin@{{edition}}",
+        item_path="{id}/{edition}.xml",
+    )
+    Fetcher(corpus, opener=opener, sleep=lambda _: None).run()
+    fetched = sorted(u for u in asked if "/list?" not in u)
+    assert fetched == [f"{API}/1920/100/fin@", f"{API}/2001/55/fin@20160448"]
+    assert (tmp_path / "2001" / "55" / "20160448.xml").is_file()
+    assert (tmp_path / "1920" / "100" / "current.xml").is_file()
+
+
+def test_an_item_is_dated_by_one_field_or_its_id_not_both(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="not both"):
+        _corpus(
+            tmp_path, id_pattern="/(?P<id>\\d{4}/\\d+)/fin@(?P<edition>\\d*)", edition_field="x"
+        )
 
 
 def test_an_id_with_a_letter_outside_ascii_is_fetched_with_its_url_encoded(
