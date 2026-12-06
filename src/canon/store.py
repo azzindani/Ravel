@@ -13,10 +13,11 @@ shape is a real column, so `blocks` and `tables` stay queryable without decoding
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from typing import Any
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from canon.models import CanonicalDoc
@@ -225,6 +226,16 @@ def write_shard(docs: Iterable[CanonicalDoc], path: str, *, compression: str = "
 
 def read_shard(path: str) -> list[CanonicalDoc]:
     return [_doc(r) for r in pq.read_table(path, schema=SCHEMA).to_pylist()]
+
+
+def iter_docs(path: str, doc_ids: Collection[str]) -> Iterator[CanonicalDoc]:
+    """The documents of a shard whose `doc_id` is in `doc_ids`, in shard order; the rest
+    are skipped as Arrow, never built (`enrich.signals`: a worker reads what it cites)."""
+    wanted = pa.array(list(doc_ids), pa.string())
+    for batch in pq.ParquetFile(path).iter_batches(batch_size=64):
+        mask = pc.is_in(batch.column("doc_id"), value_set=wanted)
+        for row in batch.filter(mask).to_pylist():
+            yield _doc(row)
 
 
 def iter_shard(path: str, *, batch_size: int = 64) -> Iterator[CanonicalDoc]:

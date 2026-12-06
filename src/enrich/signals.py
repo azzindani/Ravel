@@ -17,8 +17,7 @@ from __future__ import annotations
 
 import functools
 import re
-from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -222,36 +221,46 @@ def columns_of(spec: SignalsSpec) -> list[str]:
     return names
 
 
-def compute(
-    chunks: Iterable[Chunk], docs: Iterable[CanonicalDoc], spec: SignalsSpec
-) -> Iterator[dict[str, Any]]:
-    """One row per chunk: `chunk_id` and every column of `columns_of(spec)`.
+@dataclass
+class Part:
+    """What reading one run of chunks gives, before any scope is resolved: a row per chunk,
+    the heading path of its first block, and the values its blocks gave each scope.
 
-    Chunks arrive in the order chunking wrote them, which is the order of the documents;
-    the two streams are read in step, so a corpus never has to be held in memory.
+    ! A scope can span shards (a CFR part continues in a later volume), so a worker cannot
+    resolve it. Workers return parts; `resolve` merges them in shard order, which is the
+    order one process would have read them in, and resolves.
     """
-    rows: list[dict[str, Any]] = []
-    scoped: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-    #: `nearest`: scope -> key -> heading path printed above the blocks -> their values.
-    placed: dict[str, dict[str, dict[tuple[str, ...], list[str]]]] = defaultdict(
-        lambda: defaultdict(lambda: defaultdict(list))
-    )
-    paths: list[tuple[str, ...]] = []
+
+    rows: list[dict[str, Any]] = field(default_factory=list)
+    paths: list[tuple[str, ...]] = field(default_factory=list)
+    #: `scoped`: column -> scope key -> values, in the order read.
+    scoped: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+    #: `nearest`: column -> scope key -> heading path printed above the blocks -> values.
+    placed: dict[str, dict[str, dict[tuple[str, ...], list[str]]]] = field(default_factory=dict)
+
+
+def read(
+    chunks: Iterable[Chunk], doc_of: Callable[[Chunk], CanonicalDoc], spec: SignalsSpec
+) -> Part:
+    """Every chunk's own signals, with what it gives its scopes kept aside (`Part`).
+
+    `doc_of` gives a chunk's canonical document. A document's chunks are contiguous, so the
+    outline restarts where the document changes.
+    """
+    part = Part()
     strip = _compiled(spec.heading_strip, True) if spec.heading_strip else None
 
     def path_of(block: Block) -> tuple[str, ...]:
         return tuple(strip.sub("", h).strip() if strip else h for h in block.heading_path)
 
     outlines: dict[str, Outline] = {}
-    documents = iter(docs)
-    doc: CanonicalDoc | None = None
+    current: str | None = None
     blocks: dict[str, Block] = {}
 
     for chunk in chunks:
-        while doc is None or doc.doc_id != chunk.doc_id:
-            doc = next(documents, None)
-            if doc is None:
-                raise ValueError(f"chunk {chunk.id}: no canonical document {chunk.doc_id}")
+        if chunk.doc_id != current:
+            doc = doc_of(chunk)
+            current = doc.doc_id
             blocks = {b.id: b for b in doc.blocks}
             outlines.clear()
         own = [blocks[i] for i in chunk.block_ids if i in blocks]
@@ -281,14 +290,16 @@ def compute(
                 key = str(getattr(chunk, rule.scope, "") or "")
                 if key and rule.nearest:
                     for block in matched:
-                        read = (
+                        found_here = (
                             list(_formatted(rule.pattern, block.text, context))
                             if rule.pattern
                             else [block.text]
                         )
-                        placed[name][key][path_of(block)].extend(read)
+                        part.placed.setdefault(name, {}).setdefault(key, {}).setdefault(
+                            path_of(block), []
+                        ).extend(found_here)
                 elif key:
-                    scoped[name][key].extend(values)
+                    part.scoped.setdefault(name, {}).setdefault(key, []).extend(values)
                 row[name] = key  # resolved once every chunk of the scope has been read
 
         if spec.definitions:
@@ -305,17 +316,39 @@ def compute(
             ]
             row["paragraph_first"] = designations[0] if designations else None
             row["paragraph_last"] = designations[-1] if designations else None
-        rows.append(row)
-        paths.append(path_of(own[0]) if own else ())
+        part.rows.append(row)
+        part.paths.append(path_of(own[0]) if own else ())
+    return part
+
+
+def resolve(parts: Iterable[Part], spec: SignalsSpec) -> Iterator[dict[str, Any]]:
+    """Merge parts in order, then give each row the values of its scopes."""
+    rows: list[dict[str, Any]] = []
+    paths: list[tuple[str, ...]] = []
+    scoped: dict[str, dict[str, list[str]]] = {}
+    placed: dict[str, dict[str, dict[tuple[str, ...], list[str]]]] = {}
+    for part in parts:
+        rows.extend(part.rows)
+        paths.extend(part.paths)
+        for name, keys in part.scoped.items():
+            for key, values in keys.items():
+                scoped.setdefault(name, {}).setdefault(key, []).extend(values)
+        for name, placed_keys in part.placed.items():
+            for key, by_path in placed_keys.items():
+                mine = placed.setdefault(name, {}).setdefault(key, {})
+                for path, values in by_path.items():
+                    mine.setdefault(path, []).extend(values)
 
     for row, path in zip(rows, paths, strict=True):
         for name, rule in spec.blocks.items():
             if rule.scope == "chunk":
                 values = row[name]
             elif rule.nearest:
-                values = _nearest(placed[name].get(row[name], {}), path) if row[name] else []
+                values = (
+                    _nearest(placed.get(name, {}).get(row[name], {}), path) if row[name] else []
+                )
             else:
-                values = _distinct(scoped[name].get(row[name], [])) if row[name] else []
+                values = _distinct(scoped.get(name, {}).get(row[name], [])) if row[name] else []
             dated = (
                 rule.pattern is not None
                 and "date" in _compiled(rule.pattern.pattern).groupindex
@@ -328,6 +361,100 @@ def compute(
             else:
                 row[name] = " ".join(_distinct(values)) or None
         yield row
+
+
+def compute(
+    chunks: Iterable[Chunk], docs: Iterable[CanonicalDoc], spec: SignalsSpec
+) -> Iterator[dict[str, Any]]:
+    """One row per chunk: `chunk_id` and every column of `columns_of(spec)`, in one process.
+
+    Chunks arrive in the order chunking wrote them, which is the order of the documents;
+    the two streams are read in step, so the documents never have to be held in memory.
+    """
+    documents = iter(docs)
+
+    def in_step(chunk: Chunk) -> CanonicalDoc:
+        for doc in documents:
+            if doc.doc_id == chunk.doc_id:
+                return doc
+        raise ValueError(f"chunk {chunk.id}: no canonical document {chunk.doc_id}")
+
+    return resolve([read(chunks, in_step, spec)], spec)
+
+
+@dataclass(frozen=True)
+class Task:
+    """Chunk shards one worker reads (whole documents only), and the canonical shards
+    holding their documents."""
+
+    chunk_shards: tuple[str, ...]
+    canon_shards: tuple[str, ...]
+    doc_ids: frozenset[str]
+
+
+def plan(chunk_shards: list[Path], canon_shards: list[Path]) -> list[Task]:
+    """One task per chunk shard, joined with the next where a document spans both, so a
+    document's outline is read by one worker in order. Reads the `doc_id` columns only."""
+    owner: dict[str, str] = {}
+    for shard in canon_shards:
+        for doc_id in pq.read_table(shard, columns=["doc_id"]).column("doc_id").to_pylist():
+            owner.setdefault(doc_id, str(shard))
+    groups: list[tuple[list[str], list[str]]] = []
+    for shard in chunk_shards:
+        ids = pq.read_table(shard, columns=["doc_id"]).column("doc_id").to_pylist()
+        if groups and ids and groups[-1][1] and groups[-1][1][-1] == ids[0]:
+            groups[-1][0].append(str(shard))
+            groups[-1][1].extend(ids)
+        else:
+            groups.append(([str(shard)], ids))
+    tasks = []
+    for shards, ids in groups:
+        docs = frozenset(ids)
+        canon = tuple(dict.fromkeys(owner[d] for d in ids if d in owner))
+        tasks.append(Task(tuple(shards), canon, docs))
+    return tasks
+
+
+_SPEC: SignalsSpec | None = None
+
+
+def _start_worker(spec: SignalsSpec) -> None:
+    global _SPEC
+    _SPEC = spec
+
+
+def _read_task(task: Task) -> Part:
+    """A worker's task: its chunk shards read against the documents they cite."""
+    from canon.store import iter_docs
+    from chunk.store import iter_chunks
+
+    assert _SPEC is not None, "a worker reads only after its initializer ran"
+    docs = {d.doc_id: d for path in task.canon_shards for d in iter_docs(path, task.doc_ids)}
+
+    def lookup(chunk: Chunk) -> CanonicalDoc:
+        if chunk.doc_id not in docs:
+            raise ValueError(f"chunk {chunk.id}: no canonical document {chunk.doc_id}")
+        return docs[chunk.doc_id]
+
+    chunks = (c for path in task.chunk_shards for c in iter_chunks(path))
+    return read(chunks, lookup, _SPEC)
+
+
+def compute_parallel(
+    chunk_shards: list[Path], canon_shards: list[Path], spec: SignalsSpec, *, workers: int
+) -> Iterator[dict[str, Any]]:
+    """`compute`, each run of chunk shards read in its own worker (`CLAUDE.md` §5.21).
+
+    ! The same rows as one process: parts come back in shard order and are merged before
+    any scope is resolved (`resolve`).
+    """
+    from runtime.parallel import ordered
+
+    tasks = plan(chunk_shards, canon_shards)
+    parts = ordered(
+        _read_task, tasks, workers=workers, initializer=_start_worker, initargs=(spec,)
+    )
+    return resolve(parts, spec)
 
 
 def _nearest(placed: dict[tuple[str, ...], list[str]], path: tuple[str, ...]) -> list[str]:

@@ -876,3 +876,53 @@ def test_a_chunked_answer_cut_off_is_retried_and_resumed(tmp_path: Path) -> None
     Fetcher(cfr_corpus(tmp_path), opener=opener, sleep=lambda _: None).run()
     assert ranges == ["bytes=7-"]
     assert (tmp_path / "2026/title-2/CFR-2026-title2-vol01.xml").read_bytes() == BODY
+
+
+def test_signals_in_workers_give_the_rows_one_process_does(
+    cfr_file: Path, profile: Any, tmp_path: Path
+) -> None:
+    """! Workers read runs of chunk shards and return parts; scopes are resolved after the
+    parts are merged in shard order (`signals.resolve`). Two copies of the title share every
+    part number, so a scope here spans shards read by different workers."""
+    from canon.store import write_shard
+    from chunk.store import write_chunks
+
+    first = extracted(cfr_file, profile)
+    other = "c" * 64
+    second = first.model_copy(
+        update={
+            "doc_id": f"sha256:{other}",
+            "source": first.source.model_copy(update={"sha256": other}),
+        }
+    )
+    entry = get("markup")
+    chunked = []
+    for doc in (first, second):
+        builder = Builder(
+            doc=doc,
+            chunker=entry.id,
+            version=entry.version,
+            config=ChunkConfig(max_tokens=1024, min_tokens=0),
+            profile=profile,
+        )
+        chunked.append(list(entry.fn(doc, builder)))
+    canon, chunks = tmp_path / "canon", tmp_path / "chunks"
+    canon.mkdir()
+    chunks.mkdir()
+    write_shard([first], str(canon / "part-00000.parquet"))
+    write_shard([second], str(canon / "part-00001.parquet"))
+    # The first title split over two shards (one task), the second in a third (another).
+    half = len(chunked[0]) // 2
+    write_chunks(chunked[0][:half], str(chunks / "part-00000-00000.parquet"))
+    write_chunks(chunked[0][half:], str(chunks / "part-00000-00001.parquet"))
+    write_chunks(chunked[1], str(chunks / "part-00001-00000.parquet"))
+    chunk_shards = sorted(chunks.glob("*.parquet"))
+    canon_shards = sorted(canon.glob("*.parquet"))
+
+    tasks = signals.plan(chunk_shards, canon_shards)
+    assert [len(t.chunk_shards) for t in tasks] == [2, 1]
+    one = list(signals.compute(chunked[0] + chunked[1], [first, second], profile.spec.signals))
+    many = list(
+        signals.compute_parallel(chunk_shards, canon_shards, profile.spec.signals, workers=2)
+    )
+    assert many == one

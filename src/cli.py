@@ -1131,8 +1131,9 @@ def signals_cmd(
     the sidecar; chunks and vectors are never touched.
     """
     from chunk import iter_chunk_shards
-    from enrich.signals import VERSION, compute, write
+    from enrich.signals import VERSION, compute, compute_parallel, write
     from extract.run import iter_canon
+    from runtime.parallel import workers_for
     from runtime.shards import newest_generation
 
     spec = CorpusSpec.find(corpus_id)
@@ -1147,11 +1148,22 @@ def signals_cmd(
         raise typer.Exit(1)
     out_dir = Path(workspace) / "signals" / spec.id / variant / chunk_dir.name
     started = time.time()
-    rows = compute(
-        iter_chunk_shards(workspace, spec.id, variant, chunk_dir.name),
-        iter_canon(workspace, spec.id),
-        profile.spec.signals,
-    )
+    workers = workers_for(spec.chunk.workers)
+    canon_dir = newest_generation(Path(workspace) / "canon" / spec.id)
+    if workers > 1 and canon_dir is not None:
+        # Each run of chunk shards read in its own worker; scopes resolved after.
+        rows = compute_parallel(
+            sorted(chunk_dir.glob("part-*.parquet")),
+            sorted(canon_dir.glob("part-*.parquet")),
+            profile.spec.signals,
+            workers=workers,
+        )
+    else:
+        rows = compute(
+            iter_chunk_shards(workspace, spec.id, variant, chunk_dir.name),
+            iter_canon(workspace, spec.id),
+            profile.spec.signals,
+        )
     report = write(rows, profile.spec.signals, out_dir)
     table = RichTable(show_header=False, box=None)
     table.add_row("signals", f"{out_dir}  [dim]signals@{VERSION} · {profile.ref}[/dim]")
@@ -1400,6 +1412,7 @@ def sparse_cmd(
     finished shards are skipped. `ravel bundle build` picks the result up.
     """
     from enrich.sparse_run import build_sparse, locate_sparse
+    from runtime.parallel import workers_for
     from runtime.shards import newest_generation
 
     spec = CorpusSpec.find(corpus_id)
@@ -1414,7 +1427,12 @@ def sparse_cmd(
         out.print(f"[dim]{phase} {done}/{total}[/dim]")
 
     report = build_sparse(
-        chunk_dir, out_dir, max_features=max_features, on_progress=show, vocab=vocab
+        chunk_dir,
+        out_dir,
+        max_features=max_features,
+        on_progress=show,
+        vocab=vocab,
+        workers=workers_for(spec.chunk.workers),
     )
     table = RichTable(show_header=False, box=None)
     table.add_row("sparse", str(report.directory))

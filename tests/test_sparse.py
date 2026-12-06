@@ -251,3 +251,26 @@ def test_an_artifact_keeps_the_tokeniser_it_was_fitted_with(tmp_path: Path) -> N
     old = Bm25Vectorizer({"pajak": 0}, {"pajak": 1.0}, 1.0, 1, 1, token_pattern=WORDS)
     old.save(tmp_path / "o.json")
     assert Bm25Vectorizer.load(tmp_path / "o.json").token_pattern == WORDS
+
+
+def test_a_fit_and_transform_in_workers_write_what_one_process_does(
+    chunk_dir: Path, tmp_path: Path
+) -> None:
+    """! Each shard counted and transformed in its own worker (`CLAUDE.md` §5.21): the same
+    vocabulary file and the same sparse shards as one process."""
+    build_sparse(chunk_dir, tmp_path / "one", workers=1)
+    build_sparse(chunk_dir, tmp_path / "many", workers=2)
+    one, many = tmp_path / "one", tmp_path / "many"
+    assert (many / VOCAB_NAME).read_bytes() == (one / VOCAB_NAME).read_bytes()
+    for shard in sorted(one.glob("part-*.parquet")):
+        assert pq.read_table(many / shard.name).equals(pq.read_table(shard))
+
+
+def test_terms_tied_at_the_cut_are_kept_by_the_term_itself() -> None:
+    """! `most_common` broke ties in the order a `set` of strings iterated, which changes
+    with each process's hash seed: two fits could keep different terms at the cut."""
+    from collections import Counter
+
+    df = Counter({"zeta": 1, "alpha": 1, "mid": 1, "kept": 3})
+    vectorizer = Bm25Vectorizer.from_counts((df, 3, 9), max_features=3)
+    assert sorted(vectorizer.vocab) == ["alpha", "kept", "mid"]

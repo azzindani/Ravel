@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,7 +33,8 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from enrich.sparse import Bm25Vectorizer
+from enrich.sparse import Bm25Vectorizer, Counts, count
+from runtime.parallel import ordered
 
 __all__ = ["SparseReport", "VOCAB_NAME", "build_sparse", "locate_sparse"]
 
@@ -74,6 +76,44 @@ def _bodies(shards: list[Path]) -> Iterator[str]:
             yield from (text or "" for text in batch.column("body").to_pylist())
 
 
+def _count_shard(shard: str) -> Counts:
+    """A worker's part of the fit: one chunk shard's document frequencies."""
+    return count(_bodies([Path(shard)]))
+
+
+_VECTORIZER: Bm25Vectorizer | None = None
+
+
+def _start_transform(vocab_path: str) -> None:
+    global _VECTORIZER
+    _VECTORIZER = Bm25Vectorizer.load(vocab_path)
+
+
+def _transform_shard(job: tuple[str, str]) -> int:
+    """A worker's part of the transform: one chunk shard into its sparse shard, written to a
+    temporary name and renamed. Returns the rows written."""
+    assert _VECTORIZER is not None, "a worker transforms only after its initializer ran"
+    shard, target = job
+    ids: list[str] = []
+    literals: list[str] = []
+    for batch in pq.ParquetFile(shard).iter_batches(
+        batch_size=BATCH_ROWS, columns=["id", "body"]
+    ):
+        for chunk_id, body in zip(
+            batch.column("id").to_pylist(), batch.column("body").to_pylist(), strict=True
+        ):
+            ids.append(chunk_id)
+            literals.append(_VECTORIZER.to_sparsevec(_VECTORIZER.document(body or "")))
+    tmp = Path(target).with_suffix(".tmp")
+    pq.write_table(
+        pa.table({"chunk_id": ids, "sparse": literals}, schema=SCHEMA),
+        str(tmp),
+        compression="zstd",
+    )
+    os.replace(tmp, target)
+    return len(ids)
+
+
 def build_sparse(
     chunk_dir: Path | str,
     out_dir: Path | str,
@@ -81,6 +121,7 @@ def build_sparse(
     max_features: int = 20_000,
     on_progress: Callable[[str, int, int], None] | None = None,
     vocab: Path | str | None = None,
+    workers: int = 1,
 ) -> SparseReport:
     """Fit (once) and transform every chunk shard of one chunk generation.
 
@@ -112,7 +153,21 @@ def build_sparse(
     else:
         if on_progress:
             on_progress("fit", 0, len(shards))
-        vectorizer = Bm25Vectorizer.fit(_bodies(shards), max_features=max_features)
+        # ! Each shard counted in its own worker, the counts summed in shard order: the
+        # vocabulary one process would fit (`Bm25Vectorizer.from_counts`, `CLAUDE.md` §5.21).
+        df: Counter[str] = Counter()
+        n_docs = total_len = 0
+        for index, (part, n, length) in enumerate(
+            ordered(_count_shard, [str(s) for s in shards], workers=workers)
+        ):
+            df.update(part)
+            n_docs += n
+            total_len += length
+            if on_progress:
+                on_progress("fit", index + 1, len(shards))
+        vectorizer = Bm25Vectorizer.from_counts(
+            (df, n_docs, total_len), max_features=max_features
+        )
         tmp = vocab_path.with_suffix(".tmp")
         vectorizer.save(tmp)
         os.replace(tmp, vocab_path)
@@ -122,31 +177,26 @@ def build_sparse(
     # ! Hashed from the file as written, which is the identity Vera and the manifest check.
     report.vocab_sha256 = Bm25Vectorizer.load(vocab_path).sha256()
 
-    for index, shard in enumerate(shards):
+    jobs = []
+    for shard in shards:
         target = out / shard.name
         if target.exists():
             report.skipped += 1
             report.rows += int(pq.ParquetFile(str(target)).metadata.num_rows)
-            continue
-        ids: list[str] = []
-        literals: list[str] = []
-        for batch in pq.ParquetFile(str(shard)).iter_batches(
-            batch_size=BATCH_ROWS, columns=["id", "body"]
-        ):
-            for chunk_id, body in zip(
-                batch.column("id").to_pylist(), batch.column("body").to_pylist(), strict=True
-            ):
-                ids.append(chunk_id)
-                literals.append(vectorizer.to_sparsevec(vectorizer.document(body or "")))
-        tmp = target.with_suffix(".tmp")
-        pq.write_table(
-            pa.table({"chunk_id": ids, "sparse": literals}, schema=SCHEMA),
-            str(tmp),
-            compression="zstd",
+        else:
+            jobs.append((str(shard), str(target)))
+    # Each shard transformed and written by its own worker; a killed run leaves whole shards.
+    for index, rows in enumerate(
+        ordered(
+            _transform_shard,
+            jobs,
+            workers=workers,
+            initializer=_start_transform,
+            initargs=(str(vocab_path),),
         )
-        os.replace(tmp, target)
+    ):
         report.shards += 1
-        report.rows += len(ids)
+        report.rows += rows
         if on_progress:
-            on_progress("transform", index + 1, len(shards))
+            on_progress("transform", report.skipped + index + 1, len(shards))
     return report

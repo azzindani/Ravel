@@ -90,6 +90,25 @@ def tokenize(text: str, pattern: str = WORDS) -> list[str]:
     return out
 
 
+#: Document frequencies, the number of documents with a token, and their total length.
+Counts = tuple[Counter[str], int, int]
+
+
+def count(docs: Iterable[str]) -> Counts:
+    """What a fit needs from some texts; the counts of two runs of texts add up."""
+    df: Counter[str] = Counter()
+    n_docs = 0
+    total_len = 0
+    for text in docs:
+        toks = tokenize(text, WORDS_CJK)
+        if not toks:
+            continue
+        n_docs += 1
+        total_len += len(toks)
+        df.update(set(toks))
+    return df, n_docs, total_len
+
+
 class Bm25Vectorizer:
     """Fit on a corpus; transform documents and queries into sparse vectors."""
 
@@ -132,22 +151,32 @@ class Bm25Vectorizer:
         per batch instead is the defect in `ABSORPTION.md` §7 — and it does not announce
         itself, because each batch's vectors are perfectly consistent with each other.
         """
-        df: Counter[str] = Counter()
-        n_docs = 0
-        total_len = 0
+        return cls.from_counts(count(docs), max_features=max_features, k1=k1, b=b)
 
-        for text in docs:
-            toks = tokenize(text, WORDS_CJK)
-            if not toks:
-                continue
-            n_docs += 1
-            total_len += len(toks)
-            df.update(set(toks))
+    @classmethod
+    def from_counts(
+        cls,
+        counts: Counts,
+        *,
+        max_features: int = 20_000,
+        k1: float = K1,
+        b: float = B,
+    ) -> Bm25Vectorizer:
+        """The vocabulary and IDF from document frequencies, however they were counted:
+        over the corpus in one pass, or summed over shards counted apart (`sparse_run`).
 
-        # Top terms by document frequency, then sorted alphabetically so index assignment
-        # is deterministic across runs — a vocabulary whose indices shift between runs
-        # produces vectors that cannot be compared with the previous build's.
-        keep = sorted(t for t, _ in df.most_common(max_features))
+        ! The cut at `max_features` is by frequency, then by the term itself. It was
+        `Counter.most_common`, whose ties fall in the order the terms were first counted,
+        which came from iterating a `set` of strings: that order changes with each
+        process's hash seed, so two fits of one corpus could keep different terms at the
+        cut. Now any number of processes, in any run, keep the same ones.
+        """
+        df, n_docs, total_len = counts
+        ranked = sorted(df.items(), key=lambda kv: (-kv[1], kv[0]))[:max_features]
+        # Then sorted alphabetically so index assignment is deterministic across runs — a
+        # vocabulary whose indices shift between runs produces vectors that cannot be
+        # compared with the previous build's.
+        keep = sorted(t for t, _ in ranked)
         vocab = {t: i for i, t in enumerate(keep)}
         idf = {t: math.log(1.0 + (n_docs - df[t] + 0.5) / (df[t] + 0.5)) for t in keep}
         avgdl = total_len / n_docs if n_docs else 0.0
