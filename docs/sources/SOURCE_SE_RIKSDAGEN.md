@@ -47,6 +47,8 @@ the dialect's `document`:
   the page layout of a scan (`<div class="sida">` of positioned blocks), which a committee
   report of 1972 filed as `html-ec` has. Its OCR errors (`regeringsprotokoilet`) would be
   embedded as text.
+  A document never converted is left out too: its title and `[konvertering pågår]`
+  ("conversion in progress"), EU memoranda filed as `base64` (`H606FPM1`, 2019).
 
 The HTML has four forms: a PDF converted to positioned paragraphs (`html-ec`, BCL
 easyConverter), a Word export (`html`), lines (`text/tml`), and the 1990s snabbprotokoll in

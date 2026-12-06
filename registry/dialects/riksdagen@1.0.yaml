@@ -37,6 +37,9 @@ document:
     htmlformat: '(?i)skanning.*'
     'html//div[@class="brask"]': '(?is).*inskannat.*'
     'html//div[@class="sida"]': '(?s).*'
+    # A document whose text was never converted states its title and `[konvertering pågår]`
+    # ("conversion in progress"): EU memoranda filed as `base64`, 2018-2021. No text.
+    html: '(?s).{0,400}\[konvertering pågår\]\s*'
   # A document filed with its metadata and no text (an answer not yet given) states none.
   empty_when_bare: [html]
 

@@ -103,9 +103,14 @@ def test_the_html_inside_is_read_and_cited_by_type_session_and_number(tmp_path: 
             '<div class="dok"><div class="sida"><div class="block"><p>KU 1972: 32'
             "</p></div></div></div>",
         ),
+        # Never converted: a title and a placeholder, no text.
+        (
+            "base64",
+            "<h1>Förordning om fiskemöjligheter i Östersjön 2019</h1>\n[konvertering pågår]",
+        ),
     ],
 )
-def test_a_scan_read_by_ocr_is_left_out(tmp_path: Path, fmt: str, body: str) -> None:
+def test_a_scan_or_a_placeholder_is_left_out(tmp_path: Path, fmt: str, body: str) -> None:
     with pytest.raises(ExtractionEmpty, match="left out"):
         _chunks(tmp_path, _dokument(body, fmt=fmt))
 
