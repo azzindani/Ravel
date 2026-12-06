@@ -83,6 +83,12 @@ published:
     files:
       registry/dialects/ris@1.0.yaml: 94447f22dbd7270c1ad7bca311ede96bbdb700293a67d795008d07a817768ddf
       registry/profiles/at_ris@1.0.yaml: 77ff963fd805b5c0d9304cd47d61dbceada2ca8dddef3ef681f800054d550ded
+  # Published 2026-12-06 with vectors (data commit 827baa3).
+  - dataset: Azzindani/FR_AGREEMENTS_2611
+    commit: 827baa3
+    files:
+      registry/dialects/kali@1.0.yaml: be816c0c07a04eca75f510a2626bfaa548c2305fa3cb87058694539565cd5a2b
+      registry/profiles/fr_kali@1.0.yaml: 1a465edfc631e2e650f7618aa22ba1fa38cd4b193ccfb1d795434677b23c10a5
   # Republished 2026-12-05 with vectors, rebuilt to the standard (revision 4).
   - dataset: Azzindani/ID_REG_RAG_2611
     commit: 2a446e5
