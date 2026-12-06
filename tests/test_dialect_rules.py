@@ -54,3 +54,41 @@ def test_identifier_templates_are_tried_in_order() -> None:
     assert MarkupIdentity.render(first, plain) is None
     assert MarkupIdentity.render(second, plain) == "§ 7 BGB"
     assert markup.templates("law") == ["{law.number}"] and markup.templates("part") == []
+
+
+def test_a_fact_is_recorded_as_values_maps_it_and_valid_admits_it() -> None:
+    """JADE spells one court three ways and files every decision `Texte`; CAPP dates a
+    decision of 2011 `0201-04-04` (`fr_juri@1.0`)."""
+    markup = MarkupIdentity(
+        scope="decision",
+        facts={"enacting_body": "{d.court}", "regulation_type": "{d.nature}"},
+        values={
+            "enacting_body": {"CAA de MARSEILLE": "Cour administrative d'appel de Marseille"},
+            "regulation_type": {"Texte": ""},
+        },
+        valid={"effective_date": r"(?:1[789]\d\d|20\d\d)-\d\d-\d\d"},
+    )
+    court = "Cour administrative d'appel de Marseille"
+    assert markup.fact("enacting_body", "CAA de MARSEILLE") == court
+    assert markup.fact("enacting_body", "Cour de cassation") == "Cour de cassation"
+    assert markup.fact("regulation_type", "Texte") is None
+    assert markup.fact("regulation_type", "ARRET") == "ARRET"
+    assert markup.fact("effective_date", "0201-04-04") is None
+    assert markup.fact("effective_date", "2011-04-04") == "2011-04-04"
+    assert markup.fact("year", None) is None
+
+
+def test_values_and_valid_are_left_out_of_the_dump_so_no_profile_hash_moves() -> None:
+    dumped = MarkupIdentity(scope="x", facts={"year": "{x.year}"}).model_dump(mode="json")
+    assert not {"values", "valid"} & set(dumped)
+
+
+def test_fr_juri_records_one_name_per_court() -> None:
+    markup = default_registry().get("fr_juri@1.0").spec.identity.markup
+    assert markup is not None
+    names = {
+        markup.fact("enacting_body", raw)
+        for raw in ("CAA de MARSEILLE", "Cour Administrative d'Appel de Marseille")
+    }
+    assert names == {"Cour administrative d'appel de Marseille"}
+    assert markup.fact("enacting_body", "Conseil d'Etat") == "Conseil d'État"

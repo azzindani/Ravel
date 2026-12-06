@@ -1,0 +1,130 @@
+id: fr_juri
+version: "1.0"
+title: France's case law (DILA JADE, CASS, CAPP, INCA, CONSTIT)
+description: >
+  One French court decision per file, from the DILA open-data dumps, read by the `xml`
+  extractor in the `juri_dila` dialect and chunked by `markup`
+  (docs/sources/SOURCE_FR_JURI.md). A decision is one unit; a long one splits into
+  `part n of m` on its own lines. Identity is the decision as Légifrance cites it
+  (`Cour de cassation, criminelle, Chambre criminelle, 9 juin 2026, 24-85.090, Publié au
+  bulletin`), which names the court, the date and the number.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<TEXTE_JURI_', '<META_JURI>', '<BLOC_TEXTUEL>']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [juri_dila@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: decision, level: 1, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: decision
+    facts:
+      # `ARRET`, `Texte`, `DC`, … as the collection files it.
+      regulation_type: "{decision.nature}"
+      # `24-85090`, `25MA01404`, `63-23`.
+      regulation_number: "{decision.number}"
+      about: "{decision.name}"
+      year: "{decision.year}"
+      effective_date: "{decision.date}"
+      enacting_body: "{decision.court}"
+    # ! One court, one name. JADE states a court as each of its sources wrote it: 22 courts
+    # under two to five spellings (`CAA de MARSEILLE` 22,671 decisions, `Cour Administrative
+    # d'Appel de Marseille` 24,318, `Cour administrative d'appel de Marseille` 10,900).
+    # Each is recorded as Légifrance names it in its titles. Counted 2026-12-06 over 1.03M
+    # decisions (SOURCE_FR_JURI.md §6).
+    values:
+      enacting_body:
+        "Conseil d'Etat": "Conseil d'État"
+        "CAA de BORDEAUX": "Cour administrative d'appel de Bordeaux"
+        "CAA de Bordeaux": "Cour administrative d'appel de Bordeaux"
+        "Cour Administrative d'Appel de Bordeaux": "Cour administrative d'appel de Bordeaux"
+        "CAA de DOUAI": "Cour administrative d'appel de Douai"
+        "CAA de LYON": "Cour administrative d'appel de Lyon"
+        "CAA de Lyon": "Cour administrative d'appel de Lyon"
+        "COUR ADMINISTRATIVE D'APPEL DE LYON": "Cour administrative d'appel de Lyon"
+        "CAA de MARSEILLE": "Cour administrative d'appel de Marseille"
+        "Cour Administrative d'Appel de Marseille": "Cour administrative d'appel de Marseille"
+        "CAA de NANCY": "Cour administrative d'appel de Nancy"
+        "CAA de Nancy": "Cour administrative d'appel de Nancy"
+        "Cour Administrative d'Appel de Nancy": "Cour administrative d'appel de Nancy"
+        "COUR ADMINISTRATIVE D'APPEL DE NANCY": "Cour administrative d'appel de Nancy"
+        "CAA de NANTES": "Cour administrative d'appel de Nantes"
+        "CAA de Nantes": "Cour administrative d'appel de Nantes"
+        "Cour Administrative d'Appel de Nantes": "Cour administrative d'appel de Nantes"
+        "CAA de PARIS": "Cour administrative d'appel de Paris"
+        "Cour Administrative d'Appel de Paris": "Cour administrative d'appel de Paris"
+        "CAA de TOULOUSE": "Cour administrative d'appel de Toulouse"
+        "cour administrative d'appel de Toulouse": "Cour administrative d'appel de Toulouse"
+        "CAA de VERSAILLES": "Cour administrative d'appel de Versailles"
+        "Cour Administrative d'Appel de Versailles": "Cour administrative d'appel de Versailles"
+        "Tribunal Administratif d'Amiens": "Tribunal administratif d'Amiens"
+        "Tribunal Administratif de Caen": "Tribunal administratif de Caen"
+        "Tribunal Administratif de Limoges": "Tribunal administratif de Limoges"
+        "Tribunal Administratif de Marseille": "Tribunal administratif de Marseille"
+        "Tribunal Administratif de Nantes": "Tribunal administratif de Nantes"
+        "Tribunal Administratif d'Orléans": "Tribunal administratif d'Orléans"
+        "Tribunal Administratif de Paris": "Tribunal administratif de Paris"
+        "Tribunal des Conflits": "Tribunal des conflits"
+        "Cour d'appel de Noumea": "Cour d'appel de Nouméa"
+        "Conseil de prud'Hommes d'Annonay": "Conseil de prud'hommes d'Annonay"
+        "Conseil de prud'Hommes de Bar-le-Duc": "Conseil de prud'hommes de Bar-le-Duc"
+        "Conseil de prud'Hommes de Pau": "Conseil de prud'hommes de Pau"
+      # JADE files every decision `Texte`: a placeholder, ✗ a kind. Its kind (décision,
+      # arrêt, jugement, ordonnance) is stated nowhere in the file, so none is recorded.
+      regulation_type:
+        "Texte": ""
+    # A date the source got wrong is left out, ✗ guessed at: CAPP dates decisions of 2011
+    # `0201-04-04` (`Cour d'appel de Pau, 4 avril 2011, 11/00221`), 8 decisions. The
+    # oldest decision filed is of the Cour de cassation, 1800s.
+    valid:
+      year: '1[789]\d\d|20\d\d'
+      effective_date: '(?:1[789]\d\d|20\d\d)-\d\d-\d\d'
+    identifier:
+      # The ECLI, unique by construction (`ECLI:FR:CCASS:2026:CR00812`); else the decision
+      # as Légifrance cites it; else its id. ! A Conseil constitutionnel title is the law it
+      # judged (`Loi relative à …`), repeated across decisions: 1,902 repeats in the trial.
+      decision: ["{decision.ecli}", "{decision.name}", "{decision.legifrance}"]
+
+pipeline:
+  chunk:
+    chunker: markup
+    # A decision splits into `part n of m` on its own lines. The budget is the standard's,
+    # in the embedder's own tokens (docs/pipeline/STANDARD.md §2).
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: Cour de cassation, criminelle, Chambre criminelle, 9 juin 2026, 24-85.090, Publié au bulletin
+    #   Location: Cour de cassation, criminelle, … 24-85.090, Publié au bulletin
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Articles of a code or text cited: `article L. 761-1 du code de justice administrative`,
+    # `articles 1240 et 1241 du code civil`.
+    code_references:
+      - {pattern: '(?i)(?P<ref>articles?\s+(?:[LRDA]\.?\s*)?\d+(?:-\d+)*(?:\s+(?:et|à)\s+(?:[LRDA]\.?\s*)?\d+(?:-\d+)*)?\s+du\s+code\s+(?:de\s+(?:la\s+|l[''’])?|des\s+|du\s+)?[a-zéèêàç'' -]{3,40}?)(?=[\s,;.)]|$)', format: '{ref}'}
+    # Texts cited by number: `loi n° 2016-1088`, `décret n° 2019-1333`, `ordonnance n° 58-1270`.
+    text_references:
+      - {pattern: '(?i)(?P<ref>(?:loi(?:\s+organique)?|décret|ordonnance|arrêté)\s+n[°o]\s*\d{2,4}-\d+)', format: '{ref}'}
+    # Decisions cited by case number: `n° 18-24.256`, `n° 453210`.
+    decision_references:
+      - {pattern: '(?i)\bn[°o]\s*(?P<ref>\d{2}-\d{2}\.\d{3}|\d{6})\b', format: 'n° {ref}'}

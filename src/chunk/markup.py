@@ -149,7 +149,10 @@ def _facts(
     key = scope.id if scope is not None else ""
     if key in cache:
         return cache[key]
-    values = {name: MarkupIdentity.render(t, in_force) for name, t in markup.facts.items()}
+    values = {
+        name: markup.fact(name, MarkupIdentity.render(t, in_force))
+        for name, t in markup.facts.items()
+    }
     year = values.get("year")
     facts = Facts(
         regulation_type=values.get("regulation_type"),

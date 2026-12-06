@@ -198,12 +198,36 @@ class MarkupIdentity(Base):
     tried in order and the first template that fills is the citation: `Art 97 § 1 AOEG 1977`
     where the provision states the article it is inside, `§ 7 BGB` where it does not."""
 
+    values: dict[str, dict[str, str]] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    """`Facts` field -> {a value as the source states it: the value recorded}; an empty one
+    records none. One court, several spellings: JADE states the Marseille court of appeal
+    as `CAA de MARSEILLE`, `Cour Administrative d'Appel de Marseille` and `Cour
+    administrative d'appel de Marseille`. A value not listed is kept as stated. ! Left out
+    of the dump while empty: no other profile's hash moves."""
+    valid: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    """`Facts` field -> a regex its value must fully match, or the field records none: a
+    value the source got wrong is left out, ✗ guessed at (CAPP dates a decision of 4 April
+    2011 `0201-04-04`). Applied after `values`. ! Left out of the dump while empty."""
+
     @model_validator(mode="after")
     def _known_fields(self) -> Self:
-        unknown = set(self.facts) - _FACT_FIELDS
+        unknown = (set(self.facts) | set(self.values) | set(self.valid)) - _FACT_FIELDS
         if unknown:
-            raise ValueError(f"identity.markup.facts: unknown fields {sorted(unknown)}")
+            raise ValueError(f"identity.markup: unknown fact fields {sorted(unknown)}")
+        for name, pattern in self.valid.items():
+            try:
+                re.compile(pattern)
+            except re.error as e:
+                raise ValueError(f"identity.markup.valid.{name}: {e}") from e
         return self
+
+    def fact(self, name: str, value: str | None) -> str | None:
+        """A rendered fact, as `values` records it and `valid` admits it."""
+        if value is not None and name in self.values:
+            value = self.values[name].get(value, value) or None
+        if value is not None and name in self.valid:
+            value = value if re.fullmatch(self.valid[name], value) else None
+        return value
 
     @staticmethod
     def render(template: str, in_force: dict[str, dict[str, Any]]) -> str | None:

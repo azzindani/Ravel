@@ -1,0 +1,96 @@
+id: juri_dila
+version: "1.0"
+title: DILA case-law XML (JADE, CASS, CAPP, INCA, CONSTIT; the decisions behind Légifrance)
+description: >
+  One French court decision per file, from the DILA open-data dumps
+  (docs/sources/SOURCE_FR_JURI.md). The root names the order of courts:
+  `TEXTE_JURI_JUDI` (Cour de cassation, courts of appeal), `TEXTE_JURI_ADMIN` (Conseil
+  d'État, administrative courts) or `TEXTE_JURI_CONSTIT` (Conseil constitutionnel). `META`
+  states the decision: its title as Légifrance cites it (`Cour de cassation, criminelle,
+  Chambre criminelle, 9 juin 2026, 24-85.090, Publié au bulletin`), court, date, number,
+  outcome and, where given, ECLI. `TEXTE/BLOC_TEXTUEL/CONTENU` is the decision, one block
+  whose lines are `<br/>`; `SOMMAIRE` holds the publisher's abstracts (`SCT`, the
+  classification; `ANA`, the analysis) and `CITATION_JP` the decisions it is compared with.
+  Read by the `xml` extractor; an element not named here is still read for its text and
+  named in `extraction.warnings`.
+
+document:
+  detect: {root: '^TEXTE_JURI_(?:JUDI|ADMIN|CONSTIT)$'}
+  # `2026-06-09`: the day of the decision.
+  date: ['META/META_SPEC/META_JURI/DATE_DEC']
+  dated_unit: decision
+
+units:
+  tags:
+    TEXTE_JURI_JUDI: decision
+    TEXTE_JURI_ADMIN: decision
+    TEXTE_JURI_CONSTIT: decision
+  attrs:
+    decision:
+      # `Cour de cassation`, `CAA de MARSEILLE`, `Conseil d'État`, `Conseil constitutionnel`.
+      court: ['META/META_SPEC/META_JURI/JURIDICTION']
+      # `25MA01404`, `63-23`; a Cour de cassation decision states its case numbers apart.
+      number:
+        - 'META/META_SPEC/META_JURI/NUMERO'
+        - 'META/META_SPEC/META_JURI_JUDI/NUMEROS_AFFAIRES/NUMERO_AFFAIRE'
+      # `Cassation`, `Rejet`, `Conformité`.
+      solution: ['META/META_SPEC/META_JURI/SOLUTION']
+      # `ARRET`, `Texte`, `DC`: the kind of decision as the collection files it.
+      nature: ['META/META_COMMUN/NATURE']
+      # `JURITEXT000054256224`: Légifrance's own id of the decision.
+      legifrance: ['META/META_COMMUN/ID']
+      ecli:
+        - 'META/META_SPEC/META_JURI_JUDI/ECLI'
+        - 'META/META_SPEC/META_JURI_ADMIN/ECLI'
+        - 'META/META_SPEC/META_JURI_CONSTIT/ECLI'
+
+headings:
+  default:
+    first: []
+  # The title as Légifrance cites the decision, read in place (`META` is skipped).
+  decision:
+    path: ['META/META_SPEC/META_JURI/TITRE']
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [META, LIENS]
+
+graphics: [img]
+
+leaves: [p, li, h1, h2, h3, h4, h5, h6, caption, dt, dd]
+
+containers:
+  TEXTE: ""
+  BLOC_TEXTUEL: ""
+  CONTENU: ""
+  # The publisher's abstracts: the classification (`SCT`) and the analysis (`ANA`).
+  SOMMAIRE: summary
+  SCT: summary
+  ANA: summary
+  # Decisions it is compared with (`Comp. Cass. civ. 3, 5 mars 2020, n° 18-…`).
+  CITATION_JP: citation
+  # The referral to the Conseil constitutionnel, and the government's observations.
+  SAISINES: referral
+  OBSERVATIONS: observations
+  div: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  dl: ""
+  center: ""
+
+inline: [br, b, i, u, em, strong, sup, sub, span, font, a, s, strike, small, big, tt, code]
+
+text:
+  superscript: [sup]
+  # `<br/>` ends a paragraph inside a decision: its lines are paragraphs, so a long
+  # judgment splits on them instead of as one block.
+  split_at: [br]
+
+label:
+  tags: []
+
+tables:
+  elements: {table: html}

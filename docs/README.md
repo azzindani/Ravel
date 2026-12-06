@@ -61,6 +61,7 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`SOURCE_DE_GII.md`](sources/SOURCE_DE_GII.md) | `de_gii`: Germany's federal laws, gesetze-im-internet | `DE_LAWS_2611` |
 | [`SOURCE_FR_LEGI.md`](sources/SOURCE_FR_LEGI.md) | `fr_legi`: France's codes, laws and decrees in force, DILA LEGI | `FR_LAWS_2611` |
 | [`SOURCE_FR_KALI.md`](sources/SOURCE_FR_KALI.md) | `fr_kali`: France's collective labour agreements in force, DILA KALI | `FR_AGREEMENTS_2611` |
+| [`SOURCE_FR_JURI.md`](sources/SOURCE_FR_JURI.md) | `fr_juri`: France's case law (Conseil d'État and administrative courts, Cour de cassation, courts of appeal, Conseil constitutionnel), DILA JADE · CASS · INCA · CAPP · CONSTIT | building |
 | [`SOURCE_EU_LEX.md`](sources/SOURCE_EU_LEX.md) | `eu_lex`: EU acts in force, Formex via the Cellar | `EU_LAWS_2611` |
 | [`SOURCE_ES_BOE.md`](sources/SOURCE_ES_BOE.md) | `es_boe`: Spain's consolidated laws, state and regional, BOE open-data API | `ES_LAWS_2611` |
 | [`SOURCE_NO_LOVDATA.md`](sources/SOURCE_NO_LOVDATA.md) | `no_lovdata`: Norway's laws and central regulations in force, Lovdata public data | `NO_LAWS_2612` |
