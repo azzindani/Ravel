@@ -143,7 +143,17 @@ minutes.
 
 ## 6. Trial on the samples
 
-Extract and chunk the probe files with a scratch script (`extract → Structurer → markup`).
+Extract and chunk a sample with the build's own code, writing nothing:
+
+```bash
+ravel trial <id> --n 40                 # random files from the snapshot (or include globs)
+ravel trial <id> --grep 'VIGUEUR' --n 20 # only files whose text matches, e.g. texts in force
+```
+
+It prints sampled / extracted / empty / failed, warnings tallied by kind, identifier
+coverage, identifiers that name more than one heading path, chunks over budget, and the
+first chunks of one document. Exits 1 when nothing extracts: a glob that matches no file
+or a dialect that reads nothing fails here, ✗ an hour into the build (KALI, 2026-12-06).
 Read the output before going on:
 
 - `extraction.warnings`: no unknown element.
@@ -195,6 +205,9 @@ One workspace per snapshot. Sources are read-only and never in git.
 - **Signal coverage** per column (the share of chunks with a value), with the reason for any
   surprisingly low one.
 
+`ravel bundle stats <bundle>` prints the chunk, token and fill-rate numbers above (and the
+ones a dataset card states) from the sealed bundle.
+
 ## 11. Document it: `docs/SOURCE_<ID>.md`
 
 Write it in this order: the source (with licence and official status), fetch, extract (a
@@ -218,6 +231,13 @@ The card then states the model and revision, the exact text that was embedded (t
 `derive.embed_text` template), and the query instruction. Re-embed a few rows from that
 template and check that cosine is 1.0 before upload: it proves the card's recipe is the one
 the vectors were made with (`CA_LAWS_2611`, 2026-11-22: five rows, 1.0000).
+
+```bash
+ravel bundle recheck <bundle> --corpus <id> --base-url http://localhost:8000/v1 --rows 8
+```
+
+re-embeds random rows from the bundle's profile and exits 1 below cosine 0.999
+(`AT_LAWS_2612`, 2026-12-06: six rows, 1.00000).
 
 Write the dataset card in `datasets/<NAME>.md` (`datasets/README.md`), then
 `ravel publish <id> -w $W --repo Azzindani/<NAME>` exports, puts the card beside the data

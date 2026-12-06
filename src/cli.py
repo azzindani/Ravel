@@ -376,6 +376,69 @@ def extract(
         raise typer.Exit(1)
 
 
+@app.command(name="trial")
+def trial_cmd(
+    corpus_id: CorpusArg,
+    n: Annotated[int, typer.Option("--n", help="Files to sample.")] = 40,
+    seed: Annotated[int, typer.Option("--seed")] = 7,
+    grep: Annotated[
+        str | None,
+        typer.Option("--grep", help="Only files whose text matches this regex."),
+    ] = None,
+    show: Annotated[
+        int, typer.Option("--show", help="Chunks of the first document to print.")
+    ] = 6,
+) -> None:
+    """Extract and chunk a sample of a corpus as the build would, writing nothing.
+
+    The check before a full build (`ADDING_A_SOURCE.md` §6): failures, empties, unknown
+    elements, identifier coverage, identifiers naming more than one place, chunks over
+    budget. Exits 1 when no sampled file yields a document.
+    """
+    from extract.trial import sample_paths, trial
+
+    spec = CorpusSpec.find(corpus_id)
+    paths = sample_paths(spec, n, seed=seed, grep=grep)
+    if not paths:
+        err.print(f"[red]no source file of {spec.id} matches its include globs[/red]")
+        raise typer.Exit(1)
+    report = trial(spec, paths, show=show)
+
+    summary = RichTable(show_header=False, box=None)
+    summary.add_row("corpus", spec.id)
+    summary.add_row("sampled", f"{report.files:,}")
+    summary.add_row("extracted", f"[bold]{report.extracted:,}[/bold]")
+    summary.add_row("empty", f"{len(report.empty):,}")
+    summary.add_row("failed", f"{len(report.failed):,}")
+    summary.add_row("deferred", f"{len(report.deferred):,}")
+    summary.add_row("chunks", f"{report.chunks:,}")
+    if report.chunks:
+        summary.add_row("identifier", f"{report.with_identifier / report.chunks:.1%} of chunks")
+    summary.add_row("over budget", f"{report.over_budget:,}  (max {report.max_tokens:,})")
+    summary.add_row("shared ids", f"{len(report.shared):,}  [dim]one id, several places[/dim]")
+    out.print(summary)
+
+    for title, rows in (
+        ("empty", report.empty),
+        ("failed", report.failed),
+        ("deferred", report.deferred),
+    ):
+        for name, reason in rows[:5]:
+            err.print(f"[yellow]{title}[/yellow] {reason or name}")
+    for warning, count in report.warnings.most_common(10):
+        err.print(f"[yellow]warning x{count}[/yellow] {warning}")
+    for identifier, places in list(report.shared.items())[:5]:
+        err.print(f"[yellow]shared[/yellow] {identifier}: {' | '.join(sorted(places)[:3])}")
+    for chunk in report.first:
+        out.print(
+            f"[dim]{chunk.token_count:>5} tok[/dim]  [bold]{chunk.identifier or '-'}[/bold]"
+            f"  {chunk.heading_path or ''}"
+        )
+        out.print(f"       {chunk.body[:160]!r}")
+    if not report.extracted:
+        raise typer.Exit(1)
+
+
 @app.command(name="chunk")
 def chunk_cmd(
     corpus_id: CorpusArg,
@@ -2500,41 +2563,11 @@ def bundle_delta(
     out.print(summary)
 
 
-@bundle_app.command("relabel")
-def bundle_relabel(
-    source: Annotated[Path, typer.Argument(help="The sealed bundle to relabel.")],
-    target: Annotated[Path, typer.Option("--out", help="A new directory for the result.")],
-    corpus_id: Annotated[str, typer.Option("--corpus", help="Corpus whose embedder to use.")],
-    profile_ref: Annotated[
-        str | None, typer.Option("--profile", help="Profile ref; default: newest of its id.")
-    ] = None,
-    dry_run: Annotated[bool, typer.Option("--dry-run", help="Count, write nothing.")] = False,
-    base_url: Annotated[
-        str,
-        typer.Option(
-            "--base-url",
-            help="Re-embed through this OpenAI-compatible endpoint (vLLM, TEI) instead of the "
-            "corpus's backend. The stored-vector check still decides whether it may.",
-        ),
-    ] = "",
-    api_key_env: Annotated[str, typer.Option("--api-key-env")] = "EMBED_API_KEY",
-) -> None:
-    """Apply a newer profile's text label rules to a built bundle; re-embed only what changed.
-
-    Refuses an embedder that does not reproduce the bundle's stored vectors.
-    """
-    from bundle.relabel import RelabelError, plan_relabel, relabel_bundle
-    from bundle.writer import read_bundle
+def _bundle_embed(corpus_id: str, base_url: str, api_key_env: str):  # type: ignore[no-untyped-def]
+    """The corpus's document embedder as `texts -> float32[n, dim]`, longest first in
+    batches of 16; through `base_url` (vLLM, TEI) when one is given."""
     from embed import build_embedder
-    from spec import default_registry
 
-    document = read_bundle(source)
-    registry = default_registry()
-    profile = registry.get(profile_ref or str(document["profile_ref"]).split("@")[0])
-    if dry_run:
-        changes = plan_relabel(source, profile)
-        out.print(f"{len(changes):,} chunks would be relabelled by {profile.ref}")
-        return
     cfg = CorpusSpec.find(corpus_id).embed
     if cfg is None:
         err.print(f"[red]{corpus_id} has no embed section[/red]")
@@ -2560,6 +2593,111 @@ def bundle_relabel(
             idx = order[b : b + 16]
             res[idx] = embedder.embed_documents([texts[i] for i in idx])
         return res
+
+    return embed
+
+
+@bundle_app.command("stats")
+def bundle_stats_cmd(path: BundleArg) -> None:
+    """The numbers a dataset card states: chunks, tokens, fill rates, units, years."""
+    from bundle.stats import bundle_stats
+
+    s = bundle_stats(path)
+    table = RichTable(show_header=False, box=None)
+    table.add_row("chunks", f"{s.chunks:,}  [dim]{s.shards} shards[/dim]")
+    table.add_row("documents", f"{s.docs:,}")
+    table.add_row("identifiers", f"{s.identifiers:,} distinct")
+    table.add_row("tokens", f"{s.tokens:,}")
+    table.add_row(
+        "per chunk", f"median {s.median:,} · p90 {s.p90:,} · p99 {s.p99:,} · max {s.max:,}"
+    )
+    table.add_row("over 4,096", f"{s.over_4096:,}  [dim]over 8,192: {s.over_8192:,}[/dim]")
+    table.add_row("split parts", f"{s.split_parts:,}")
+    if s.years:
+        table.add_row("years", f"{s.years[0]}-{s.years[1]}")
+    for column, rate in s.filled.items():
+        table.add_row(f"filled {column}", f"{rate:.1%}")
+    for title, top in (
+        ("regulation_type", s.regulation_type),
+        ("unit", s.units),
+        ("kind", s.kinds),
+    ):
+        if top:
+            table.add_row(title, " · ".join(f"{k} {v:,}" for k, v in top))
+    out.print(table)
+
+
+@bundle_app.command("recheck")
+def bundle_recheck(
+    path: BundleArg,
+    corpus_id: Annotated[str, typer.Option("--corpus", help="Corpus whose embedder to use.")],
+    rows: Annotated[int, typer.Option("--rows", help="Random chunks to re-embed.")] = 8,
+    seed: Annotated[int, typer.Option("--seed")] = 11,
+    base_url: Annotated[
+        str, typer.Option("--base-url", help="Embed through this OpenAI-compatible endpoint.")
+    ] = "",
+    api_key_env: Annotated[str, typer.Option("--api-key-env")] = "EMBED_API_KEY",
+) -> None:
+    """Re-embed random chunks from the profile's text recipe; compare with stored vectors.
+
+    The check before a card is published (`ADDING_A_SOURCE.md` §12). Exits 1 below the
+    cosine the relabel check demands, or when no sampled chunk has a stored vector.
+    """
+    from bundle.stats import REPRODUCE, recheck_bundle
+    from bundle.writer import read_bundle
+    from spec import default_registry
+
+    document = read_bundle(path)
+    profile = default_registry().get(str(document["profile_ref"]))
+    found = recheck_bundle(
+        path, profile, _bundle_embed(corpus_id, base_url, api_key_env), rows=rows, seed=seed
+    )
+    for _id, identifier, cos in found.rows:
+        colour = "green" if cos >= REPRODUCE else "red"
+        out.print(f"[{colour}]{cos:.5f}[/{colour}]  {identifier}")
+    if not found.ok:
+        err.print(
+            f"[red]lowest cosine {found.lowest:.5f} < {REPRODUCE}, or nothing checked[/red]"
+        )
+        raise typer.Exit(1)
+    out.print(f"{len(found.rows)} rows reproduce, lowest cosine {found.lowest:.5f}")
+
+
+@bundle_app.command("relabel")
+def bundle_relabel(
+    source: Annotated[Path, typer.Argument(help="The sealed bundle to relabel.")],
+    target: Annotated[Path, typer.Option("--out", help="A new directory for the result.")],
+    corpus_id: Annotated[str, typer.Option("--corpus", help="Corpus whose embedder to use.")],
+    profile_ref: Annotated[
+        str | None, typer.Option("--profile", help="Profile ref; default: newest of its id.")
+    ] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Count, write nothing.")] = False,
+    base_url: Annotated[
+        str,
+        typer.Option(
+            "--base-url",
+            help="Re-embed through this OpenAI-compatible endpoint (vLLM, TEI) instead of the "
+            "corpus's backend. The stored-vector check still decides whether it may.",
+        ),
+    ] = "",
+    api_key_env: Annotated[str, typer.Option("--api-key-env")] = "EMBED_API_KEY",
+) -> None:
+    """Apply a newer profile's text label rules to a built bundle; re-embed only what changed.
+
+    Refuses an embedder that does not reproduce the bundle's stored vectors.
+    """
+    from bundle.relabel import RelabelError, plan_relabel, relabel_bundle
+    from bundle.writer import read_bundle
+    from spec import default_registry
+
+    document = read_bundle(source)
+    registry = default_registry()
+    profile = registry.get(profile_ref or str(document["profile_ref"]).split("@")[0])
+    if dry_run:
+        changes = plan_relabel(source, profile)
+        out.print(f"{len(changes):,} chunks would be relabelled by {profile.ref}")
+        return
+    embed = _bundle_embed(corpus_id, base_url, api_key_env)
 
     try:
         report = relabel_bundle(source, target, profile, embed, on_note=err.print)
