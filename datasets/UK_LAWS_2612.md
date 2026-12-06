@@ -29,6 +29,52 @@ configs:
 
 # UK Public General Acts in force (legislation.gov.uk), snapshot 2026-12-04
 
+## At a glance
+
+Every UK Public General Act (Act of the Westminster Parliament) in force, 1801 to 2026, at its latest revision.
+
+| | |
+|---|---|
+| **kind of material** | Legislation (primary). **No court decisions or case law** |
+| **jurisdiction** | United Kingdom (Westminster Acts, with their own extents) |
+| **language** | English |
+| **as of** | 2026-12-04 |
+| **size** | 250,244 passages from 3,470 Acts |
+| **one row is** | one section or schedule paragraph, or one part of a long one, with its citation (`Equality Act 2010 s. 13`), its place in the text, a link to the source file and its embedding |
+| **official text?** | No. The revised text of the Statute Law Database, as legislation.gov.uk publishes it |
+| **licence** | Open Government Licence v3.0 |
+| **source** | The National Archives, legislation.gov.uk |
+
+**What is not in it**
+
+- Court decisions, judgments or case law of any court.
+- Statutory instruments (secondary legislation), Local and Private Acts.
+- Acts of the Scottish Parliament, the Senedd and the Northern Ireland Assembly.
+
+**What you can use it for**
+
+- **Search the law by meaning.** Every row already carries its embedding, so a semantic
+  search or a retrieval-augmented (RAG) assistant needs no embedding run over the corpus:
+  only the questions go through the model (see *Use* below).
+- **Answer with a citation a reader can check.** Each passage names its provision
+  (`identifier`) and links to the file it was read from (`source_url`).
+- **Look up a provision by its citation**: filter `identifier`, then read its neighbours
+  in order with `doc_id` and `seq`.
+- **Put several jurisdictions in one index.** Every dataset in this family (below) is
+  embedded with the same model, so their vectors can be searched together.
+- **Study legislation as data**: counts by type, year and structure, and the references between texts in the signal columns (*Signals*).
+- **Build or test legal NLP**: pair passages with questions to train or evaluate a
+  retriever.
+
+**Good to know**
+
+- Only the revision current on the snapshot date; repealed provisions are left out.
+- It is a snapshot: the law changes after the date above.
+- It is not the official text and not legal advice. Check the official publication before
+  relying on a provision.
+
+## Details
+
 Every UK Public General Act in force, at its latest revision, in English, as The National
 Archives publishes it on [legislation.gov.uk](https://www.legislation.gov.uk/) in Crown
 Legislation Markup Language (CLML). The data is split into retrieval-ready chunks. Each chunk
@@ -145,6 +191,37 @@ space as the other datasets of this family (`Azzindani/CA_LAWS_2611`, `US_CFR_26
 | files | `data/train-*.parquet`, 4 shards; `embedding` is a fixed-size list of 1,024 float16 |
 | sparse index | the build also fits BM25 (20,000 terms, k1 1.5, b 0.75, over 249,577 chunks) for hybrid search. It is not in this dataset |
 
+### Use
+
+Search by meaning with the stored vectors (only the question is embedded):
+
+```python
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
+import numpy as np
+
+ds = load_dataset("Azzindani/UK_LAWS_2612", split="train")
+model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
+"
+                  "Query: direct discrimination because of a protected characteristic"], normalize_embeddings=True)
+E = np.asarray(ds["embedding"], dtype=np.float32)          # 250,244 x 1,024
+for i in np.argsort(-(E @ q[0]))[:5]:
+    print(ds[int(i)]["identifier"], "·", ds[int(i)]["source_url"])
+```
+
+Look up a provision by its citation, and read it in its place:
+
+```python
+from datasets import load_dataset
+
+ds = load_dataset("Azzindani/UK_LAWS_2612", split="train")
+hit = ds.filter(lambda x: x == "Equality Act 2010 s. 13", input_columns="identifier")
+for row in hit:
+    print(row["heading_path"])
+    print(row["body"])
+```
+
 ## How it was built
 
 Built with [Ravel](https://github.com/azzindani/Ravel):
@@ -167,3 +244,26 @@ signal patterns are in the profile (`registry/profiles/uk_legislation@1.0.yaml`)
 is in Ravel's `docs/sources/SOURCE_UK_LEGISLATION.md`.
 
 Contains public sector information licensed under the Open Government Licence v3.0.
+
+## Other datasets in this family
+
+Built the same way by [Ravel](https://github.com/azzindani/Ravel), with the same core columns
+and the same embedding model, so they can be loaded side by side or into one index. All
+are legislation and regulations; none holds court decisions.
+
+| dataset | what it holds |
+|---|---|
+| [`ID_REG_RAG_2611`](https://huggingface.co/datasets/Azzindani/ID_REG_RAG_2611) | Indonesia: national and regional regulations (Undang-Undang, PP, Perpres, Perda, Perbup …) |
+| [`FR_LAWS_2611`](https://huggingface.co/datasets/Azzindani/FR_LAWS_2611) | France: codes, laws, decrees and arrêtés in force (Légifrance / LEGI) |
+| [`US_FR_2611`](https://huggingface.co/datasets/Azzindani/US_FR_2611) | United States: Federal Register 2017-2025 (rules, proposed rules, notices) |
+| [`ES_LAWS_2611`](https://huggingface.co/datasets/Azzindani/ES_LAWS_2611) | Spain: consolidated state and regional legislation (BOE) |
+| [`JP_LAWS_2611`](https://huggingface.co/datasets/Azzindani/JP_LAWS_2611) | Japan: Acts, Cabinet orders and ministerial ordinances in force (e-Gov) |
+| [`EU_LAWS_2611`](https://huggingface.co/datasets/Azzindani/EU_LAWS_2611) | European Union: regulations, directives and decisions in force, in English (EUR-Lex) |
+| [`US_CFR_2611`](https://huggingface.co/datasets/Azzindani/US_CFR_2611) | United States: Code of Federal Regulations, official annual edition, all titles |
+| [`UK_LAWS_2612`](https://huggingface.co/datasets/Azzindani/UK_LAWS_2612) | United Kingdom: Public General Acts in force (legislation.gov.uk) (this dataset) |
+| [`AT_LAWS_2612`](https://huggingface.co/datasets/Azzindani/AT_LAWS_2612) | Austria: federal laws, ordinances and treaties in force (RIS) |
+| [`TW_LAWS_2612`](https://huggingface.co/datasets/Azzindani/TW_LAWS_2612) | Taiwan: laws and orders in force (全國法規資料庫) |
+| [`CA_LAWS_2611`](https://huggingface.co/datasets/Azzindani/CA_LAWS_2611) | Canada: consolidated federal Acts and regulations, in English (Justice Laws) |
+| [`DE_LAWS_2611`](https://huggingface.co/datasets/Azzindani/DE_LAWS_2611) | Germany: federal laws and ordinances in force (Gesetze im Internet) |
+| [`NO_LAWS_2612`](https://huggingface.co/datasets/Azzindani/NO_LAWS_2612) | Norway: laws and central regulations in force (Lovdata) |
+| [`HK_LAWS_2612`](https://huggingface.co/datasets/Azzindani/HK_LAWS_2612) | Hong Kong: Ordinances, subsidiary legislation and the Basic Law in force, in English |

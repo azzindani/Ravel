@@ -1278,6 +1278,60 @@ def publish_cmd(
     out.print(f"published {repo} · {info}")
 
 
+@app.command(name="publish-card")
+def publish_card_cmd(
+    repos: Annotated[list[str], typer.Argument(help="Dataset repositories, owner/name.")],
+    message: Annotated[str, typer.Option("--message", help="The commit message.")] = "",
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Say what would change; upload nothing.")
+    ] = False,
+) -> None:
+    """Upload only the card (`datasets/<name>.md`) of published datasets, then read it back.
+
+    The data is untouched: a card edited after publishing (a clearer summary, a fixed
+    example) goes up without re-exporting the corpus. A card already identical on the Hub
+    is skipped; one that does not read back identical fails the command.
+    """
+    from huggingface_hub import HfApi, hf_hub_download
+
+    api = HfApi()
+    failed = False
+    for repo in repos:
+        name = repo.rsplit("/", 1)[-1]
+        path = Path("datasets") / f"{name}.md"
+        if not path.is_file():
+            err.print(f"[red]{path}: no dataset card[/red]")
+            failed = True
+            continue
+        local = path.read_bytes().replace(b"\r\n", b"\n")
+        hub = Path(
+            hf_hub_download(repo, "README.md", repo_type="dataset", force_download=True)
+        ).read_bytes()
+        if hub.replace(b"\r\n", b"\n") == local:
+            out.print(f"[dim]{repo}: card unchanged[/dim]")
+            continue
+        if dry_run:
+            out.print(f"{repo}: card would change ({len(hub):,} -> {len(local):,} bytes)")
+            continue
+        api.upload_file(
+            path_or_fileobj=local,
+            path_in_repo="README.md",
+            repo_id=repo,
+            repo_type="dataset",
+            commit_message=message or f"card: {name}",
+        )
+        back = Path(
+            hf_hub_download(repo, "README.md", repo_type="dataset", force_download=True)
+        ).read_bytes()
+        if back != local:
+            err.print(f"[red]{repo}: the card read back differs from datasets/{name}.md[/red]")
+            failed = True
+            continue
+        out.print(f"[green]{repo}: card updated[/green] ({len(local):,} bytes)")
+    if failed:
+        raise typer.Exit(1)
+
+
 @app.command(name="sparse")
 def sparse_cmd(
     corpus_id: CorpusArg,

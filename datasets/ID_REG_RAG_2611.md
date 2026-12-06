@@ -26,6 +26,52 @@ configs:
 
 # Indonesian laws and regulations, retrieval-ready (2026-11)
 
+## At a glance
+
+Indonesian laws and regulations at every level: national Acts (Undang-Undang), government and presidential regulations, ministerial regulations, and the regional regulations of provinces, regencies and cities (Perda, Peraturan Gubernur, Bupati, Walikota), about 70% of the documents.
+
+| | |
+|---|---|
+| **kind of material** | Legislation and regulations. **No court decisions or case law** |
+| **jurisdiction** | Indonesia, national and regional (province, regency, city) |
+| **language** | Indonesian |
+| **as of** | the collection as rebuilt in November 2026 |
+| **size** | 1,286,238 passages from 45,179 regulations |
+| **one row is** | one article (Pasal) of a regulation, or one part of a long one, with its citation (`UU 1/1957 Pasal 2`), its place in the text, a link to the source file and its embedding |
+| **official text?** | No. Text converted to Markdown from the published documents, some through OCR. Check JDIH or peraturan.go.id |
+| **licence** | Public official documents; the collection's licence is not fixed (`other`) |
+| **source** | Indonesian regulations as published by JDIH and peraturan.go.id, collected as Markdown |
+
+**What is not in it**
+
+- Court decisions, judgments or case law of any court (for example the Mahkamah Agung).
+- Whether each regulation is in force, amended or revoked.
+- Clean text for about 857 documents whose scan had no usable text layer (included as read).
+
+**What you can use it for**
+
+- **Search the law by meaning.** Every row already carries its embedding, so a semantic
+  search or a retrieval-augmented (RAG) assistant needs no embedding run over the corpus:
+  only the questions go through the model (see *Use* below).
+- **Answer with a citation a reader can check.** Each passage names its provision
+  (`identifier`) and links to the file it was read from (`source_url`).
+- **Look up a provision by its citation**: filter `identifier`, then read its neighbours
+  in order with `doc_id` and `seq`.
+- **Put several jurisdictions in one index.** Every dataset in this family (below) is
+  embedded with the same model, so their vectors can be searched together.
+- **Study legislation as data**: counts by type, year and structure.
+- **Build or test legal NLP**: pair passages with questions to train or evaluate a
+  retriever.
+
+**Good to know**
+
+- Whether a regulation is still in force or has been revoked is **not** recorded in this dataset: check before relying on one.
+- It is a snapshot: the law changes after the date above.
+- It is not the official text and not legal advice. Check the official publication before
+  relying on a provision.
+
+## Details
+
 Indonesian national and regional regulations, in Indonesian, split into retrieval-ready
 chunks. Each chunk carries its citation, the regulation it belongs to, its location in that
 regulation, the file it was read from, and its embedding.
@@ -147,6 +193,37 @@ them all. Five random rows, re-embedded through vLLM from the header rule above 
   whose `PENJELASAN` heading OCR had lost are labelled `PENJELASAN` and re-embedded.
 - **1 · 2026-11-13** · first publication, as a Ravel bundle.
 
+### Use
+
+Search by meaning with the stored vectors (only the question is embedded):
+
+```python
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
+import numpy as np
+
+ds = load_dataset("Azzindani/ID_REG_RAG_2611", split="train")
+model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
+"
+                  "Query: izin mendirikan bangunan"], normalize_embeddings=True)
+E = np.asarray(ds["embedding"], dtype=np.float32)          # 1,286,238 x 1,024
+for i in np.argsort(-(E @ q[0]))[:5]:
+    print(ds[int(i)]["identifier"], "·", ds[int(i)]["source_url"])
+```
+
+Look up a provision by its citation, and read it in its place:
+
+```python
+from datasets import load_dataset
+
+ds = load_dataset("Azzindani/ID_REG_RAG_2611", split="train")
+hit = ds.filter(lambda x: x == "UU 1/1957 Pasal 2", input_columns="identifier")
+for row in hit:
+    print(row["heading_path"])
+    print(row["body"])
+```
+
 ## How it was built
 
 Built with [Ravel](https://github.com/azzindani/Ravel):
@@ -165,3 +242,26 @@ The method is in Ravel's `docs/sources/SOURCE_ID_REG_MARKDOWN.md`.
 The texts are Indonesian laws and regulations, public official documents. `license: other`
 because the collection's exact licence is not fixed; verify each text against its official
 publication before redistributing it commercially.
+
+## Other datasets in this family
+
+Built the same way by [Ravel](https://github.com/azzindani/Ravel), with the same core columns
+and the same embedding model, so they can be loaded side by side or into one index. All
+are legislation and regulations; none holds court decisions.
+
+| dataset | what it holds |
+|---|---|
+| [`ID_REG_RAG_2611`](https://huggingface.co/datasets/Azzindani/ID_REG_RAG_2611) | Indonesia: national and regional regulations (Undang-Undang, PP, Perpres, Perda, Perbup …) (this dataset) |
+| [`FR_LAWS_2611`](https://huggingface.co/datasets/Azzindani/FR_LAWS_2611) | France: codes, laws, decrees and arrêtés in force (Légifrance / LEGI) |
+| [`US_FR_2611`](https://huggingface.co/datasets/Azzindani/US_FR_2611) | United States: Federal Register 2017-2025 (rules, proposed rules, notices) |
+| [`ES_LAWS_2611`](https://huggingface.co/datasets/Azzindani/ES_LAWS_2611) | Spain: consolidated state and regional legislation (BOE) |
+| [`JP_LAWS_2611`](https://huggingface.co/datasets/Azzindani/JP_LAWS_2611) | Japan: Acts, Cabinet orders and ministerial ordinances in force (e-Gov) |
+| [`EU_LAWS_2611`](https://huggingface.co/datasets/Azzindani/EU_LAWS_2611) | European Union: regulations, directives and decisions in force, in English (EUR-Lex) |
+| [`US_CFR_2611`](https://huggingface.co/datasets/Azzindani/US_CFR_2611) | United States: Code of Federal Regulations, official annual edition, all titles |
+| [`UK_LAWS_2612`](https://huggingface.co/datasets/Azzindani/UK_LAWS_2612) | United Kingdom: Public General Acts in force (legislation.gov.uk) |
+| [`AT_LAWS_2612`](https://huggingface.co/datasets/Azzindani/AT_LAWS_2612) | Austria: federal laws, ordinances and treaties in force (RIS) |
+| [`TW_LAWS_2612`](https://huggingface.co/datasets/Azzindani/TW_LAWS_2612) | Taiwan: laws and orders in force (全國法規資料庫) |
+| [`CA_LAWS_2611`](https://huggingface.co/datasets/Azzindani/CA_LAWS_2611) | Canada: consolidated federal Acts and regulations, in English (Justice Laws) |
+| [`DE_LAWS_2611`](https://huggingface.co/datasets/Azzindani/DE_LAWS_2611) | Germany: federal laws and ordinances in force (Gesetze im Internet) |
+| [`NO_LAWS_2612`](https://huggingface.co/datasets/Azzindani/NO_LAWS_2612) | Norway: laws and central regulations in force (Lovdata) |
+| [`HK_LAWS_2612`](https://huggingface.co/datasets/Azzindani/HK_LAWS_2612) | Hong Kong: Ordinances, subsidiary legislation and the Basic Law in force, in English |

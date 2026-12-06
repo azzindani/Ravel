@@ -8,6 +8,18 @@ never generated at publish time.
 
 **Names**: `<COUNTRY>_<KIND>_<YYMM>`, the month of the snapshot.
 
+**Every card opens with *At a glance***, written for a reader who is not a lawyer or an
+engineer: one sentence on what the dataset is, then a table (kind of material, and that it
+holds no court decisions unless it does; jurisdiction; language; as of; size; what one row
+is, with an example citation that exists in the data; official text or not; licence;
+source), *What is not in it*, *What you can use it for* and *Good to know*. *Details*
+follows, then the measured sections, a *Use* section with a search and a citation lookup,
+and *Other datasets in this family* with every published dataset. Adding a dataset adds a
+row to that table in every card.
+
+`ravel publish-card Azzindani/<NAME> …` uploads a card edited after publishing, alone, and
+reads it back; the data is not re-exported.
+
 | dataset | corpus | status |
 |---|---|---|
 | `CA_LAWS_2611` | `ca_laws` | published, with embeddings |

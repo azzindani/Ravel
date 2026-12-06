@@ -29,6 +29,52 @@ configs:
 
 # Taiwan's laws and orders in force (全國法規資料庫), snapshot 2026-12-05
 
+## At a glance
+
+Every law (法律, the Constitution among them) and every order (命令) of an authority in force in Taiwan, as amended.
+
+| | |
+|---|---|
+| **kind of material** | Legislation and regulations. **No court decisions or case law** |
+| **jurisdiction** | Taiwan, national |
+| **language** | Chinese (Traditional) |
+| **as of** | 2026-12-05 |
+| **size** | 170,329 passages from 8,283 texts (7 constitutional texts, 1,022 laws, 7,254 orders) |
+| **one row is** | one article (條), with its citation (`民法第184條`), its place in the text, a link to the source file and its embedding |
+| **official text?** | No. The Presidential Office and Executive Yuan Gazettes are |
+| **licence** | Open Government Data License, version 1.0 |
+| **source** | Ministry of Justice, Laws & Regulations Database (law.moj.gov.tw) |
+
+**What is not in it**
+
+- Court decisions, judgments or case law of any court (and the Constitutional Court's interpretations).
+- Local (municipal and county) regulations.
+- Amendment history, and attachments (forms, tables).
+
+**What you can use it for**
+
+- **Search the law by meaning.** Every row already carries its embedding, so a semantic
+  search or a retrieval-augmented (RAG) assistant needs no embedding run over the corpus:
+  only the questions go through the model (see *Use* below).
+- **Answer with a citation a reader can check.** Each passage names its provision
+  (`identifier`) and links to the file it was read from (`source_url`).
+- **Look up a provision by its citation**: filter `identifier`, then read its neighbours
+  in order with `doc_id` and `seq`.
+- **Put several jurisdictions in one index.** Every dataset in this family (below) is
+  embedded with the same model, so their vectors can be searched together.
+- **Study legislation as data**: counts by type, year and structure, and the references between texts in the signal columns (*Signals*).
+- **Build or test legal NLP**: pair passages with questions to train or evaluate a
+  retriever.
+
+**Good to know**
+
+- Only the wording in force; repealed laws and earlier wordings are not included.
+- It is a snapshot: the law changes after the date above.
+- It is not the official text and not legal advice. Check the official publication before
+  relying on a provision.
+
+## Details
+
 Every law (法律, the Constitution among them) and every order (命令) in force in Taiwan, as
 amended, in Chinese, as the Ministry of Justice's Laws & Regulations Database of the
 Republic of China (全國法規資料庫, [law.moj.gov.tw](https://law.moj.gov.tw/)) serves them
@@ -135,6 +181,37 @@ them all.
 | files | `data/train-*.parquet`, 1 shard; `embedding` is a fixed-size list of 1,024 float16 |
 | sparse index | the build also fits BM25 (20,000 terms, k1 1.5, b 0.75, over 170,329 chunks) for hybrid search. It is not in this dataset |
 
+### Use
+
+Search by meaning with the stored vectors (only the question is embedded):
+
+```python
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
+import numpy as np
+
+ds = load_dataset("Azzindani/TW_LAWS_2612", split="train")
+model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
+"
+                  "Query: 侵權行為損害賠償"], normalize_embeddings=True)
+E = np.asarray(ds["embedding"], dtype=np.float32)          # 170,329 x 1,024
+for i in np.argsort(-(E @ q[0]))[:5]:
+    print(ds[int(i)]["identifier"], "·", ds[int(i)]["source_url"])
+```
+
+Look up a provision by its citation, and read it in its place:
+
+```python
+from datasets import load_dataset
+
+ds = load_dataset("Azzindani/TW_LAWS_2612", split="train")
+hit = ds.filter(lambda x: x == "民法第184條", input_columns="identifier")
+for row in hit:
+    print(row["heading_path"])
+    print(row["body"])
+```
+
 ## How it was built
 
 Built with [Ravel](https://github.com/azzindani/Ravel):
@@ -155,3 +232,26 @@ Ravel's `docs/sources/SOURCE_TW_LAW.md`.
 
 Contains data from the Ministry of Justice of the Republic of China (Taiwan), Laws &
 Regulations Database, used under the Open Government Data License, version 1.0.
+
+## Other datasets in this family
+
+Built the same way by [Ravel](https://github.com/azzindani/Ravel), with the same core columns
+and the same embedding model, so they can be loaded side by side or into one index. All
+are legislation and regulations; none holds court decisions.
+
+| dataset | what it holds |
+|---|---|
+| [`ID_REG_RAG_2611`](https://huggingface.co/datasets/Azzindani/ID_REG_RAG_2611) | Indonesia: national and regional regulations (Undang-Undang, PP, Perpres, Perda, Perbup …) |
+| [`FR_LAWS_2611`](https://huggingface.co/datasets/Azzindani/FR_LAWS_2611) | France: codes, laws, decrees and arrêtés in force (Légifrance / LEGI) |
+| [`US_FR_2611`](https://huggingface.co/datasets/Azzindani/US_FR_2611) | United States: Federal Register 2017-2025 (rules, proposed rules, notices) |
+| [`ES_LAWS_2611`](https://huggingface.co/datasets/Azzindani/ES_LAWS_2611) | Spain: consolidated state and regional legislation (BOE) |
+| [`JP_LAWS_2611`](https://huggingface.co/datasets/Azzindani/JP_LAWS_2611) | Japan: Acts, Cabinet orders and ministerial ordinances in force (e-Gov) |
+| [`EU_LAWS_2611`](https://huggingface.co/datasets/Azzindani/EU_LAWS_2611) | European Union: regulations, directives and decisions in force, in English (EUR-Lex) |
+| [`US_CFR_2611`](https://huggingface.co/datasets/Azzindani/US_CFR_2611) | United States: Code of Federal Regulations, official annual edition, all titles |
+| [`UK_LAWS_2612`](https://huggingface.co/datasets/Azzindani/UK_LAWS_2612) | United Kingdom: Public General Acts in force (legislation.gov.uk) |
+| [`AT_LAWS_2612`](https://huggingface.co/datasets/Azzindani/AT_LAWS_2612) | Austria: federal laws, ordinances and treaties in force (RIS) |
+| [`TW_LAWS_2612`](https://huggingface.co/datasets/Azzindani/TW_LAWS_2612) | Taiwan: laws and orders in force (全國法規資料庫) (this dataset) |
+| [`CA_LAWS_2611`](https://huggingface.co/datasets/Azzindani/CA_LAWS_2611) | Canada: consolidated federal Acts and regulations, in English (Justice Laws) |
+| [`DE_LAWS_2611`](https://huggingface.co/datasets/Azzindani/DE_LAWS_2611) | Germany: federal laws and ordinances in force (Gesetze im Internet) |
+| [`NO_LAWS_2612`](https://huggingface.co/datasets/Azzindani/NO_LAWS_2612) | Norway: laws and central regulations in force (Lovdata) |
+| [`HK_LAWS_2612`](https://huggingface.co/datasets/Azzindani/HK_LAWS_2612) | Hong Kong: Ordinances, subsidiary legislation and the Basic Law in force, in English |
