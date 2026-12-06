@@ -1,0 +1,90 @@
+id: fi_finlex
+version: "1.0"
+title: Finland's consolidated statutes in force (Finlex Akoma Ntoso)
+description: >
+  One Finnish statute per file, consolidated, from the Finlex open-data API, read by the
+  `xml` extractor in the `akn_finlex` dialect and chunked by `markup`
+  (docs/sources/SOURCE_FI_FINLEX.md). Parts and chapters nest the sections; each section
+  (`1 §`) is a chunk. Identity is the statute's number and the section, as Finnish practice
+  cites them (`729/2018 1 §`, `39/1889 21 luku 1 §`): sections restart in each chapter in
+  many statutes, so the chapter is part of the citation where there is one.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['legaldocml/ns/akn/3.0', 'data.finlex.fi/schema/finlex', '<FRBRWork']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [akn_finlex@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: law, level: 1, pattern: '^.'}
+    - {name: part, level: 2, pattern: '^.'}
+    # `1 luku Yleiset säännökset`: the unit a reader names after the statute.
+    - {name: chapter, level: 3, pattern: '^.', role: chapter}
+    - {name: appendix, level: 3, pattern: '^.'}
+    # `Yleiset säännöt`: a cross-heading over a run of sections in a chapter.
+    - {name: crossheading, level: 5, pattern: '^.'}
+    - {name: section, level: 7, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: law
+    facts:
+      # `act` (laki), `decree` (asetus), `decision` (päätös) …
+      regulation_type: "{law.type}"
+      # `729/2018`: the number in the Statute Book of Finland.
+      regulation_number: "{law.serial}/{law.issued_year}"
+      about: "{law.name}"
+      # The year it was issued, ✗ the year of its consolidation.
+      year: "{law.issued_year}"
+      effective_date: "{law.date}"
+      enacting_body: "{law.branch}"
+    identifier:
+      # As Finnish practice cites them: `729/2018 1 §`, `39/1889 21 luku 1 §`.
+      section: ["{law.serial}/{law.issued_year} {chapter.marker} {section.marker}", "{law.serial}/{law.issued_year} {section.marker}"]
+      chapter: ["{law.serial}/{law.issued_year} {chapter.marker}"]
+      part: ["{law.serial}/{law.issued_year} {part.marker}", "{law.serial}/{law.issued_year}"]
+      appendix: ["{law.serial}/{law.issued_year} {appendix.marker}", "{law.serial}/{law.issued_year} liite"]
+      crossheading: ["{law.serial}/{law.issued_year} {chapter.marker}", "{law.serial}/{law.issued_year}"]
+      law: "{law.serial}/{law.issued_year}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per provision; a longer one splits into `part n of m` on paragraph
+    # boundaries. The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: 729/2018 1 luku 1 §
+    #   Location: Tieliikennelaki › 1 luku Yleiset säännökset › 1 § Soveltamisala
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Statutes cited by number: `(729/2018)`, `lain 729/2018`.
+    statute_references:
+      - {pattern: '(?<![\d/])(?P<ref>\d{1,4}/(?:1[789]\d\d|20\d\d))(?![\d/])', format: '{ref}'}
+    # Sections cited by number: `5 §`, `5 a §:ssä`, `3 luvun 2 §`.
+    section_references:
+      - {pattern: '(?P<ref>(?:\d+\s*[a-z]?\s*luvun\s+)?\d+\s*[a-z]?\s*§)', format: '{ref}'}
+    # EU acts: `asetus (EU) 2016/679`, `direktiivi 2005/36/EY`.
+    eu_references:
+      - {pattern: '(?P<ref>(?:asetu(?:s|ksen|ksessa)|direktiivi(?:n|ssä)?|päätö(?:s|ksen))\s*\((?:EU|EY|ETY|Euratom)\)\s*(?:N:o\s*)?\d+/\d+|direktiivi(?:n|ssä)?\s*\d+/\d+/(?:EU|EY|ETY))', format: '{ref}'}

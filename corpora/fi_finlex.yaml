@@ -1,0 +1,58 @@
+id: fi_finlex
+title: Finland's consolidated statutes in force, in Finnish (Finlex open data)
+description: >
+  Every Finnish statute in force as Finlex consolidates it (ajantasainen lainsäädäntö), in
+  Finnish, from the Ministry of Justice's keyless Finlex open-data API
+  (docs/sources/SOURCE_FI_FINLEX.md): Akoma Ntoso XML, one file per statute, listed 10 at a
+  time by a cursor. Fetched by `ravel sources fetch fi_finlex`; sources are read-only and not
+  in git.
+
+sources:
+  root: sources/FI_FINLEX
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: json_api
+  # The publisher's own index of the consolidated statutes in force, in Finnish, paged by
+  # `lastSeen` (the last item's address) 10 at a time, the most the API serves.
+  listing: https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/list?format=json&langAndVersion=fin%40&isInForce=true
+  files: https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/
+  items: "."
+  id_field: akn_uri
+  # `…/statute-consolidated/1920/100/fin@` is statute 100/1920.
+  id_pattern: 'statute-consolidated/(?P<id>\d{4}/\d+[0-9A-Za-z-]*)/'
+  paging: cursor
+  cursor_param: lastSeen
+  cursor_pattern: '(?P<cursor>/akn/fi/.*)$'
+  page_size: 10
+  item_url: "https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/{id}/fin@"
+  item_path: "{id}.xml"
+  accept: application/xml
+  delay_s: 1.0
+  concurrency: 4
+  timeout_s: 120
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/
+  url_map: url_map.jsonl
+  note: >
+    Ministry of Justice of Finland, Finlex open data (opendata.finlex.fi): consolidated
+    statutes in force, Akoma Ntoso XML, each cited at its API address. Statutes are not
+    subject to copyright (Tekijänoikeuslaki 404/1961, 9 §); the open-data pages state no
+    licence of their own (2026-12-05). Not the official text: the official publication is
+    the Statute Book of Finland (Suomen säädöskokoelma).
+
+extract:
+  profile: fi_finlex@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0
