@@ -65,6 +65,33 @@ def test_a_wide_scan_returns_what_a_narrow_one_does_in_the_same_order(tmp_path: 
     assert [f.path for f in wide] == sorted(f.path for f in wide)
     assert wide_report.files == narrow_report.files == 57
     assert len(wide_report.unreadable) == 1 and "gone.xml" in wide_report.unreadable[0]
+    assert "listed but missing" in wide_report.unreadable[0]
+
+
+def test_a_scan_in_worker_processes_returns_what_one_process_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """! The scan's stat and hash run in worker processes, a batch each: in one process,
+    1.28M fr_jorf files took over half an hour of one core on every resume (2026-12-06).
+    Packaging: the same files, hashes, order and problems at any count of processes."""
+    import importlib
+
+    monkeypatch.setattr(importlib.import_module("sources.scan"), "SCAN_BATCH", 7)
+    for i in range(40):
+        (tmp_path / f"{i:03d}.xml").write_bytes(f"<doc n='{i % 30}'/>".encode())
+    listed = [f"{i:03d}.xml" for i in range(40)] + ["017b.xml"]
+
+    one, one_report = scan(tmp_path, only=listed, workers=2, processes=1)
+    many, many_report = scan(tmp_path, only=listed, workers=2, processes=3)
+
+    assert [f.model_dump() for f in many] == [
+        f.model_dump() | {"discovered_at": m.discovered_at}
+        for f, m in zip(one, many, strict=True)
+    ]
+    assert many_report.model_dump() == one_report.model_dump()
+    assert many_report.duplicates == 10 and many_report.unreadable[0].endswith(
+        "017b.xml: listed but missing"
+    )
 
 
 def test_doc_id_is_the_content_hash(tree: Path) -> None:

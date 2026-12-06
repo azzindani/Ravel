@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
-import os
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -129,6 +128,44 @@ def read_list(root: Path, name: str) -> list[str]:
     return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
 
 
+#: Files one worker process stats and hashes per batch. Small enough that a batch is a few
+#: seconds at 8 threads; large enough that handing it over costs nothing beside it.
+SCAN_BATCH = 2000
+
+#: A file read by a worker: its relative path, size, mtime and digest; or why it could not be.
+_Read = tuple[str, int, float, str]
+
+
+def _read_batch(job: tuple[str, tuple[str, ...], int, bool]) -> list[_Read | tuple[str, str]]:
+    """Stat and hash one batch of relative paths, `threads` at once, in the batch's order.
+
+    ! A worker process's whole job, so the scan's main process only orders and counts: in
+    it, 1.28M fr_jorf files took over half an hour of one core before the first was
+    extracted, on every resume (2026-12-06). Module-level, so a spawned worker imports it.
+    """
+    root, relatives, threads, listed = job
+    base = Path(root)
+
+    def read(relative: str) -> _Read:
+        path = base / relative
+        stat = path.stat()
+        return relative, stat.st_size, stat.st_mtime, sha256_file(path)
+
+    out: list[_Read | tuple[str, str]] = []
+    for relative, result in _in_order(relatives, read, threads):
+        if isinstance(result, OSError):
+            path = base / relative
+            missing = listed and isinstance(result, FileNotFoundError)
+            out.append(
+                (relative, f"{path}: listed but missing")
+                if missing
+                else (relative, f"{path}: {result.strerror or result}")
+            )
+        else:
+            out.append(result)
+    return out
+
+
 def scan(
     root: Path,
     patterns: Iterable[str] = ("**/*",),
@@ -136,6 +173,7 @@ def scan(
     skip_hidden: bool = True,
     only: Iterable[str] | None = None,
     workers: int = 1,
+    processes: int = 1,
 ) -> tuple[list[SourceFile], ScanReport]:
     """Discover and hash every source file under `root`.
 
@@ -145,7 +183,13 @@ def scan(
 
     `only` restricts the scan to the relative paths of a snapshot (`read_list`), in
     their sorted order; `patterns` still apply, so a list cannot widen a corpus.
+
+    `processes` worker processes each stat and hash a batch of files, `workers` threads at
+    once (`CLAUDE.md` §5.21). Both are packaging: the same files, hashes and order at any
+    count.
     """
+    from runtime.parallel import ordered
+
     now = datetime.now(UTC)
     found: list[SourceFile] = []
     unreadable: list[str] = []
@@ -154,56 +198,64 @@ def scan(
     duplicates = 0
     total_bytes = 0
 
-    candidates: Iterable[Path]
+    relatives: Iterable[str]
     if only is not None:
         # ! Matched by name, ✗ by walking the root: a mirror holds far more than one
         # snapshot lists (LEGI: 122,946 texts among 1.9M unpacked files), and walking it
-        # all to check a list costs more than the extraction's first hour.
+        # all to check a list costs more than the extraction's first hour. Whether a
+        # listed file exists is the worker's stat, ✗ a second one here.
         globs = list(patterns)
-        kept: list[Path] = []
+        kept: list[str] = []
         for relative in sorted(set(only)):
-            path = root / relative
-            if not path.is_file():
-                unreadable.append(f"{path}: listed but missing")
-            elif any(PurePosixPath(relative).full_match(g) for g in globs):
-                kept.append(path)
-        candidates = kept
+            if any(PurePosixPath(relative).full_match(g) for g in globs):
+                kept.append(relative)
+            elif not (root / relative).is_file():
+                unreadable.append(f"{root / relative}: listed but missing")
+        relatives = kept
     else:
-        candidates = walk(root, patterns)
+        relatives = (path.relative_to(root).as_posix() for path in walk(root, patterns))
 
     visible = (
-        path
-        for path in candidates
-        if not (skip_hidden and any(p.startswith(".") for p in path.relative_to(root).parts))
+        relative
+        for relative in relatives
+        if not (skip_hidden and any(p.startswith(".") for p in PurePosixPath(relative).parts))
     )
 
-    def read(path: Path) -> tuple[os.stat_result, str]:
-        return path.stat(), sha256_file(path)
+    def batches() -> Iterator[tuple[str, tuple[str, ...], int, bool]]:
+        batch: list[str] = []
+        for relative in visible:
+            batch.append(relative)
+            if len(batch) >= SCAN_BATCH:
+                yield str(root), tuple(batch), workers, only is not None
+                batch = []
+        if batch:
+            yield str(root), tuple(batch), workers, only is not None
 
-    # `workers` changes how fast, ✗ what: the files come back in the order walked.
-    for path, result in _in_order(visible, read, workers):
-        if isinstance(result, OSError):
-            unreadable.append(f"{path}: {result.strerror or result}")
-            continue
-        stat, digest = result
-
-        if digest in hashes:
-            duplicates += 1
-        hashes.add(digest)
-        total_bytes += stat.st_size
-        ext = path.suffix.lower() or "(none)"
-        by_extension[ext] = by_extension.get(ext, 0) + 1
-
-        found.append(
-            SourceFile(
-                path=path.relative_to(root).as_posix(),
-                sha256=digest,
-                bytes=stat.st_size,
-                mime=guess_mime(path),
-                mtime=datetime.fromtimestamp(stat.st_mtime, UTC),
-                discovered_at=now,
+    # `workers` and `processes` change how fast, ✗ what: files come back in the order listed.
+    for results in ordered(_read_batch, batches(), workers=processes):
+        for result in results:
+            if len(result) == 2:
+                unreadable.append(result[1])
+                continue
+            relative, size, mtime, digest = result
+            if digest in hashes:
+                duplicates += 1
+            hashes.add(digest)
+            total_bytes += size
+            ext = PurePosixPath(relative).suffix.lower() or "(none)"
+            by_extension[ext] = by_extension.get(ext, 0) + 1
+            # `model_construct`: every field is made here, from a stat and a hexdigest, so
+            # validating 1.28M of them again is cost without a check.
+            found.append(
+                SourceFile.model_construct(
+                    path=relative,
+                    sha256=digest,
+                    bytes=size,
+                    mime=guess_mime(Path(relative)),
+                    mtime=datetime.fromtimestamp(mtime, UTC),
+                    discovered_at=now,
+                )
             )
-        )
 
     report = ScanReport(
         root=str(root),

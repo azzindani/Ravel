@@ -106,6 +106,21 @@ class Ledger:
         )
         return {row["key"]: row["shard"] for row in rows}
 
+    def settled(self, stage: str) -> dict[str, tuple[Status, str | None]]:
+        """Each key a resumed run need not redo, with its status and shard: done, empty or
+        quarantined.
+
+        ! All three are what this key's configuration makes of these bytes, so redoing them
+        gives the same answer. Only `done` was skipped: a resumed se_riksdagen build re-read
+        its 211,170 empty files, recording each again one row at a time, and sealed nothing
+        for half an hour (2026-12-06). FAILED is retried; DEFERRED has no key.
+        """
+        rows = self._db.execute(
+            "SELECT key, status, shard FROM entries WHERE stage = ? AND status IN (?, ?, ?)",
+            (stage, Status.DONE.value, Status.EMPTY.value, Status.QUARANTINED.value),
+        )
+        return {row["key"]: (Status(row["status"]), row["shard"]) for row in rows}
+
     def keys_with_status(self, stage: str, status: Status) -> set[str]:
         rows = self._db.execute(
             "SELECT key FROM entries WHERE stage = ? AND status = ?", (stage, status.value)

@@ -202,6 +202,39 @@ def test_a_resumed_run_never_reads_a_finished_document_again(
     assert extraction.run().skipped_done == 5
 
 
+def test_a_resumed_run_never_reads_an_empty_or_quarantined_document_again(
+    corpus: CorpusSpec, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """! A resumed se_riksdagen build re-read its 211,170 empty files and sealed nothing for
+    half an hour (2026-12-06). Settled is settled, and still counted as what it was: a
+    quarantine skipped as "done" would hide a failure from the tolerance."""
+    from extract.base import ExtractionEmpty
+
+    workspace = tmp_path / "ws"
+    (Path(corpus.sources.root) / "blank.md").write_text("   \n", encoding="utf-8")
+    first = Extraction(corpus, workspace=workspace)
+    original = first.extractors["text"].extract
+
+    def repealed(path: Path, **kw: object):  # noqa: ANN202
+        if path.name == "perbup_3.md":
+            raise ExtractionEmpty(f"{path.name}: not in force")
+        return original(path, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(first.extractors["text"], "extract", repealed)
+    before = first.run()
+    assert (before.extracted, before.empty, before.failed) == (4, 1, 1)
+
+    again = Extraction(corpus, workspace=workspace)
+
+    def never(*_: object, **__: object) -> None:
+        raise AssertionError("a settled document was extracted again")
+
+    monkeypatch.setattr(again.extractors["text"], "extract", never)
+    after = again.run()
+    assert (after.skipped_done, after.empty, after.failed) == (4, 1, 1)
+    assert after.failure_rate == before.failure_rate
+
+
 def _key(corpus: CorpusSpec) -> str:
     (source,) = scan(Path(corpus.sources.root), ["**/perbup_1.md"])[0]
     return stage_key(

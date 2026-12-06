@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from runtime.ledger import Status
 from spec.corpus import CorpusSpec
 
 
@@ -113,7 +114,7 @@ def bench_extract(
         scratch = _scratch(workspace)
         try:
             run = Extraction(corpus, workspace=scratch)
-            done: set[str] = set()
+            done: dict[str, Status] = {}
             state = (corpus, scratch, run.registry, root, corpus.extraction_hash, done)
             report = RunReport(corpus=corpus.id)
             started = time.time()

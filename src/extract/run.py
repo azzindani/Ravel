@@ -14,8 +14,7 @@ import hashlib
 import json
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator
-from collections.abc import Set as AbstractSet
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -285,16 +284,18 @@ class Extraction:
             return list(self.registry)
         return [self.registry.get(configured)]
 
-    def _done_here(self, ledger: Ledger) -> set[str]:
-        """The keys finished in THIS generation's directory.
+    def _done_here(self, ledger: Ledger) -> dict[str, Status]:
+        """The keys settled in THIS generation's directory: done, empty or quarantined.
 
         ! A key done in another generation is not done here: its document sits in a
         directory nothing reads any more. Skipping it is how a new generation of
-        fr_legi came out with 3 documents of 121,463 (2026-11-29).
+        fr_legi came out with 3 documents of 121,463 (2026-11-29). An empty or quarantined
+        key is settled too (`Ledger.settled`); its mark names this generation, and its
+        status is kept, so a resumed run still counts it as empty or failed.
         """
         return {
-            key
-            for key, shard in ledger.done_shards(STAGE).items()
+            key: status
+            for key, (status, shard) in ledger.settled(STAGE).items()
             if of_generation(shard, self.corpus.id, self.generation)
         }
 
@@ -331,7 +332,7 @@ class Extraction:
         source: SourceFile,
         root: Path,
         corpus_hash: str,
-        done: frozenset[str] | set[str] = frozenset(),
+        done: Container[str] = frozenset(),
     ) -> DocResult:
         path = root / source.path
         # ! The lock is pymupdf's, ✗ the probe's: held for every file, it made `workers`
@@ -431,6 +432,7 @@ class Extraction:
             skip_hidden=self.corpus.sources.skip_hidden,
             only=self.corpus.sources.listed(),
             workers=self.corpus.sources.scan_workers,
+            processes=workers_for(self.corpus.extract.workers),
         )
         # ! A snapshot that names a file it does not have is a partial corpus. Counted as
         # failures, so the tolerance check sees them.
@@ -452,7 +454,7 @@ class Extraction:
                 # ! Forcing recomputes this generation, so its existing shards are
                 # superseded. Left in place they would be read alongside the new ones.
                 clear_shards(self.canon_dir)
-            done = set() if force else self._done_here(ledger)
+            done: dict[str, Status] = {} if force else self._done_here(ledger)
 
         if self.corpus.extract.pool == "thread":
             self._write(
@@ -461,9 +463,8 @@ class Extraction:
         else:
             workers = workers_for(self.corpus.extract.workers)
             # ! One worker is this process and this `Extraction`, ✗ a copy of it.
-            frozen = frozenset(done)
             parts = (
-                (self.extract_batch(b, root, corpus_hash, frozen) for b in self._batches(files))
+                (self.extract_batch(b, root, corpus_hash, done) for b in self._batches(files))
                 if workers <= 1
                 else ordered(
                     _extract_batch_in_worker,
@@ -489,7 +490,7 @@ class Extraction:
         return report
 
     def extract_batch(
-        self, batch: ExtractBatch, root: Path, corpus_hash: str, done: frozenset[str]
+        self, batch: ExtractBatch, root: Path, corpus_hash: str, done: Mapping[str, Status]
     ) -> RunReport:
         """One batch of files, read here and sealed into shards named after the batch.
 
@@ -527,7 +528,7 @@ class Extraction:
     def _write(
         self,
         results: Iterable[DocResult],
-        done: AbstractSet[str],
+        done: Mapping[str, Status],
         report: RunReport,
         on_progress: Callable[[RunReport], None] | None,
         prefix: str,
@@ -553,7 +554,17 @@ class Extraction:
                 seen: set[str] = set()
                 for result in results:
                     if result.key and result.key in done:
-                        report.skipped_done += 1
+                        # ! Settled earlier is still counted as what it was: a resumed run
+                        # that called its quarantined files "done" would pass a tolerance
+                        # the corpus fails.
+                        settled = done[result.key]
+                        if settled is Status.EMPTY:
+                            report.empty += 1
+                        elif settled is Status.QUARANTINED:
+                            report.failed += 1
+                            report.errors.append((result.path, "quarantined in an earlier run"))
+                        else:
+                            report.skipped_done += 1
                         continue
 
                     if result.doc is None:
@@ -604,7 +615,7 @@ class Extraction:
                         on_progress(report)
 
     def _results(
-        self, files: list[SourceFile], root: Path, corpus_hash: str, done: set[str]
+        self, files: list[SourceFile], root: Path, corpus_hash: str, done: Mapping[str, Status]
     ) -> Iterator[DocResult]:
         """`pool: thread`: every file's result, in file order, `workers` read at once.
 
@@ -637,7 +648,7 @@ class Extraction:
 # -- worker processes ---------------------------------------------------------
 # ! Module-level: a spawned worker imports these. Each worker builds its own `Extraction`
 # once, from what its initializer is handed, ✗ per batch.
-_WORKER: tuple[Extraction, Path, str, frozenset[str]] | None = None
+_WORKER: tuple[Extraction, Path, str, Mapping[str, Status]] | None = None
 
 
 @dataclass(frozen=True)
@@ -654,14 +665,14 @@ def _start_extract_worker(
     registry: Registry,
     root: Path,
     corpus_hash: str,
-    done: set[str],
+    done: Mapping[str, Status],
 ) -> None:
     global _WORKER
     _WORKER = (
         Extraction(corpus, workspace=workspace, registry=registry),
         root,
         corpus_hash,
-        frozenset(done),
+        done,
     )
 
 
