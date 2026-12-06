@@ -26,6 +26,7 @@ reads it back; the data is not re-exported.
 | `US_CFR_2611` | `us_cfr` | published, with embeddings |
 | `JP_LAWS_2611` | `jp_egov` | published, with embeddings |
 | `FR_LAWS_2611` | `fr_legi` | published, with embeddings (2026-12-05) |
+| `FR_AGREEMENTS_2611` | `fr_kali` | published, with embeddings (2026-12-06) |
 | `DE_LAWS_2611` | `de_gii` | published, with embeddings |
 | `EU_LAWS_2611` | `eu_lex` | published, with embeddings |
 | `ES_LAWS_2611` | `es_boe` | published, with embeddings (2026-12-05) |

@@ -1,0 +1,148 @@
+id: kali
+version: "1.0"
+title: DILA KALI (French collective labour agreements)
+description: >
+  France's KALI database as DILA publishes it: the collective agreements (conventions
+  collectives, accords, avenants), in LEGI's schema but filed by type, ✗ by text. A text's
+  table of contents is `texte/struct/KALI/TEXT/<a>/<b>/<c>/<d>/<e>/<id>.xml`, its title
+  `texte/version/KALI/TEXT/.../<id>.xml`, a section `section_ta/KALI/SCTA/...` and an article
+  version `article/KALI/ARTI/...`, all under the dump's `kali/global/`. An agreement in force
+  is `VIGUEUR`, `VIGUEUR_ETEN` (extended by order to the whole branch) or
+  `VIGUEUR_NON_ETEN`; only those links are followed.
+document:
+  detect: {root: '^TEXTEKALI$'}
+  # The text's last modification: `<DERNIERE_MODIFICATION>2026-10-01</...>`.
+  date: [META/META_SPEC/META_TEXTE_CHRONICLE/DERNIERE_MODIFICATION]
+  dated_unit: text
+
+links:
+  # From `texte/struct/KALI/TEXT/<a>/<b>/<c>/<d>/<e>/`, the dump's `kali/global/` is nine up.
+  base: ../../../../../../../../..
+  # A text in force none of whose articles or sections is (`etat=""` on every link) has
+  # nothing to read: counted as empty, not as a failure. 59 of the first 62 empties.
+  empty_when_nothing_kept: true
+  rules:
+    # The text's title page (`TITRE`, `TITREFULL`, visas, signatories).
+    - element: LIEN_TXT
+      attr: id
+      pattern: '^KALITEXT(?P<a>\d\d)(?P<b>\d\d)(?P<c>\d\d)(?P<d>\d\d)(?P<e>\d\d)\d\d$'
+      file: 'texte/version/KALI/TEXT/{a}/{b}/{c}/{d}/{e}/{value}.xml'
+      parents: [VERSION]
+    # A section in force: `url="/LEGI/SCTA/00/00/06/08/32/LEGISCTA000006083281.xml"`.
+    - element: LIEN_SECTION_TA
+      attr: url
+      file: 'section_ta{value}'
+      keep: {etat: [VIGUEUR, VIGUEUR_ETEN, VIGUEUR_NON_ETEN]}
+      parents: [STRUCT, STRUCTURE_TA]
+    # The article version in force. Its file is named by its id, in the publisher's
+    # layout: LEGIARTI000030927196 -> article/LEGI/ARTI/00/00/30/92/71/LEGIARTI000030927196.xml.
+    - element: LIEN_ART
+      attr: id
+      pattern: '^(?P<o>[A-Z]{4})ARTI(?P<a>\d\d)(?P<b>\d\d)(?P<c>\d\d)(?P<d>\d\d)(?P<e>\d\d)\d\d$'
+      file: 'article/{o}/ARTI/{a}/{b}/{c}/{d}/{e}/{value}.xml'
+      keep: {etat: [VIGUEUR, VIGUEUR_ETEN, VIGUEUR_NON_ETEN]}
+      # A text without sections links its articles from STRUCT. ! Not inside an article's
+      # own VERSIONS, which links every version of itself.
+      parents: [STRUCT, STRUCTURE_TA]
+
+units:
+  tags:
+    TEXTEKALI: text
+    ARTICLE: article
+  # A section's depth is stated on its link (`niv="3"`), not by its own element: sections
+  # nest Partie > Livre > Titre > Chapitre > Section > ..., one level each.
+  by_attr:
+    tag: '^LIEN_SECTION_TA$'
+    attr: niv
+    values: {"1": section1, "2": section2, "3": section3, "4": section4, "5": section5,
+             "6": section6, "7": section7, "8": section8, "9": section9, "10": section10,
+             "11": section11, "12": section12}
+  attrs:
+    text:
+      # `Convention collective nationale`, `Accord`, `Avenant`, `ARRETE` (an extension order).
+      type: [META/META_COMMUN/NATURE]
+      # `KALITEXT000005640939`: the text's own id, what Légifrance names it by.
+      number: [META/META_COMMUN/ID]
+      num: [META/META_SPEC/META_TEXTE_CHRONICLE/NUM]
+      signed: [META/META_SPEC/META_TEXTE_CHRONICLE/DATE_TEXTE]
+    article:
+      number: [META/META_SPEC/META_ARTICLE/NUM]
+      id: [META/META_COMMUN/ID]
+      in_force_from: [META/META_SPEC/META_ARTICLE/DATE_DEBUT]
+
+headings:
+  default: {first: [TITRE_TA]}
+  # ! `TITREFULL` first: KALI's `TITRE` is the subject alone (`AMÉNAGEMENT - RÉDUCTION DU
+  # TEMPS DE TRAVAIL`), shared by agreements of many branches; `TITREFULL` adds the kind
+  # and the day (`... Protocole d'accord du 18 août 1998`).
+  text:
+    path: [VERSIONS/VERSION/LIEN_TXT/TEXTE_VERSION/META/META_SPEC/META_TEXTE_VERSION/TITREFULL,
+           VERSIONS/VERSION/LIEN_TXT/TEXTE_VERSION/META/META_SPEC/META_TEXTE_VERSION/TITRE]
+  section1: &section
+    path: SECTION_TA/TITRE_TA
+  section2: *section
+  section3: *section
+  section4: *section
+  section5: *section
+  section6: *section
+  section7: *section
+  section8: *section
+  section9: *section
+  section10: *section
+  section11: *section
+  section12: *section
+  # `7.2`, `1er`; an article with no number is named by nothing and cited by its section.
+  article:
+    path: META/META_SPEC/META_ARTICLE/NUM
+
+labels:
+  default:
+    # `LIVRE II : Des sociétés commerciales ...`, `Chapitre III : ...`, `Section 3 : ...`.
+    pattern: '^(?P<marker>[^:]{1,60}?)\s*:\s*(?P<name>.*)$'
+    number: '\s(?P<number>\S+)$'
+  text:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  article:
+    pattern: '^(?P<marker>.*)(?P<name>)$'
+    number: '^(?P<number>.+)$'
+
+reserved:
+  pattern: '^\[\s*réservé\s*\]$'
+  never: [text]
+
+# The text's and the article's metadata, read through `units.attrs`; the article's
+# context (its place in the code, repeated) and its other versions.
+# `VERSIONS`: the text's title is read through it by path; an article's lists its versions.
+skip: [META, CONTEXTE, VERSIONS, VERSIONS_A_VENIR, LIENS, VISAS, SIGNATAIRES, TP, ABRO, RECT, SM, ENTREPRISE,
+       TITRE_TA, COMMENTAIRE, ID, TITRE_TXT]
+graphics: [img]
+leaves: [p, li, h1, h2, h3, h4, h5, h6, caption, dt, dd, NOTICE]
+containers:
+  STRUCT: ""
+  STRUCTURE_TA: ""
+  SECTION_TA: ""
+  LIEN_ART: ""
+  BLOC_TEXTUEL: ""
+  CONTENU: ""
+  # `Nota : Conformément à l'article 32 de la loi ..., ces dispositions entrent en vigueur ...`.
+  NOTA: nota
+  # An article's `<INFORMATIONS_COMPLEMENTAIRES><CONTENU/>`: empty in 40,000 articles
+  # sampled (2026-12-06), read for its text should one hold any.
+  INFORMATIONS_COMPLEMENTAIRES: ""
+  div: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  dl: ""
+  center: ""
+inline: [br, b, i, u, em, strong, sup, sub, span, font, a, s, strike, small, big, tt, code]
+text:
+  superscript: [sup]
+  # `<br/>` ends a paragraph inside an article: `I. - ...<br/><br/>1° ...`.
+  split_at: [br]
+emphasis:
+  elements: {i: null, em: null}
+label:
+  tags: []
+tables:
+  elements: {table: html}

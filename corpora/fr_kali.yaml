@@ -1,0 +1,45 @@
+id: fr_kali
+title: French collective labour agreements (DILA KALI)
+description: >
+  The extended and non-extended collective agreements (conventions collectives) DILA publishes behind Légifrance, as one full dump in LEGI's format.
+  Fetched by `ravel sources fetch fr_kali`; sources are read-only and not in git.
+  Read by the `kali` dialect: LEGI's schema filed by type, ✗ by text; an agreement in force is
+  `VIGUEUR`, `VIGUEUR_ETEN` or `VIGUEUR_NON_ETEN`. Trial (2026-12-06): 40 texts in force, 187
+  chunks, 0 failed.
+
+sources:
+  root: sources/FR_KALI
+  include: ["**/texte/struct/**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: archive_index
+  listing: https://echanges.dila.gouv.fr/OPENDATA/KALI/
+  files: https://echanges.dila.gouv.fr/OPENDATA/KALI/
+  edition: latest
+  # The full dump; the daily increments after it are not applied: a corpus is one dump.
+  archive: '^Freemium_kali_global_(?P<edition>\d{8}-\d{6})\.tar\.gz$'
+  paths: ["kali/global/*"]
+  documents: ["texte/struct/*.xml"]
+  delay_s: 0
+  timeout_s: 300
+
+provenance:
+  # ! The dump is the only URL the bytes were read from: each file is cited as its member.
+  base_url: https://echanges.dila.gouv.fr/OPENDATA/KALI/
+  archive_suffix: .tar.gz
+  note: >
+    DILA (Direction de l'information légale et administrative), KALI open data
+    (echanges.dila.gouv.fr/OPENDATA/KALI), as one full dump. Licence Ouverte / Open
+    Licence 2.0. Légifrance is the official reading; this is not.
+
+extract:
+  profile: fr_kali@1.0
+  extractors: [xml]
+  failure_tolerance: 0.001
+
+chunk:
+  chunker: markup
+
+embed:
+  use: qwen3-embedding-0.6b@1.0

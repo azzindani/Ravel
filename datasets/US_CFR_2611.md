@@ -191,8 +191,7 @@ Location: {heading_path}
 | model | [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) at revision `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` |
 | pooling | last token, left padding, L2-normalised; max length 8,192 tokens; a longer text is embedded from its first 8,192 |
 | documents | embedded bare, no instruction |
-| queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it
-Query: ` (the model card's format) |
+| queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it\nQuery: ` (the model card's format) |
 | precision | float16 |
 | space | the same as [`Azzindani/CA_LAWS_2611`](https://huggingface.co/datasets/Azzindani/CA_LAWS_2611) (embedder fingerprint `2231c38c768a08c7`), and as `JP_LAWS_2611`, `DE_LAWS_2611` and `EU_LAWS_2611`: one index can hold all five |
 
@@ -293,12 +292,13 @@ The text is a work of the US Government and is not subject to copyright in the U
 
 Built the same way by [Ravel](https://github.com/azzindani/Ravel), with the same core columns
 and the same embedding model, so they can be loaded side by side or into one index. All
-are legislation and regulations; none holds court decisions.
+are legislation, regulations or collective agreements; none holds court decisions.
 
 | dataset | what it holds |
 |---|---|
 | [`ID_REG_RAG_2611`](https://huggingface.co/datasets/Azzindani/ID_REG_RAG_2611) | Indonesia: national and regional regulations (Undang-Undang, PP, Perpres, Perda, Perbup …) |
 | [`FR_LAWS_2611`](https://huggingface.co/datasets/Azzindani/FR_LAWS_2611) | France: codes, laws, decrees and arrêtés in force (Légifrance / LEGI) |
+| [`FR_AGREEMENTS_2611`](https://huggingface.co/datasets/Azzindani/FR_AGREEMENTS_2611) | France: collective labour agreements in force and their extension orders (KALI) |
 | [`US_FR_2611`](https://huggingface.co/datasets/Azzindani/US_FR_2611) | United States: Federal Register 2017-2025 (rules, proposed rules, notices) |
 | [`ES_LAWS_2611`](https://huggingface.co/datasets/Azzindani/ES_LAWS_2611) | Spain: consolidated state and regional legislation (BOE) |
 | [`JP_LAWS_2611`](https://huggingface.co/datasets/Azzindani/JP_LAWS_2611) | Japan: Acts, Cabinet orders and ministerial ordinances in force (e-Gov) |

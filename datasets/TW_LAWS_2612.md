@@ -192,8 +192,7 @@ import numpy as np
 
 ds = load_dataset("Azzindani/TW_LAWS_2612", split="train")
 model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")
-q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it
-"
+q = model.encode(["Instruct: Given a legal or regulatory question, retrieve passages that answer it\n"
                   "Query: 侵權行為損害賠償"], normalize_embeddings=True)
 E = np.asarray(ds["embedding"], dtype=np.float32)          # 170,329 x 1,024
 for i in np.argsort(-(E @ q[0]))[:5]:
@@ -237,12 +236,13 @@ Regulations Database, used under the Open Government Data License, version 1.0.
 
 Built the same way by [Ravel](https://github.com/azzindani/Ravel), with the same core columns
 and the same embedding model, so they can be loaded side by side or into one index. All
-are legislation and regulations; none holds court decisions.
+are legislation, regulations or collective agreements; none holds court decisions.
 
 | dataset | what it holds |
 |---|---|
 | [`ID_REG_RAG_2611`](https://huggingface.co/datasets/Azzindani/ID_REG_RAG_2611) | Indonesia: national and regional regulations (Undang-Undang, PP, Perpres, Perda, Perbup …) |
 | [`FR_LAWS_2611`](https://huggingface.co/datasets/Azzindani/FR_LAWS_2611) | France: codes, laws, decrees and arrêtés in force (Légifrance / LEGI) |
+| [`FR_AGREEMENTS_2611`](https://huggingface.co/datasets/Azzindani/FR_AGREEMENTS_2611) | France: collective labour agreements in force and their extension orders (KALI) |
 | [`US_FR_2611`](https://huggingface.co/datasets/Azzindani/US_FR_2611) | United States: Federal Register 2017-2025 (rules, proposed rules, notices) |
 | [`ES_LAWS_2611`](https://huggingface.co/datasets/Azzindani/ES_LAWS_2611) | Spain: consolidated state and regional legislation (BOE) |
 | [`JP_LAWS_2611`](https://huggingface.co/datasets/Azzindani/JP_LAWS_2611) | Japan: Acts, Cabinet orders and ministerial ordinances in force (e-Gov) |
