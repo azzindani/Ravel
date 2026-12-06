@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 
 from canon import BlockType, CanonicalDoc, Cell, Extraction, Source, Table
 from extract.base import BlockBuilder, ExtractionEmpty, ExtractionFailed, Probe, registry
+from extract.html_tree import graft_html
 from sources import guess_mime, sha256_file
 from spec.xml_dialect import LabelRule, XmlDialect, XmlOptions
 
@@ -254,6 +255,18 @@ class XmlExtractor:
             if stated is None or not re.fullmatch(pattern, stated):
                 raise ExtractionEmpty(
                     f"{path.name}: not in force, {where} is {stated!r} ({dialect.ref} dialect)"
+                )
+        for where in dialect.document.embedded_html:
+            for found in root.findall(where):
+                graft_html(found)
+        # After the HTML is read, so a rule can name what the text itself states.
+        for where, pattern in dialect.document.exclude.items():
+            found = root.find(where)
+            stated = "".join(found.itertext()).strip() if found is not None else None
+            if stated is not None and re.fullmatch(pattern, stated):
+                shown = stated if len(stated) <= 80 else stated[:77] + "..."
+                raise ExtractionEmpty(
+                    f"{path.name}: left out, {where} is {shown!r} ({dialect.ref} dialect)"
                 )
         if dialect.names is not None:
             _name_by(root, dialect.names.attr, frozenset(dialect.names.keep))

@@ -248,15 +248,28 @@ class Document(_Base):
     #: says which are in force: any other is counted as empty, ✗ failed, and not read. A
     #: missing element fails the rule. ! Left out of the dump while empty.
     in_force: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    #: Path, relative to the root, -> a regex whose full match leaves the document out:
+    #: counted as empty with the element's value, ✗ failed, and not read. Sweden's Riksdag
+    #: files a document read from a scan as `<htmlformat>skanning2007</htmlformat>`, or
+    #: says so in its text (`Observera att dokumentet är inskannat`): its text is OCR, and
+    #: a corpus of the publisher's own text leaves it out. Read after `embedded_html`, so a
+    #: path may name the text's own elements. A missing element leaves nothing out.
+    #: ! Left out of the dump while empty.
+    exclude: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    #: Paths, relative to the root, of elements whose text is HTML (escaped, as text):
+    #: read into elements before any other rule (`extract/html_tree.py`), so the rules name
+    #: them as markup. Sweden's Riksdag prints each document's text in `dokument/html`.
+    #: ! Left out of the dump while empty.
+    embedded_html: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
 
-    @field_validator("in_force")
+    @field_validator("in_force", "exclude")
     @classmethod
     def _in_force_compiles(cls, value: dict[str, str]) -> dict[str, str]:
         for where, pattern in value.items():
             try:
                 re.compile(pattern)
             except re.error as exc:
-                raise ValueError(f"document.in_force[{where!r}]: {exc}") from exc
+                raise ValueError(f"document rule for {where!r}: {exc}") from exc
         return value
 
 

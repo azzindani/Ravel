@@ -398,6 +398,10 @@ def trial_cmd(
     from extract.trial import sample_paths, trial
 
     spec = CorpusSpec.find(corpus_id)
+    ref = spec.extract.profile
+    if ref and ref != "auto" and ref not in default_registry().refs():
+        err.print(f"[red]{spec.id}: profile {ref} is not in registry/profiles/[/red]")
+        raise typer.Exit(1)
     paths = sample_paths(spec, n, seed=seed, grep=grep)
     if not paths:
         err.print(f"[red]no source file of {spec.id} matches its include globs[/red]")

@@ -1,0 +1,98 @@
+id: riksdagen
+version: "1.0"
+title: Riksdagens öppna data (Swedish parliamentary documents, XML with the text as HTML)
+description: >
+  One document of the Swedish Riksdag per file, as its open data publishes them
+  (docs/sources/SOURCE_SE_RIKSDAGEN.md): a `<dokument>` whose children state the document's
+  identity (`doktyp` prop, bet, mot, prot, sou …; `rm` the session, `2022/23`;
+  `beteckning` its number in it, `143`, `AU1`), its title, its author (`organ`) and its
+  date, and whose `<html>` holds the text as escaped HTML. That HTML is whatever form the
+  document reached the Riksdag in: a PDF converted to positioned paragraphs (`html-ec`), a
+  Word export (`html`), lines broken by `<br>` (`text/tml`), the old snabbprotokoll in
+  `<pre>`, or a scan read by OCR. It is read into elements (`document.embedded_html`) and
+  the document is one unit: the HTML states no structure a rule could trust across these
+  forms, so a long document is split into parts on paragraph boundaries. Read by the `xml`
+  extractor; an element not named here is still read for its text and named in
+  `extraction.warnings`.
+
+document:
+  detect: {root: '^dokument$'}
+  top: html
+  ignore: [hangar_id, dok_id, rm, beteckning, typ, subtyp, doktyp, typrubrik, dokumentnamn,
+           debattnamn, tempbeteckning, organ, mottagare, nummer, slutnummer, datum,
+           systemdatum, publicerad, titel, subtitel, status, htmlformat, relaterat_id,
+           source, sourceid, metadata, dokument_url_text, dokument_url_html,
+           dokumentstatus_url_xml, kall_id, dokintressent, dokuppgift, dokforslag,
+           dokaktivitet, dokreferens, dokbilaga]
+  compose: [titel]
+  date: ['datum~^(?P<value>\d{4}-\d{2}-\d{2})']
+  dated_unit: document
+  embedded_html: [html]
+  # ! A scan read by OCR is left out: the Riksdag files it as `skanning2007` or
+  # `skanning2016`, and says so in the text itself even where the format reads `html`
+  # (`Observera att dokumentet är inskannat och fel kan förekomma.`, a motion of 1974).
+  # The page layout of a scan (`<div class="sida">` of positioned `block`s) marks one filed
+  # under any other format: a committee report of 1972 reads `html-ec`.
+  exclude:
+    htmlformat: '(?i)skanning.*'
+    'html//div[@class="brask"]': '(?is).*inskannat.*'
+    'html//div[@class="sida"]': '(?s).*'
+  # A document filed with its metadata and no text (an answer not yet given) states none.
+  empty_when_bare: [html]
+
+units:
+  tags:
+    html: document
+  attrs:
+    document:
+      # `prop`, `bet`, `mot`, `prot`, `sou`, `ds`, `ip`, `fr`, `frs`, `rskr`, `yttr`, `fpm`
+      type: ['/doktyp']
+      # The session, `2022/23`; for SOU and Ds the year, `2023`.
+      session: ['/rm']
+      # Its number in the session: `143`, `AU1`, `Sk362`.
+      designation: ['/beteckning']
+      # The Riksdag's own heading, `Proposition 2022/23:143` (about half the documents).
+      rubrik: ['/typrubrik']
+      # The ministry, committee or member's party that wrote it.
+      organ: ['/organ']
+      # The Riksdag's id of the document, what its URL names: `HA03143`.
+      id: ['/dok_id']
+
+# The document's heading is its title (`document.compose`): the HTML prints none a rule
+# could find in every form.
+headings:
+  default: {first: []}
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'      # all name; the citation is stated (units.attrs)
+
+skip: [head, style, script, title, meta, link, label, hr, ingenbild]
+graphics: [img]
+containers:
+  div: ""
+  p: ""
+  pre: ""
+  center: ""
+  blockquote: ""
+  h1: ""
+  h2: ""
+  h3: ""
+  h4: ""
+  h5: ""
+  h6: ""
+  ul: ""
+  ol: ""
+  li: ""
+  dl: ""
+  dt: ""
+  dd: ""
+  font: ""
+inline: [a, b, i, u, em, strong, span, nobr, sup, sub, small, big, s, strike, tt, br, wbr]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+tables:
+  elements: {table: html}

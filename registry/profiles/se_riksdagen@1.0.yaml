@@ -1,0 +1,69 @@
+id: se_riksdagen
+version: "1.0"
+title: Swedish parliamentary documents (Riksdagens öppna data)
+description: >
+  One document of the Swedish Riksdag per file: government bills (propositioner),
+  committee reports (betänkanden), motions, the chamber's records (protokoll), government
+  inquiries (SOU, Ds), interpellations and written questions with their answers, the
+  Riksdag's communications (riksdagsskrivelser), opinions, EU memoranda and reports. Read
+  by the `xml` extractor in the `riksdagen` dialect and chunked by `markup`
+  (docs/sources/SOURCE_SE_RIKSDAGEN.md). A document is one unit, split into parts on
+  paragraph boundaries when longer than the budget. Identity is the document's type,
+  session and number as the Riksdag files them (`prop 2022/23:143`, `bet 2022/23:AU1`,
+  `sou 2023:5`), the title is `about`, and the author (ministry, committee, party) is
+  `enacting_body`. Scans read by OCR are left out (the dialect's `exclude`).
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<dokument>', '<dok_id\b', '<doktyp\b', 'data\.riksdagen\.se']
+  min_hits: 3
+
+extract:
+  xml:
+    dialects: [riksdagen@1.0]
+
+structure:
+  from_markup: true
+  units:
+    - {name: document, level: 1, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: document
+    facts:
+      regulation_type: "{document.type}"
+      regulation_number: "{document.session}:{document.designation}"
+      about: "{document.name}"
+      year: "{document.year}"
+      effective_date: "{document.date}"
+      enacting_body: "{document.organ}"
+    identifier:
+      document: "{document.type} {document.session}:{document.designation}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # `SFS 2010:800`, `(2011:203)`: the statutes a document cites, by their SFS number.
+    sfs_references:
+      - {pattern: '\bSFS\s+(?P<y>1[89]\d\d|20\d\d):(?P<n>\d{1,4})\b', format: 'SFS {y}:{n}'}
+    # `prop. 2022/23:143`, `bet. 2022/23:AU1`, `SOU 2023:5`: the documents it cites.
+    riksdag_references:
+      - {pattern: '\b(?P<t>prop|bet|mot|rskr|skr)\.\s*(?P<rm>(?:19|20)\d\d/\d\d):(?P<n>[A-Za-zÅÄÖåäö]{0,4}\d{1,4})\b', format: '{t} {rm}:{n}'}
+      - {pattern: '\b(?P<t>SOU|Ds)\s+(?P<y>(?:19|20)\d\d):(?P<n>\d{1,4})\b', format: '{t} {y}:{n}'}
