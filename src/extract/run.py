@@ -46,6 +46,8 @@ from spec.corpus import CorpusSpec
 STAGE = "extract"
 
 FAILED_MARK = "not-written"
+#: Backfilled assembly records written per transaction (`Extraction._write`).
+BACKFILL_ROWS = 1000
 """The `shard` a failed, empty or deferred document is recorded under: its generation's
 directory and this name, never a file. `of_generation` reads it back."""
 
@@ -580,6 +582,7 @@ class Extraction:
         """Results into sealed shards named `prefix-NNNNN`, each recorded once sealed."""
         with Ledger(self.ledger_path) as ledger:
             assemblies: dict[str, Assembled] = {}
+            backfill: list[Assembled] = []
 
             def commit(shard: SealedShard) -> None:
                 ledger.record_many(
@@ -614,6 +617,13 @@ class Extraction:
                             report.errors.append((result.path, "quarantined in an earlier run"))
                         else:
                             report.skipped_done += 1
+                        if result.assembled is not None:
+                            # Read again for want of this record (sealed before there were
+                            # any): kept now, so the next resume checks it by its files.
+                            backfill.append(result.assembled)
+                            if len(backfill) >= BACKFILL_ROWS:
+                                ledger.record_assemblies(backfill)
+                                backfill.clear()
                         continue
 
                     if result.doc is None:
@@ -666,6 +676,7 @@ class Extraction:
                         )
                     if on_progress:
                         on_progress(report)
+                ledger.record_assemblies(backfill)
 
     def _results(
         self, files: list[SourceFile], root: Path, corpus_hash: str, done: Mapping[str, Status]

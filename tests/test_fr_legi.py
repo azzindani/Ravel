@@ -513,6 +513,21 @@ def test_a_resumed_run_checks_a_linked_text_by_its_files_not_by_reading_it(
     assert (grown.extracted, grown.skipped_done) == (1, 0)
 
 
+def test_a_linked_text_sealed_before_its_record_gets_one_when_read_again(
+    folder: Path, tmp_path: Path
+) -> None:
+    """fr_jorf's 415,000 texts were sealed before there were records: the first resume
+    reads each again and keeps its record, so the next checks it by its files."""
+    from runtime import Ledger
+
+    root, workspace = folder.parent, tmp_path / "ws"
+    assert _run(root, workspace, 1).extracted == 1
+    with Ledger(workspace / "state" / "legi_fixture" / "ledger.db") as ledger:
+        ledger._db.execute("DELETE FROM assemblies")
+    assert _run(root, workspace, 1).skipped_done == 1
+    assert _run(root, workspace, 1, extract=_never).skipped_done == 1
+
+
 def test_a_resumed_run_reads_an_empty_linked_text_again_once_a_file_it_read_changes(
     tmp_path: Path,
 ) -> None:
