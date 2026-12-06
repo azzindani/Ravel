@@ -99,3 +99,21 @@ def test_the_new_fields_change_no_other_corpus_hash(tmp_path: Path) -> None:
     spec["fetch"]["paging"] = "offset"
     dumped = CorpusSpec.model_validate(spec).model_dump(mode="json")["fetch"]
     assert not {"cursor_param", "cursor_pattern", "id_pattern"} & set(dumped)
+
+
+def test_an_id_with_a_letter_outside_ascii_is_fetched_with_its_url_encoded(
+    tmp_path: Path,
+) -> None:
+    """RIS names an OGH decision `JJR_19290115_OGH0002_000RÄS00547_2800000_001`."""
+    asked: list[str] = []
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        asked.append(url)
+        if "/list?" in url:
+            return io.BytesIO(json.dumps([_item("1929/RÄS547")]).encode())
+        return io.BytesIO(b"<akomaNtoso/>")
+
+    corpus = _corpus(tmp_path, id_pattern="statute-consolidated/(?P<id>[^/]+/[^/]+)/")
+    Fetcher(corpus, opener=opener, sleep=lambda _: None).run()
+    assert f"{API}/1929/R%C3%84S547/fin@" in asked
+    assert (tmp_path / "1929" / "RÄS547.xml").is_file()

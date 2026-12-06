@@ -48,7 +48,9 @@ from spec.corpus import CorpusSpec, FetchSpec
 MANIFEST = "fetch.jsonl"
 #: A SPARQL query's prologue: its PREFIX and BASE lines, kept outside the paging wrapper.
 #: An id or edition that is safe as one path segment.
-_SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+#: Letters may be any script's: RIS names an OGH decision `JJR_19290115_OGH0002_000RÄS00547_…`.
+#: `\w` excludes every separator and reserved character a path or a Windows name forbids.
+_SAFE_ID = re.compile(r"[^\W_][\w.-]{0,127}")
 _PROLOGUE = re.compile(r"\s*(PREFIX|BASE)\b", re.IGNORECASE)
 READ_BLOCK = 1 << 20
 NL = "\n"
@@ -494,7 +496,9 @@ class Fetcher:
             raise ValueError(f"{spec.listing}: the listing named no item at {spec.items!r}")
         wanted = []
         for ident, edition in sorted(newest.items()):
-            url = spec.item_url.format(id=ident, **fields[ident])
+            # Percent-encoded in the URL (a no-op for an ASCII id); the path keeps the id.
+            quoted = {k: urllib.parse.quote(v, safe="") for k, v in fields[ident].items()}
+            url = spec.item_url.format(id=urllib.parse.quote(ident, safe="/"), **quoted)
             self._relative(url)  # under the provenance root, or refused
             path = spec.item_path.format(
                 id=ident, edition=edition or "current", **fields[ident]
