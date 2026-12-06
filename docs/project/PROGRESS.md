@@ -1,6 +1,6 @@
 # PROGRESS.md — Ravel
 
-What is built, what is not, and where every corpus stands. As of 2026-12-05.
+What is built, what is not, and where every corpus stands. As of 2026-12-06 (v0.1.0).
 
 ## Corpora
 
@@ -21,17 +21,20 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `ca_laws` | `CA_LAWS_2611` | 154,094 |
 | `de_gii` | `DE_LAWS_2611` | 126,041 |
 | `no_lovdata` | `NO_LAWS_2612` | 116,807 |
+| `fr_kali` | `FR_AGREEMENTS_2611` | 216,697 |
+| `at_ris` | `AT_LAWS_2612` | 173,875 |
 | `hk_elegislation` | `HK_LAWS_2612` | 93,523 |
-| **13** | | **5,127,705** |
+| **15** | | **5,518,277** |
 
 **In progress**, toward 10M chunks of legal and government records:
 
 | corpus | what | stage |
 |---|---|---|
-| `at_ris` | Austria, federal law in force (RIS) | 158,976 files fetched; extract → chunk → signals; ~174K chunks expected |
-| `fr_juri` | France, case law (JADE, CASS, CAPP, INCA, CONSTIT) | 1.19M files fetched; extract |
-| `fi_finlex` | Finland, statutes (Akoma Ntoso) | fetch, half done |
-| `fr_jorf` · `fr_kali` · `fr_cnil` | France: the Journal officiel, collective agreements, CNIL decisions | archives fetched; profiles on trial |
+| `fr_juri` | France, case law (JADE, CASS, CAPP, INCA, CONSTIT) | 1,187,092 decisions chunked; sparse, then embed |
+| `se_riksdagen` | Sweden, Riksdag documents | 381,255 files extracted; signals, sparse, then embed |
+| `fr_jorf` | France, the Journal officiel | extracting (1.28M files) |
+| `fi_finlex` | Finland, statutes (Akoma Ntoso) | served with the never-amended statutes only; every version refetched, rebuild next |
+| `at_judikatur` · `fr_cnil` | Austrian case law, CNIL decisions | fetching; profile on trial |
 
 The order of new sources and why: `SOURCES_NEXT.md`.
 
@@ -59,6 +62,9 @@ The order of new sources and why: `SOURCES_NEXT.md`.
       `chunk_vectors` in cluster order, provenance guard, BM25 and RUM indexes, canary,
       verify; `ravel db calibrate` writes the gate floor — `src/db/`
 - [x] Published registry files frozen by test — `registry/published.yaml`
+- [x] Every CPU stage in worker processes, the same output at any count: scan, extract,
+      chunk, signals, sparse (`CLAUDE.md` §5.21, `ravel bench-workers`); a resume skips what
+      is done, empty or quarantined, and checks a linked text by hashing the files it read
 - [x] CI: ruff, `mypy --strict`, the suite on three platforms, generated SQL against real
       pgvector
 - [ ] OCR for scanned pages: deferred documents are counted, ✗ yet read

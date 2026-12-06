@@ -13,20 +13,21 @@ citations), then weave them into one searchable fabric.
 
 ---
 
-## What it has built · 2026-12-05
+## What it has built · 2026-12-06 · v0.1.0
 
-13 corpora from 13 publishers, **5,127,705 chunks**, each published as `Azzindani/<NAME>`
+15 corpora from 14 publishers, **5,518,277 chunks**, each published as `Azzindani/<NAME>`
 with embeddings and served by Vera from one database:
 
 | | | | |
 |---|---|---|---|
 | Indonesia · 1,286,238 | France · 787,485 | US Federal Register · 532,017 | Spain · 525,866 |
 | Japan · 519,066 | European Union · 290,367 | US CFR · 275,628 | United Kingdom · 250,244 |
-| Taiwan · 170,329 | Canada · 154,094 | Germany · 126,041 | Norway · 116,807 |
-| Hong Kong · 93,523 | | | |
+| French collective agreements · 216,697 | Austria · 173,875 | Taiwan · 170,329 | Canada · 154,094 |
+| Germany · 126,041 | Norway · 116,807 | Hong Kong · 93,523 | |
 
-In progress toward 10M: Austria, French case law, Finland, the French Journal officiel,
-collective agreements and CNIL decisions ([docs/project/PROGRESS.md](docs/project/PROGRESS.md)).
+In progress toward 10M: French case law, Sweden's Riksdag, the French Journal officiel,
+Finland, Austrian case law and CNIL decisions ([docs/project/PROGRESS.md](docs/project/PROGRESS.md)).
+What each release holds: [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 

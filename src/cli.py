@@ -77,7 +77,12 @@ ProfileArg = Annotated[str, typer.Argument(help="Profile id or id@version.")]
 @app.command()
 def version() -> None:
     """Print component versions."""
-    out.print(f"ravel 0.0.1 · canon {CANON_VERSION} · python {sys.version.split()[0]}")
+    from importlib.metadata import version as installed
+
+    # ! From the package metadata, ✗ a second copy of `pyproject.toml`'s version to forget.
+    out.print(
+        f"ravel {installed('ravel')} · canon {CANON_VERSION} · python {sys.version.split()[0]}"
+    )
 
 
 @profiles_app.command("list")

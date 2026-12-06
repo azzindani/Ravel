@@ -18,6 +18,7 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`pipeline/PIPELINE.md`](pipeline/PIPELINE.md) | what each layer does and may write, where the profile takes over |
 | [`sources/ADDING_A_SOURCE.md`](sources/ADDING_A_SOURCE.md) | how a new source becomes a corpus, a dataset and a database |
 | [`project/PROGRESS.md`](project/PROGRESS.md) | every corpus and where it stands; what is built, what is not |
+| [`../CHANGELOG.md`](../CHANGELOG.md) | what each release holds |
 
 ## design/ — the contracts
 
@@ -88,7 +89,7 @@ Retrieval quality through the engine is measured in Vera: its `docs/eval/EVAL.md
 
 | doc | |
 |---|---|
-| [`PROGRESS.md`](project/PROGRESS.md) | 13 corpora served and published, 6 in progress; the pipeline's checklist |
+| [`PROGRESS.md`](project/PROGRESS.md) | 15 corpora served and published, 6 in progress; the pipeline's checklist |
 | [`OPEN_QUESTIONS.md`](project/OPEN_QUESTIONS.md) | decisions not yet made, each with a leaning |
 | [`ABSORPTION.md`](project/ABSORPTION.md) | what the corpus Ravel replaced taught, as rules |
 | [`MIGRATION.md`](project/MIGRATION.md) | what was ported from where, and the porting rules |

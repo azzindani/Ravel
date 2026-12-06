@@ -1,0 +1,53 @@
+# Changelog
+
+## 0.1.0 · 2026-12-06
+
+The first release: the whole local pipeline, from a publisher's bulk source to a database
+Vera serves, on one machine, resumable at every stage and using every core it has.
+
+**What it has built.** 15 corpora from 14 publishers, 5,518,277 chunks, each published as
+`Azzindani/<NAME>` on the Hugging Face Hub with its embeddings and a dataset card, and
+served by Vera from one database (`README.md`, `docs/project/PROGRESS.md`).
+
+**The pipeline** (`CLAUDE.md` §6, `docs/pipeline/PIPELINE.md`):
+
+- **Fetch** from a publisher's declared bulk source only, never a crawl: `archive_index`,
+  `archive_url`, `listing`, `json_api` (cursor and page paging, newest edition per item),
+  `sparql`, `github`, `govinfo_cfr`, `govinfo_tree`, `ecfr`, `local`, each document citing
+  its own address. Resumable; a snapshot list pins what a corpus is.
+- **Extract** to one canonical document format: XML through per-publisher dialects written
+  in YAML (linked documents assembled from their files and identified by all of them),
+  PDF through docling (with a VLM lane for damaged pages) or natively, text, HTML and
+  markdown. A document that states it holds nothing is recorded `empty`, ✗ failed.
+- **Chunk** by profile (`unit`, `markup`), one standard for every corpus
+  (`docs/pipeline/STANDARD.md`), CJK counted by character.
+- **Signals** (citations, defined terms, amendment history, paragraph designations) and a
+  **BM25 vocabulary** with a sparse vector per chunk.
+- **Embed** through the docker vLLM server, checked against the model's reference by
+  `ravel verify-backend` first; corpora queued and embedded one at a time
+  (`ravel build --queue`, `ravel queue run`).
+- **Bundle**: parquet shards and a manifest pinning the model, instructions, pooling,
+  chunker and source hashes; `failed.jsonl` and `empty.jsonl` alongside.
+- **Database**: `ravel db prepare` into a schema of a shared Postgres (clusters, vectors in
+  cluster order, provenance guard, BM25 and RUM indexes, canary); `ravel db calibrate`
+  writes the domain gate.
+- **Publish** to the Hub with a card (`ravel publish`, `ravel publish-card`); a new
+  snapshot as a delta that reuses vectors by text (`ravel update`).
+
+**How it runs:**
+
+- **Resume is the execution model.** A content-addressed ledger records what is done; a
+  killed run resumes with no work lost. A resume skips what is done, empty or
+  quarantined, and checks a linked text by hashing the files it read, ✗ reading it again.
+- **Every CPU stage in worker processes** (`CLAUDE.md` §5.21): scan, extract, chunk,
+  signals and sparse; each worker reads and writes its own shards, and the output is the
+  same at any number of workers. `RAVEL_WORKERS` or a corpus's `workers` sets the count;
+  `ravel bench-workers` measures it.
+- **Corpus knowledge is data**: a new publisher is a corpus YAML, a profile and a dialect
+  (`docs/sources/ADDING_A_SOURCE.md`); published registry files are frozen by test.
+- CI: ruff, `mypy --strict`, the suite on three platforms, generated SQL against real
+  pgvector.
+
+**Not yet** (`docs/project/PROGRESS.md`): OCR for scanned pages (deferred documents are
+counted, ✗ read), scoring tables for Vera's metadata prior, the MCP authoring server and
+HTTP parse service, remote working state for rented GPUs.
