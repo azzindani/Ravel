@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A resume reads no file it already hashed** (`runtime.hashcache`, `state/<corpus>/hashes.db`):
+  the source scan and the linked-text check keep each file's digest with its size and time,
+  written as they go. fr_jorf re-read 1.28M files and its texts' members, ~85 minutes, on
+  every resume, and a stop kept none of it.
+- **The GPU is found through the driver** when torch is a CPU build, so the embed worker
+  beside docker vLLM gets the card's profile (4 requests in flight), ✗ the CPU estimate.
 - **Chunking and extraction seal at least every 30 s** (`seal_seconds`), between documents, and
   a document's chunks are never split across two shards (`ShardWriter.make_room`): a stop
   loses at most 30 s of work, ✗ everything since the last 200,000-chunk seal, and never

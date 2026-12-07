@@ -136,20 +136,29 @@ SCAN_BATCH = 2000
 _Read = tuple[str, int, float, str]
 
 
-def _read_batch(job: tuple[str, tuple[str, ...], int, bool]) -> list[_Read | tuple[str, str]]:
-    """Stat and hash one batch of relative paths, `threads` at once, in the batch's order.
+def _read_batch(
+    job: tuple[str, tuple[str, ...], int, bool, str],
+) -> tuple[list[_Read | tuple[str, str]], list[tuple[str, int, int, str]]]:
+    """Stat and hash one batch of relative paths, `threads` at once, in the batch's order;
+    with the digests read now (✗ kept in `cache`), for the caller to record.
 
     ! A worker process's whole job, so the scan's main process only orders and counts: in
     it, 1.28M fr_jorf files took over half an hour of one core before the first was
     extracted, on every resume (2026-12-06). Module-level, so a spawned worker imports it.
     """
-    root, relatives, threads, listed = job
+    from runtime.hashcache import HashCache, Row, digest_of
+
+    root, relatives, threads, listed, cache = job
     base = Path(root)
+    known: dict[str, tuple[int, int, str]] = {}
+    if cache:
+        with HashCache(Path(cache)) as kept:
+            known = kept.lookup(str(base / r) for r in relatives)
+    fresh: list[Row] = []
 
     def read(relative: str) -> _Read:
-        path = base / relative
-        stat = path.stat()
-        return relative, stat.st_size, stat.st_mtime, sha256_file(path)
+        sha, stat = digest_of(base / relative, known, fresh)
+        return relative, stat.st_size, stat.st_mtime, sha
 
     out: list[_Read | tuple[str, str]] = []
     for relative, result in _in_order(relatives, read, threads):
@@ -163,7 +172,7 @@ def _read_batch(job: tuple[str, tuple[str, ...], int, bool]) -> list[_Read | tup
             )
         else:
             out.append(result)
-    return out
+    return out, fresh
 
 
 def scan(
@@ -174,6 +183,7 @@ def scan(
     only: Iterable[str] | None = None,
     workers: int = 1,
     processes: int = 1,
+    cache: Path | None = None,
 ) -> tuple[list[SourceFile], ScanReport]:
     """Discover and hash every source file under `root`.
 
@@ -186,7 +196,8 @@ def scan(
 
     `processes` worker processes each stat and hash a batch of files, `workers` threads at
     once (`CLAUDE.md` §5.21). Both are packaging: the same files, hashes and order at any
-    count.
+    count. With `cache` (`runtime.hashcache`), a file whose size and time are unchanged is
+    not read again, and what is read is recorded batch by batch.
     """
     from runtime.parallel import ordered
 
@@ -221,18 +232,25 @@ def scan(
         if not (skip_hidden and any(p.startswith(".") for p in PurePosixPath(relative).parts))
     )
 
-    def batches() -> Iterator[tuple[str, tuple[str, ...], int, bool]]:
+    cache_path = str(cache) if cache is not None else ""
+
+    def batches() -> Iterator[tuple[str, tuple[str, ...], int, bool, str]]:
         batch: list[str] = []
         for relative in visible:
             batch.append(relative)
             if len(batch) >= SCAN_BATCH:
-                yield str(root), tuple(batch), workers, only is not None
+                yield str(root), tuple(batch), workers, only is not None, cache_path
                 batch = []
         if batch:
-            yield str(root), tuple(batch), workers, only is not None
+            yield str(root), tuple(batch), workers, only is not None, cache_path
 
+    from runtime.hashcache import HashCache
+
+    recorder = HashCache(cache) if cache is not None else None
     # `workers` and `processes` change how fast, ✗ what: files come back in the order listed.
-    for results in ordered(_read_batch, batches(), workers=processes):
+    for results, fresh in ordered(_read_batch, batches(), workers=processes):
+        if recorder is not None:
+            recorder.record(fresh)  # per batch: a stop keeps every batch already read
         for result in results:
             if len(result) == 2:
                 unreadable.append(result[1])
@@ -257,6 +275,8 @@ def scan(
                 )
             )
 
+    if recorder is not None:
+        recorder.close()
     report = ScanReport(
         root=str(root),
         files=len(found),

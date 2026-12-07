@@ -223,3 +223,22 @@ def test_the_memory_cap_travels_from_the_profile_to_the_embedder_config() -> Non
     capped = with_hardware(base, registry().get("rtx-3070-ti-laptop-8gb"))
     assert capped.memory_fraction == 0.85 and base.memory_fraction == 0.0
     assert spec_of(capped).fingerprint() == spec_of(base).fingerprint(), "a cap is not a vector"
+
+
+def test_a_cpu_build_of_torch_still_finds_the_card_through_the_driver(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 2026-12-07: the embed worker beside docker vLLM matched no profile, 1 request in flight.
+    import subprocess
+
+    import spec.hardware as hardware
+
+    monkeypatch.setattr("shutil.which", lambda _name: "nvidia-smi")
+
+    class Done:
+        stdout = "NVIDIA GeForce RTX 3070 Ti Laptop GPU, 8192\n"
+
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: Done())
+    probe = hardware._probe_driver()
+    assert probe is not None and probe.device == "cuda" and "3070 Ti" in probe.name
+    assert registry().resolve(None, probe=probe)[0].id == "rtx-3070-ti-laptop-8gb"

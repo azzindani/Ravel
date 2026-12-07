@@ -119,16 +119,48 @@ class Probe:
 
 
 def probe_device() -> Probe:
-    """The first CUDA device if torch can see one, else the CPU. Never imports torch eagerly:
-    a machine without it (CI, a laptop that only runs the loader) is a CPU machine."""
+    """The first CUDA device if torch can see one, else the one `nvidia-smi` names, else the
+    CPU. Never imports torch eagerly: a machine without it (CI, a laptop that only runs the
+    loader) is a CPU machine unless the driver says otherwise.
+
+    ! A CPU build of torch sees no GPU on a machine that has one: the embed worker beside a
+    docker vLLM matched no profile and kept 1 request in flight, ✗ the card's 4 (2026-12-07).
+    """
     try:
         import torch
+
+        if torch.cuda.is_available():
+            props = torch.cuda.get_device_properties(0)
+            return Probe("cuda", str(props.name), round(props.total_memory / 1e9, 2))
     except ImportError:
-        return Probe()
-    if torch.cuda.is_available():
-        props = torch.cuda.get_device_properties(0)
-        return Probe("cuda", str(props.name), round(props.total_memory / 1e9, 2))
-    return Probe()
+        pass
+    return _probe_driver() or Probe()
+
+
+def _probe_driver() -> Probe | None:
+    """The first GPU as the NVIDIA driver reports it, when `nvidia-smi` is on the path."""
+    import shutil
+    import subprocess
+
+    exe = shutil.which("nvidia-smi")
+    if exe is None:
+        return None
+    try:
+        out = subprocess.run(
+            [exe, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        ).stdout
+    except OSError, subprocess.SubprocessError:
+        return None
+    first = out.strip().splitlines()[0] if out.strip() else ""
+    name, _, mib = first.rpartition(",")
+    try:
+        return Probe("cuda", name.strip(), round(float(mib) * 1024 * 1024 / 1e9, 2))
+    except ValueError:
+        return None
 
 
 def estimate(probe: Probe, *, model_gb: float = BASELINE_MODEL_GB) -> HardwareSpec:

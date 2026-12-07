@@ -513,6 +513,24 @@ def test_a_resumed_run_checks_a_linked_text_by_its_files_not_by_reading_it(
     assert (grown.extracted, grown.skipped_done) == (1, 0)
 
 
+def test_a_resumed_run_reads_no_file_it_already_hashed(
+    folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """! fr_jorf's resume re-read the members of ~440,000 texts, ~85 minutes, every time,
+    and a stop kept none of it (2026-12-07). The digests are kept (`runtime.hashcache`)."""
+    import runtime.hashcache as hashcache
+
+    root, workspace = folder.parent, tmp_path / "ws"
+    assert _run(root, workspace, 1).extracted == 1
+    assert _run(root, workspace, 1, extract=_never).skipped_done == 1  # hashes the members
+
+    def never(path: Path) -> str:
+        raise AssertionError(f"read again: {path}")
+
+    monkeypatch.setattr(hashcache, "sha256_file", never)
+    assert _run(root, workspace, 1, extract=_never).skipped_done == 1
+
+
 def test_a_linked_text_sealed_before_its_record_gets_one_when_read_again(
     folder: Path, tmp_path: Path
 ) -> None:

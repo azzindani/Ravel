@@ -31,7 +31,7 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -1023,13 +1023,19 @@ def _assembly_digest(path: Path, own: str, members: list[Path], base: str) -> tu
     return assembly_digest(own, folder, members), size
 
 
-def assembly_digest(own: str, folder: Path, members: Iterable[Path]) -> str:
+def assembly_digest(
+    own: str,
+    folder: Path,
+    members: Iterable[Path],
+    sha: Callable[[Path], str] = sha256_file,
+) -> str:
     """The digest `_assembly_digest` gives, from the linking file's digest and the files it
-    read, in order. Also how a resumed run checks a document it assembled before."""
+    read, in order. Also how a resumed run checks a document it assembled before, `sha`
+    answering from the kept digests (`runtime.hashcache`) where it can."""
     digest = hashlib.sha256(f"assembly:1 {own}\n".encode())
     for member in members:
         name = member.relative_to(folder).as_posix()
-        digest.update(f"{name} {sha256_file(member)}\n".encode())
+        digest.update(f"{name} {sha(member)}\n".encode())
     return digest.hexdigest()
 
 

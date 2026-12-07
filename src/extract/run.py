@@ -30,6 +30,8 @@ from extract.native import probe as probe_pdf
 from extract.structure import Structurer
 from extract.text import TextExtractor, probe_text
 from extract.xml import Assembly, XmlExtractor, assembly_digest
+from runtime.hashcache import FILE as HASHES_FILE
+from runtime.hashcache import HashCache, hasher
 from runtime.ledger import Assembled, Ledger, Status
 from runtime.parallel import ordered, workers_for
 from runtime.shards import (
@@ -76,6 +78,8 @@ class DocResult:
     """The document states it holds nothing (`ExtractionEmpty`): quarantined, not failed."""
     assembled: Assembled | None = None
     """What a linked document read, recorded with its result (`Ledger.assembly`)."""
+    hashes: tuple[tuple[str, int, int, str], ...] = ()
+    """Digests read for this document's check, for `runtime.hashcache` to keep."""
 
 
 @dataclass
@@ -375,8 +379,10 @@ class Extraction:
         known = self._assembled(key) if done else None
         if known is not None:
             # A linked document: settled when the files it read are the ones it read then.
-            if known.result_key in done and _unchanged(known, root, source.sha256):
-                return DocResult(key=known.result_key, path=source.path)
+            if known.result_key in done:
+                same, fresh = _unchanged(known, root, source.sha256, self._hashes())
+                if same:
+                    return DocResult(key=known.result_key, path=source.path, hashes=fresh)
         elif key in done:
             # ! Known before reading, so a resumed run costs a probe per finished document,
             # ✗ a second extraction: a restarted docling run re-read every PDF it had
@@ -447,6 +453,17 @@ class Extraction:
             ),
         )
 
+    @property
+    def hashes_path(self) -> Path:
+        return self.workspace / "state" / self.corpus.id / HASHES_FILE
+
+    def _hashes(self) -> HashCache:
+        """The kept digests (`runtime.hashcache`); one connection per thread reads them."""
+        cache = getattr(self._local, "hashes", None)
+        if cache is None:
+            cache = self._local.hashes = HashCache(self.hashes_path)
+        return cache
+
     def _assembled(self, key: str) -> Assembled | None:
         """What the linked document whose linking file has `key` read, when it was last
         extracted; one ledger connection per thread asks."""
@@ -475,6 +492,7 @@ class Extraction:
             only=self.corpus.sources.listed(),
             workers=self.corpus.sources.scan_workers,
             processes=workers_for(self.corpus.extract.workers),
+            cache=self.hashes_path,
         )
         # ! A snapshot that names a file it does not have is a partial corpus. Counted as
         # failures, so the tolerance check sees them.
@@ -583,6 +601,7 @@ class Extraction:
         with Ledger(self.ledger_path) as ledger:
             assemblies: dict[str, Assembled] = {}
             backfill: list[Assembled] = []
+            kept: list[tuple[str, int, int, str]] = []
 
             def commit(shard: SealedShard) -> None:
                 ledger.record_many(
@@ -619,6 +638,11 @@ class Extraction:
                             report.errors.append((result.path, "quarantined in an earlier run"))
                         else:
                             report.skipped_done += 1
+                        if result.hashes:
+                            kept.extend(result.hashes)
+                            if len(kept) >= BACKFILL_ROWS:
+                                self._hashes().record(kept)
+                                kept.clear()
                         if result.assembled is not None:
                             # Read again for want of this record (sealed before there were
                             # any): kept now, so the next resume checks it by its files.
@@ -679,6 +703,7 @@ class Extraction:
                     if on_progress:
                         on_progress(report)
                 ledger.record_assemblies(backfill)
+                self._hashes().record(kept)
 
     def _results(
         self, files: list[SourceFile], root: Path, corpus_hash: str, done: Mapping[str, Status]
@@ -733,17 +758,24 @@ def _record(
     )
 
 
-def _unchanged(known: Assembled, root: Path, own: str) -> bool:
+def _unchanged(
+    known: Assembled, root: Path, own: str, cache: HashCache | None = None
+) -> tuple[bool, tuple[tuple[str, int, int, str], ...]]:
     """Whether a linked document would read the same files now: its linking file's bytes
     are in its key, so the files it read hold the same bytes and the targets it missed are
-    still missing. ✗ a guess from sizes or times: the files are hashed again."""
+    still missing. A member's digest comes from `cache` when its size and time are the ones
+    it was hashed at (`runtime.hashcache`), else it is read; what is read is returned to be
+    kept, so the next resume reads nothing that has not changed."""
     folder = (root / known.folder).resolve()
     if any((folder / name).is_file() for name in known.absent):
-        return False
+        return False, ()
+    members = [folder / m for m in known.members]
+    fresh: list[tuple[str, int, int, str]] = []
     try:
-        return assembly_digest(own, folder, (folder / m for m in known.members)) == known.digest
+        digest = assembly_digest(own, folder, members, hasher(cache, members, fresh))
     except OSError:
-        return False
+        return False, ()
+    return digest == known.digest, tuple(fresh)
 
 
 # -- worker processes ---------------------------------------------------------
