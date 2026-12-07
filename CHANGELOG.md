@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **No embedded vector is lost to a stop.** Inside a window not yet sealed, every batch is
+  written to disk as it lands (`embed.run.Checkpoint`) and a resumed window embeds only what
+  is missing. fr_juri had lost 7,776 vectors, ~35 minutes of GPU, stopped inside its first
+  window (2026-12-06).
+- **Four requests in flight to vLLM on the laptop card** (`serving_concurrency` in the
+  hardware profile): one at a time left the engine idle in 16% of fr_juri's intervals.
 - **The embed queue has a side lane** (`queue side`, `queue add --side`): a slow corpus
   embeds only while nothing else is ready, and yields at a window boundary, keeping what
   it sealed, when another corpus becomes ready.

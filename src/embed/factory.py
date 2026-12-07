@@ -85,6 +85,11 @@ def with_hardware(cfg: EmbedSpec, hardware: HardwareSpec) -> EmbedSpec:
     and the hash embedder has nothing to size. None of the fields set here reaches `spec_of`,
     which is what keeps a vector made on one machine valid on another.
     """
+    if cfg.kind == "api":
+        # Only the requests in flight; a value the run states itself wins.
+        if hardware.serving_concurrency and "concurrency" not in cfg.model_fields_set:
+            return cfg.model_copy(update={"concurrency": hardware.serving_concurrency})
+        return cfg
     if cfg.kind != "local":
         return cfg
     update: dict[str, object] = {

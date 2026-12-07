@@ -684,7 +684,8 @@ class EmbedSpec(Base):
     hosted endpoint batches across requests, and one request at a time leaves it idle). Ignored
     by a local model, which owns its GPU. Not part of a vector's identity."""
     shard_rows: int = Field(default=20_000, ge=1)
-    """Vectors per shard: the resume unit. A dead box costs at most this many."""
+    """Vectors per shard, sealed whole; inside one, every batch is kept as it lands
+    (`embed.run.Checkpoint`), so a stopped run loses only the batches in flight."""
 
     @model_validator(mode="after")
     def _api_needs_an_endpoint(self) -> Self:

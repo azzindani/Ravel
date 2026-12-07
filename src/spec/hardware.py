@@ -99,6 +99,9 @@ class HardwareSpec(Base):
     box or the `ravel-job` image); anywhere else the embedder logs it and runs eagerly."""
     memory_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
     """Share of GPU memory the process may reserve; 0 = uncapped. See `EmbedSpec`."""
+    serving_concurrency: int = Field(default=0, ge=0)
+    """Requests kept in flight to a serving engine on this card (vLLM, `kind: api`); 0 leaves
+    the run's own. One at a time left vLLM idle between requests. Not part of a vector."""
     match: Match = Field(default_factory=Match)
     measured: dict[str, Any] = Field(default_factory=dict)
     """What was observed on the machine this profile describes: device, model, throughput,

@@ -16,6 +16,9 @@ batch_square: 80000000
 # 7.0 GB) and the run paged to system memory: ~3x slower than the benchmark, and slower the
 # longer it ran. 80M and a 0.85 cap keep the peak well inside the card.
 memory_fraction: 0.85
+# Requests in flight to the docker vLLM on this card (`kind: api`). One at a time left it idle
+# in 9 of 56 ten-second intervals on fr_juri, 12,643 prompt tokens/s (2026-12-07).
+serving_concurrency: 4
 measured:
   device: NVIDIA GeForce RTX 3070 Ti Laptop GPU
   vram_gb: 8.59

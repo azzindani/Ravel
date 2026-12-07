@@ -87,6 +87,18 @@ def test_only_a_local_model_is_sized_to_an_accelerator() -> None:
     assert with_hardware(api, estimate(Probe("cuda", "x", 24.0))).batch_items == 5
 
 
+def test_a_serving_engine_gets_the_cards_requests_in_flight_unless_the_run_states_its_own() -> (
+    None
+):
+    laptop = registry().get("rtx-3070-ti-laptop-8gb")
+    api = EmbedSpec(kind="api", model="m", revision="r", dim=8, base_url="http://x")
+    served = with_hardware(api, laptop)
+    assert served.concurrency == laptop.serving_concurrency == 4
+    assert spec_of(served).fingerprint() == spec_of(api).fingerprint()
+    stated = api.model_copy(update={"concurrency": 2})
+    assert with_hardware(stated, laptop).concurrency == 2
+
+
 # -- the tuner ---------------------------------------------------------------------------
 BASE = HardwareSpec(id="t", batch_items=32, batch_bytes=40_000, batch_square=80_000_000)
 

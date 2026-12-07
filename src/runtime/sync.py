@@ -92,7 +92,13 @@ class RemoteMirror:
         if not base.is_dir():
             return
         for path in sorted(base.rglob("*")):
-            if path.is_file() and not path.name.endswith(_SKIP_SUFFIXES):
+            # A window's checkpoint (`embed.run.Checkpoint`) is local and deleted when the
+            # window seals: uploading it raced its deletion on Windows.
+            if (
+                path.is_file()
+                and not path.name.endswith(_SKIP_SUFFIXES)
+                and not path.name.startswith(".partial-")
+            ):
                 yield path
 
     def _remote_files(self, prefix: str) -> dict[str, int]:

@@ -134,6 +134,12 @@ each a whole court decision (median 2,243 tokens), at 3-4 chunks/s, about five d
 lost 7,776 vectors when stopped inside its first window of ~8,500, because a run keeps only
 sealed windows.
 
+**Nothing embedded is lost.** A window is sealed whole, but inside it every batch is written
+as it lands, `.partial-<window key>-<n>.npz` beside the shards (`embed.run.Checkpoint`), and a
+resumed window embeds only the rows its checkpoint lacks. A stop or a crash costs the batches
+in flight, ✗ the window. The checkpoint is removed when the window seals and is never
+mirrored to a remote.
+
 ### 1.2 Cloud runs: a workspace on a remote, and a corpus shared between machines
 
 A rented GPU's disk goes with the instance, and a day of embedding with it (`CLAUDE.md` §7.5).

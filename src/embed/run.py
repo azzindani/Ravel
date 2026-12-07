@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -241,6 +242,8 @@ class EmbedReport:
     seconds: float = 0.0
     longest: int = 0
     errors: list[str] = field(default_factory=list)
+    #: Of `vectors`, taken from a window's checkpoint: embedded by a run that stopped.
+    resumed: int = 0
     #: Stopped at a window boundary because `stop` said so: the run is not finished, and
     #: the windows it sealed are kept for the next run (`runtime.embed_queue` side lane).
     stopped: bool = False
@@ -248,6 +251,69 @@ class EmbedReport:
     @property
     def per_second(self) -> float:
         return self.vectors / self.seconds if self.seconds else 0.0
+
+
+class Checkpoint:
+    """The vectors of an unsealed window, kept on disk as they land.
+
+    Append-only segments beside the shards, `.partial-<window key>-<n>.npz`, each the
+    window positions it holds and their vectors, written to a temporary name and renamed,
+    so a segment is whole or absent. Keyed by the window key, which hashes the embedder,
+    template and chunk generation: a checkpoint from another space is never read. Removed
+    when the window is sealed.
+    """
+
+    def __init__(self, directory: Path, key: str, *, dim: int) -> None:
+        self.directory = directory
+        self.key = key
+        self.dim = dim
+        self._written = len(self._segments())
+
+    def _segments(self) -> list[Path]:
+        return sorted(self.directory.glob(f".partial-{self.key}-*.npz"))
+
+    def load(self, rows: int) -> tuple[list[int], np.ndarray[Any, Any]]:
+        """Positions kept so far and their vectors; whatever cannot be right is skipped."""
+        positions: list[int] = []
+        parts: list[np.ndarray[Any, Any]] = []
+        seen: set[int] = set()
+        for path in self._segments():
+            try:
+                with np.load(path) as data:
+                    idx, vec = data["positions"], data["vectors"]
+            except OSError, ValueError, KeyError:
+                continue
+            if vec.ndim != 2 or vec.shape != (len(idx), self.dim) or not np.isfinite(vec).all():
+                continue
+            fresh = [k for k, i in enumerate(idx.tolist()) if 0 <= i < rows and i not in seen]
+            seen.update(int(idx[k]) for k in fresh)
+            positions.extend(int(idx[k]) for k in fresh)
+            parts.append(vec[fresh].astype(np.float32))
+        if not parts:
+            return [], np.empty((0, self.dim), dtype=np.float32)
+        return positions, np.concatenate(parts)
+
+    def add(self, positions: list[int], vectors: np.ndarray[Any, Any]) -> None:
+        """Keep one batch, the moment it lands: a stop loses only the batches in flight."""
+        if not positions:
+            return
+        self.directory.mkdir(parents=True, exist_ok=True)
+        path = self.directory / f".partial-{self.key}-{self._written:05d}.npz"
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "wb") as fh:
+            np.savez(
+                fh,
+                positions=np.asarray(positions, dtype=np.int32),
+                vectors=np.asarray(vectors, dtype=np.float32),
+            )
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+        self._written += 1
+
+    def clear(self) -> None:
+        for path in self._segments():
+            path.unlink(missing_ok=True)
 
 
 class Embedding:
@@ -409,6 +475,7 @@ class Embedding:
         self,
         texts: list[str],
         on_batch: Callable[[int, int, float], None] | None = None,
+        on_vectors: Callable[[list[int], np.ndarray[Any, Any]], None] | None = None,
     ) -> np.ndarray[Any, Any]:
         """Embed in batches bounded by payload size, longest first, in the input order.
 
@@ -447,6 +514,8 @@ class Embedding:
 
         def land(batch: list[int], vectors: np.ndarray[Any, Any], took: float) -> None:
             out[batch] = vectors
+            if on_vectors is not None:
+                on_vectors(batch, vectors)
             if on_batch is not None:
                 on_batch(len(batch), sum(len(texts[i]) for i in batch), took)
 
@@ -546,7 +615,10 @@ class Embedding:
         with Ledger(self.ledger_path) as ledger:
             if force:
                 ledger.forget(self._stage())
-                for stale in self.vector_dir.glob("part-*.parquet"):
+                for stale in [
+                    *self.vector_dir.glob("part-*.parquet"),
+                    *self.vector_dir.glob(".partial-*.npz"),
+                ]:
                     stale.unlink()
             done = ledger.done_keys(self._stage())
             shared = self.workspace / "state" / self.corpus.id / "ledger.db"
@@ -560,7 +632,7 @@ class Embedding:
                     chunks = list(iter_chunk_range(str(shard), begin, end))
                 with tracker.phase("prepare"):
                     texts = [embed_text(c, self.profile_of(c)) for c in chunks]
-                matrix = self._vectors(texts, tracker, report)
+                matrix = self._kept_vectors(texts, key, tracker, report)
                 with tracker.phase("write"):
                     check_vectors(
                         matrix, dim=spec.dim, rows=len(chunks), normalized=spec.normalize
@@ -579,6 +651,7 @@ class Embedding:
                     )
                     # ! After the shard is durable, never before.
                     ledger.record_many([(key, self._stage(), Status.DONE, None, str(path))])
+                    Checkpoint(self.vector_dir, key, dim=spec.dim).clear()
                 tracker.seal(len(chunks))
                 report.vectors += len(chunks)
                 report.shards += 1
@@ -631,12 +704,16 @@ class Embedding:
         return report
 
     def _vectors(
-        self, texts: list[str], tracker: Tracker, report: EmbedReport
+        self,
+        texts: list[str],
+        tracker: Tracker,
+        report: EmbedReport,
+        on_vectors: Callable[[list[int], np.ndarray[Any, Any]], None] | None = None,
     ) -> np.ndarray[Any, Any]:
         """The window's vectors: reused where an earlier run embedded the same text, the
         rest embedded now."""
         if self.reuse is None:
-            return self.embed_texts(texts, on_batch=tracker.advance)
+            return self.embed_texts(texts, on_batch=tracker.advance, on_vectors=on_vectors)
         with tracker.phase("reuse"):
             positions, stored = self.reuse.find(texts)
         if positions and not self.reuse.verified:
@@ -659,8 +736,43 @@ class Embedding:
         taken = set(positions)
         missing = [i for i in range(len(texts)) if i not in taken]
         if missing:
+
+            def landed(batch: list[int], vectors: np.ndarray[Any, Any]) -> None:
+                if on_vectors is not None:
+                    on_vectors([missing[i] for i in batch], vectors)
+
             out[missing] = self.embed_texts(
-                [texts[i] for i in missing], on_batch=tracker.advance
+                [texts[i] for i in missing], on_batch=tracker.advance, on_vectors=landed
+            )
+        return out
+
+    def _kept_vectors(
+        self, texts: list[str], key: str, tracker: Tracker, report: EmbedReport
+    ) -> np.ndarray[Any, Any]:
+        """The window's vectors, keeping every one on disk as it lands (`Checkpoint`).
+
+        ! A window is sealed whole, so a run stopped inside one used to lose all of it:
+        fr_juri lost 7,776 vectors, ~35 minutes of GPU, stopped at the end of a day inside
+        its first window of ~8,500 (2026-12-06). Now every batch is kept the moment it
+        lands, and a resumed window embeds only what is missing.
+        """
+        dim = self.embedder.spec.dim
+        keep = Checkpoint(self.vector_dir, key, dim=dim)
+        positions, stored = keep.load(len(texts))
+        out = np.empty((len(texts), dim), dtype=np.float32)
+        if positions:
+            out[positions] = stored
+            tracker.resume(len(positions))
+            report.resumed += len(positions)
+        taken = set(positions)
+        todo = [i for i in range(len(texts)) if i not in taken]
+        if todo:
+
+            def landed(batch: list[int], vectors: np.ndarray[Any, Any]) -> None:
+                keep.add([todo[i] for i in batch], vectors)
+
+            out[todo] = self._vectors(
+                [texts[i] for i in todo], tracker, report, on_vectors=landed
             )
         return out
 

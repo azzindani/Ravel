@@ -713,6 +713,8 @@ def embed_cmd(
 
         profile, why = HardwareRegistry.load().resolve(choice or None)
         cfg = with_hardware(cfg, profile)
+        if cfg.kind == "api":
+            err.print(f"[dim]hardware: {why} · requests in flight {cfg.concurrency}[/dim]")
         if cfg.kind == "local":
             err.print(
                 f"[dim]hardware: {why} · items {profile.batch_items}, "

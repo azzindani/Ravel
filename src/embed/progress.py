@@ -159,6 +159,11 @@ class Tracker:
             took = self._clock() - began
             self.state.phases[name] = round(self.state.phases.get(name, 0.0) + took, 3)
 
+    def resume(self, vectors: int) -> None:
+        """Vectors an earlier run kept inside an unsealed window: done, not timed."""
+        self.state.done += vectors
+        self.emit()
+
     def skip(self, vectors: int) -> None:
         """A window an earlier run sealed: done, and not part of this run's speed."""
         self.state.done += vectors

@@ -27,7 +27,7 @@ from embed import (
     spec_for,
 )
 from embed.local import last_token_index
-from embed.run import window_key
+from embed.run import Checkpoint, window_key
 from embed.spec import InstructionStyle, PaddingSide
 from extract import Extraction
 from runtime import Ledger
@@ -197,6 +197,49 @@ def test_a_run_asked_to_stop_yields_at_a_window_boundary_and_resumes(
     assert not rest.stopped and rest.skipped_done == 1
     assert first.vectors + rest.vectors == total
     assert len(vectors_of(run)) == total
+
+
+def test_a_run_killed_inside_a_window_keeps_what_landed(
+    corpus: CorpusSpec, workspace: Path
+) -> None:
+    # fr_juri lost 7,776 vectors stopped inside its first window (2026-12-06): never again.
+    run = stage(corpus, workspace, batch_items=1)
+
+    class DiesOnTheThird:
+        def __init__(self, real: Any) -> None:
+            self.real, self.calls = real, 0
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.real, name)
+
+        def embed_documents(self, texts: list[str]) -> Any:
+            self.calls += 1
+            if self.calls == 3:
+                raise KeyboardInterrupt
+            return self.real.embed_documents(texts)
+
+    run.embedder = DiesOnTheThird(run.embedder)  # type: ignore[assignment]
+    with pytest.raises(KeyboardInterrupt):
+        run.run()
+    assert len(list(run.vector_dir.glob(".partial-*.npz"))) == 2  # both landed batches kept
+    assert not list(run.vector_dir.glob("part-*.parquet"))
+
+    again = stage(corpus, workspace, batch_items=1)
+    rest = again.run()
+    total = len(list(iter_chunk_shards(workspace, "fixture")))
+    assert rest.resumed == 2 and rest.vectors == total
+    assert not list(again.vector_dir.glob(".partial-*.npz"))  # sealed: cleared
+    assert len(vectors_of(again)) == total
+
+
+def test_a_checkpoint_from_another_window_or_width_is_not_read(tmp_path: Path) -> None:
+    keep = Checkpoint(tmp_path, "abc", dim=4)
+    keep.add([0, 1], np.ones((2, 4), dtype=np.float32))
+    assert Checkpoint(tmp_path, "abc", dim=4).load(3)[0] == [0, 1]
+    assert Checkpoint(tmp_path, "other", dim=4).load(3)[0] == []
+    assert Checkpoint(tmp_path, "abc", dim=8).load(3)[0] == []
+    Checkpoint(tmp_path, "abc", dim=4).clear()
+    assert Checkpoint(tmp_path, "abc", dim=4).load(3)[0] == []
 
 
 def test_force_recomputes_without_duplicating(corpus: CorpusSpec, workspace: Path) -> None:
