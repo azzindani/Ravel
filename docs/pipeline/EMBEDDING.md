@@ -126,6 +126,14 @@ docker vLLM server (`docker/compose.vllm.yml`) on the 8 GB laptop card, each run
 `ravel queue run`. vLLM runs in a Linux container under Docker Desktop, so Windows needs no
 native build. CI still tests the HTTP path, ordering and concurrency against a fake server.
 
+**The side lane** (`ravel queue side <corpus>`, or `queue add --side`): a corpus slow for what
+it adds embeds only while nothing else is ready. Before each window it asks the queue, and
+when a corpus has become ready it stops at that boundary: the windows it sealed stay, the
+ready corpus runs, and it resumes after. fr_juri is the first (2026-12-07): 1,444,545 chunks,
+each a whole court decision (median 2,243 tokens), at 3-4 chunks/s, about five days; it had
+lost 7,776 vectors when stopped inside its first window of ~8,500, because a run keeps only
+sealed windows.
+
 ### 1.2 Cloud runs: a workspace on a remote, and a corpus shared between machines
 
 A rented GPU's disk goes with the instance, and a day of embedding with it (`CLAUDE.md` §7.5).

@@ -177,6 +177,28 @@ def test_a_killed_run_resumes_from_the_last_sealed_shard(
     assert len(vectors_of(run)) == total
 
 
+def test_a_run_asked_to_stop_yields_at_a_window_boundary_and_resumes(
+    corpus: CorpusSpec, workspace: Path
+) -> None:
+    # The side lane (`runtime.embed_queue`): asked before each window, never inside one.
+    asked = [0]
+
+    def stop() -> bool:
+        asked[0] += 1
+        return asked[0] > 1  # one window, then a corpus became ready
+
+    run = stage(corpus, workspace)
+    first = run.run(stop=stop)
+    assert first.stopped and first.shards == 1
+    assert not (run.vector_dir / "embed.json").exists()  # unfinished: no manifest
+
+    rest = stage(corpus, workspace).run()
+    total = len(list(iter_chunk_shards(workspace, "fixture")))
+    assert not rest.stopped and rest.skipped_done == 1
+    assert first.vectors + rest.vectors == total
+    assert len(vectors_of(run)) == total
+
+
 def test_force_recomputes_without_duplicating(corpus: CorpusSpec, workspace: Path) -> None:
     run = stage(corpus, workspace)
     run.run()

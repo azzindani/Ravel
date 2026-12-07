@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The embed queue has a side lane** (`queue side`, `queue add --side`): a slow corpus
+  embeds only while nothing else is ready, and yields at a window boundary, keeping what
+  it sealed, when another corpus becomes ready.
 - **The chunking standard is enforced by the build** (`registry/standard.yaml`): `build`,
   `chunk` and `trial` refuse a corpus that is not 4,096 / 8 / 0 or embeds at other than
   8,192, and a profile missing from the registry is an error, ✗ the old 512 / 16 defaults.

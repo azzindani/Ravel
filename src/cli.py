@@ -759,12 +759,19 @@ def embed_cmd(
             def line(p: Progress) -> None:
                 err.print(format_progress(p), highlight=False)
 
+            from runtime.embed_queue import YIELD_WHEN, Yielded
+
             report = run.run(
                 limit=limit,
                 force=force,
                 on_progress=progress,
                 on_status=line,
                 status_every=every,
+                stop=YIELD_WHEN.get(),
+            )
+        if report.stopped:
+            raise Yielded(
+                f"{spec.id}: {report.vectors:,} vectors sealed this run, resumes later"
             )
 
         summary = RichTable(show_header=False, box=None)
@@ -1722,6 +1729,14 @@ def queue_add(
     batch_items: Annotated[int, typer.Option("--batch-items")] = 0,
     batch_bytes: Annotated[int, typer.Option("--batch-bytes")] = 0,
     dsn: Annotated[str, typer.Option("--dsn")] = "",
+    side: Annotated[
+        bool,
+        typer.Option(
+            "--side",
+            help="Into the side lane: embedded only while nothing else is ready "
+            "(`queue side`).",
+        ),
+    ] = False,
 ) -> None:
     """Queue a corpus whose CPU stages are already saved, without re-running them.
 
@@ -1768,11 +1783,32 @@ def queue_add(
         spec.id, ws, base_url, lambda name: err.print(f"[bold]queue {spec.id}[/bold] · {name}")
     )
     try:
-        Queue(ws).add(spec.id, seal)
+        q = Queue(ws)
+        q.add(spec.id, seal)
+        if side:
+            q.to_side(spec.id)
     except Busy as exc:
         err.print(f"[red]{spec.id} is already preparing or queued · {exc}[/red]")
         raise typer.Exit(1) from exc
-    out.print(f"{spec.id} {chunks.name} queued")
+    out.print(f"{spec.id} {chunks.name} queued" + (" in the side lane" if side else ""))
+
+
+@queue_app.command("side")
+def queue_side(corpus_id: CorpusArg, workspace: WORKSPACE = Path(".")) -> None:
+    """Move a ready corpus to the side lane: embedded only while nothing else is ready.
+
+    For a corpus slow for what it adds. `queue run` embeds it when the queue is empty and,
+    before each window, yields to a corpus that became ready; its sealed windows are kept
+    and it resumes after (`runtime.embed_queue`).
+    """
+    from runtime.embed_queue import Queue
+
+    try:
+        entry = Queue(workspace).to_side(corpus_id)
+    except KeyError as exc:
+        err.print(f"[red]{exc.args[0]}[/red]")
+        raise typer.Exit(1) from None
+    out.print(f"{entry.corpus} moved to the side lane")
 
 
 @queue_app.command("run")
@@ -1787,6 +1823,9 @@ def queue_run(
     poll: Annotated[float, typer.Option("--poll", help="Seconds between looks.")] = 30.0,
 ) -> None:
     """Embed the queue one corpus at a time, oldest first: verify -> embed -> bundle -> load.
+
+    A corpus in the side lane (`queue side`) runs only while nothing is ready, and yields at
+    a window boundary when something becomes ready.
 
     Holds the machine's embed lock for the whole run. A corpus that fails goes to
     `queue/failed/` with its error and the next one starts; re-queue it with `build
@@ -1855,6 +1894,9 @@ def queue_status(workspace: WORKSPACE = Path(".")) -> None:
     for i, e in enumerate(q.ready(), 1):
         when = time.strftime("%m-%d %H:%M", time.localtime(e.ready_at))
         table.add_row(f"ready #{i}", e.corpus, when)
+    for e in q.side():
+        when = time.strftime("%m-%d %H:%M", time.localtime(e.ready_at))
+        table.add_row("side", e.corpus, f"{when} · embeds while nothing is ready")
     for row in q.finished("done"):
         table.add_row("done", row["corpus"], f"{row['seconds'] / 60:.1f} min")
     for row in q.finished("failed"):

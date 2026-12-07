@@ -17,6 +17,11 @@ overlap even when the queue is bypassed: a second one is refused, or waits with 
 
 The locks are OS file locks: a process that dies releases its lock with it, so nothing is
 left behind to clear by hand.
+
+**The side lane** (`queue/side/`): a corpus slow for what it adds (fr_juri, 1.4M whole court
+decisions at 3 chunks/s, about five days, 2026-12-06) embeds only while nothing is ready.
+Before each window it asks whether a corpus became ready, and yields if one did: the
+windows it sealed are kept, the ready corpus runs, and the side corpus resumes after it.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ import socket
 import sys
 import time
 from collections.abc import Callable, Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -42,6 +48,14 @@ wait on its own parent."""
 # ! Windows locks are mandatory: a locked byte cannot be read by any other handle, so the
 # lock sits far past the end of the file and the holder's note goes to a file beside it.
 _LOCK_OFFSET = 1 << 30
+
+
+YIELD_WHEN: ContextVar[Callable[[], bool] | None] = ContextVar("yield_when", default=None)
+"""Set by the queue while a side corpus embeds: the embed asks it before each window."""
+
+
+class Yielded(RuntimeError):  # noqa: N818 - a signal, not an error
+    """A side corpus stopped at a window boundary for a corpus that became ready."""
 
 
 class Busy(RuntimeError):
@@ -207,28 +221,54 @@ class Entry:
 
 
 class Queue:
-    """`<workspace>/queue/`: preparing/ (CPU stages running), ready/, done/, failed/."""
+    """`<workspace>/queue/`: preparing/ (CPU stages running), ready/, side/ (embedded only
+    while nothing is ready), done/, failed/."""
 
     def __init__(self, workspace: Path) -> None:
         self.root = Path(workspace) / "queue"
         self.preparing_dir = self.root / "preparing"
         self.ready_dir = self.root / "ready"
+        self.side_dir = self.root / "side"
         self.done_dir = self.root / "done"
         self.failed_dir = self.root / "failed"
 
     def _dirs(self) -> None:
-        for d in (self.preparing_dir, self.ready_dir, self.done_dir, self.failed_dir):
+        for d in (
+            self.preparing_dir,
+            self.ready_dir,
+            self.side_dir,
+            self.done_dir,
+            self.failed_dir,
+        ):
             d.mkdir(parents=True, exist_ok=True)
 
-    def ready(self) -> list[Entry]:
-        """Oldest first: the order the corpora finished their CPU stages."""
-        if not self.ready_dir.exists():
+    @staticmethod
+    def _entries(directory: Path) -> list[Entry]:
+        if not directory.exists():
             return []
         entries = []
-        for p in self.ready_dir.glob("*.json"):
+        for p in directory.glob("*.json"):
             data = json.loads(p.read_text(encoding="utf-8"))
             entries.append(Entry(p, data["corpus"], data["args"], float(data["ready_at"])))
         return sorted(entries, key=lambda e: (e.ready_at, e.path.name))
+
+    def ready(self) -> list[Entry]:
+        """Oldest first: the order the corpora finished their CPU stages."""
+        return self._entries(self.ready_dir)
+
+    def side(self) -> list[Entry]:
+        """The side lane, oldest first: embedded only while nothing is ready."""
+        return self._entries(self.side_dir)
+
+    def to_side(self, corpus: str) -> Entry:
+        """Move a ready corpus to the side lane."""
+        self._dirs()
+        for e in self.ready():
+            if e.corpus == corpus:
+                target = self.side_dir / e.path.name
+                e.path.replace(target)
+                return Entry(target, e.corpus, e.args, e.ready_at)
+        raise KeyError(f"{corpus} is not in {self.ready_dir}")
 
     def preparing(self) -> dict[str, bool]:
         """Corpus -> whether its CPU stages are still running (False: the process died)."""
@@ -250,7 +290,7 @@ class Queue:
         ! A corpus is in the queue once: a second one preparing or waiting is refused,
         since two embeds of the same corpus are the overlap this module exists to stop."""
         self._dirs()
-        if any(e.corpus == corpus for e in self.ready()):
+        if any(e.corpus == corpus for e in [*self.ready(), *self.side()]):
             raise Busy(self.ready_dir / f"{corpus}.json", {"what": f"{corpus} already queued"})
         lock = self.preparing_dir / f"{corpus}.lock"
         try:
@@ -300,11 +340,16 @@ class Queue:
     ) -> tuple[int, int]:
         """Run every ready entry, oldest first; one that fails is set aside, the next runs.
 
-        With `follow`, waits while a corpus is still preparing. Returns (done, failed)."""
+        While nothing is ready, the oldest side entry runs, and yields at a window boundary
+        once something is (`YIELD_WHEN`). With `follow`, waits while a corpus is still
+        preparing. Returns (done, failed)."""
         done = failed = 0
         waiting_told = False
         while True:
             entries = self.ready()
+            side = False
+            if not entries and self.side():
+                entries, side = self.side(), True
             if not entries:
                 live = [c for c, alive in self.preparing().items() if alive]
                 if follow and live:
@@ -316,16 +361,23 @@ class Queue:
                 return done, failed
             waiting_told = False
             entry = entries[0]
-            on_event(f"start {entry.corpus}")
+            on_event(f"start {entry.corpus}" + (" (side lane)" if side else ""))
             started = time.time()
+            token = YIELD_WHEN.set((lambda: bool(self.ready())) if side else None)
             try:
                 run(entry)
+            except Yielded:
+                ahead = ", ".join(e.corpus for e in self.ready())
+                on_event(f"{entry.corpus} yields to {ahead}; its sealed windows are kept")
+                continue
             except (Exception, SystemExit) as exc:  # typer.Exit is a RuntimeError subclass
                 note = f"{type(exc).__name__}: {exc}".strip()
                 self.settle(entry, ok=False, note=note, seconds=time.time() - started)
                 on_event(f"failed {entry.corpus}: {note}")
                 failed += 1
                 continue
+            finally:
+                YIELD_WHEN.reset(token)
             self.settle(entry, ok=True, seconds=time.time() - started)
             on_event(f"done {entry.corpus} in {(time.time() - started) / 60:.1f} min")
             done += 1

@@ -14,7 +14,16 @@ from typing import Any
 
 import pytest
 
-from runtime.embed_queue import HELD_ENV, Busy, Entry, Queue, embed_lock, is_held
+from runtime.embed_queue import (
+    HELD_ENV,
+    YIELD_WHEN,
+    Busy,
+    Entry,
+    Queue,
+    Yielded,
+    embed_lock,
+    is_held,
+)
 
 PROBE = (
     "import sys; from runtime.embed_queue import Busy, embed_lock\n"
@@ -116,3 +125,53 @@ def test_queue_drain_keeps_an_interrupted_corpus_ready(tmp_path: Path) -> None:
     with pytest.raises(KeyboardInterrupt):
         q.drain(run)
     assert [e.corpus for e in q.ready()] == ["es_boe"]
+
+
+def test_a_side_corpus_runs_only_while_nothing_is_ready(tmp_path: Path) -> None:
+    q = Queue(tmp_path)
+    for corpus in ("fr_juri", "es_boe"):
+        with q.prepare(corpus, {}):
+            pass
+    q.to_side("fr_juri")
+    assert [e.corpus for e in q.ready()] == ["es_boe"]
+    assert [e.corpus for e in q.side()] == ["fr_juri"]
+    ran: list[tuple[str, bool]] = []
+
+    def run(entry: Entry) -> None:
+        ran.append((entry.corpus, YIELD_WHEN.get() is not None))
+
+    assert q.drain(run) == (2, 0)
+    # The ready corpus first, with no yield; the side corpus after, asked to yield.
+    assert ran == [("es_boe", False), ("fr_juri", True)]
+    assert q.side() == [] and q.ready() == []
+
+
+def test_a_side_corpus_yields_to_one_that_becomes_ready_and_resumes(tmp_path: Path) -> None:
+    q = Queue(tmp_path)
+    with q.prepare("fr_juri", {}):
+        pass
+    q.to_side("fr_juri")
+    ran: list[str] = []
+
+    def run(entry: Entry) -> None:
+        ran.append(entry.corpus)
+        if entry.corpus == "fr_juri" and ran.count("fr_juri") == 1:
+            with q.prepare("se_riksdagen", {}):  # became ready mid-embed
+                pass
+            ask = YIELD_WHEN.get()
+            assert ask is not None and ask()
+            raise Yielded("fr_juri: sealed windows kept")
+
+    assert q.drain(run) == (2, 0)
+    assert ran == ["fr_juri", "se_riksdagen", "fr_juri"]
+    assert [r["corpus"] for r in q.finished("done")] == ["se_riksdagen", "fr_juri"]
+    assert q.finished("failed") == []
+
+
+def test_a_side_corpus_is_queued_once(tmp_path: Path) -> None:
+    q = Queue(tmp_path)
+    with q.prepare("fr_juri", {}):
+        pass
+    q.to_side("fr_juri")
+    with pytest.raises(Busy), q.prepare("fr_juri", {}):
+        pass

@@ -241,6 +241,9 @@ class EmbedReport:
     seconds: float = 0.0
     longest: int = 0
     errors: list[str] = field(default_factory=list)
+    #: Stopped at a window boundary because `stop` said so: the run is not finished, and
+    #: the windows it sealed are kept for the next run (`runtime.embed_queue` side lane).
+    stopped: bool = False
 
     @property
     def per_second(self) -> float:
@@ -488,6 +491,7 @@ class Embedding:
         on_progress: Callable[[EmbedReport], None] | None = None,
         on_status: Callable[[Progress], None] | None = None,
         status_every: float = 5.0,
+        stop: Callable[[], bool] | None = None,
     ) -> EmbedReport:
         report = EmbedReport(corpus=self.corpus.id, variant=self.variant)
         started = time.time()
@@ -507,7 +511,13 @@ class Embedding:
         tracker.emit(force=True)
         try:
             return self._run(
-                report, started, tracker, limit=limit, force=force, on_progress=on_progress
+                report,
+                started,
+                tracker,
+                limit=limit,
+                force=force,
+                on_progress=on_progress,
+                stop=stop,
             )
         except BaseException as exc:
             tracker.finish("failed", f"{type(exc).__name__}: {exc}"[:300])
@@ -522,6 +532,7 @@ class Embedding:
         limit: int,
         force: bool,
         on_progress: Callable[[EmbedReport], None] | None,
+        stop: Callable[[], bool] | None = None,
     ) -> EmbedReport:
         spec = self.embedder.spec
         rows = self.config.shard_rows
@@ -603,6 +614,12 @@ class Embedding:
                         report.skipped_done += 1
                         tracker.skip(end - begin)
                         continue
+                    # Asked before a window starts, never inside one: what is sealed stays.
+                    if stop is not None and stop():
+                        report.stopped = True
+                        report.seconds = time.time() - started
+                        tracker.finish("stopped", "yielded at a window boundary")
+                        return report
                     if not embed_window(shard, begin, end, key):
                         report.seconds = time.time() - started
                         tracker.finish("done", f"stopped at --limit {limit:,}")
