@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A resume skips a finished document without opening its file.** The probe read and
+  scored every file before the done check, so a resumed se_riksdagen build re-read its
+  381,255 finished files and fr_jorf its 1.28M, 15 minutes and more with nothing written.
+  With a fixed profile the key is known from the scan alone (`Extraction._settled_unread`).
 - **Signals are computed once and kept as they go:** a whole sidecar carries `_done.json` and
   a rebuild skips it (fr_juri's took 34 minutes on every `build`), and each task's part is
   kept in `.parts/` as it lands. **The sparse fit keeps each shard's counts** in `.fit/`.

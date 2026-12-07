@@ -531,6 +531,22 @@ def test_a_resumed_run_reads_no_file_it_already_hashed(
     assert _run(root, workspace, 1, extract=_never).skipped_done == 1
 
 
+def test_a_resumed_run_checks_a_linked_text_without_probing_its_linking_file(
+    folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """! fr_jorf's resume read and scored all 1.28M files before any check (2026-12-07)."""
+    import extract.run as extract_run
+
+    root, workspace = folder.parent, tmp_path / "ws"
+    assert _run(root, workspace, 1).extracted == 1
+
+    def never(path: Path) -> None:
+        raise AssertionError(f"probed again: {path}")
+
+    monkeypatch.setattr(extract_run, "probe_any", never)
+    assert _run(root, workspace, 1, extract=_never).skipped_done == 1
+
+
 def test_a_linked_text_sealed_before_its_record_gets_one_when_read_again(
     folder: Path, tmp_path: Path
 ) -> None:

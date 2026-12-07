@@ -341,6 +341,46 @@ class Extraction:
         return None
 
     # -- one document -------------------------------------------------------
+    def _settled_unread(
+        self, source: SourceFile, root: Path, corpus_hash: str, done: Container[str]
+    ) -> DocResult | None:
+        """A finished document, known without opening its file; None when that takes a read.
+
+        ! The probe reads the whole file and scores its text, and it ran before the check
+        that the document was already done: a resumed se_riksdagen build read and scored
+        its 381,255 finished files and fr_jorf its 1.28M, 15 minutes and more with nothing
+        new written (2026-12-07). With a fixed profile the key needs no probe: it is the
+        source's bytes, an extractor and its version, the profile and the corpus hash, all
+        known here. An extractor named by the corpus whose key is settled is the one that
+        read this file, so the document is done; a routed (`auto`) profile still probes.
+        """
+        configured = self.corpus.extract.profile
+        if not done or configured == "auto":
+            return None
+        profile = self.registry.get(configured)
+        for name in self.corpus.extract.extractors:
+            extractor = self.extractors.get(name)
+            if extractor is None:
+                continue
+            key = stage_key(
+                source,
+                extractor=extractor.id,
+                version=extractor.version,
+                profile=profile,
+                corpus_hash=corpus_hash,
+            )
+            known = self._assembled(key)
+            if known is not None:
+                if known.result_key not in done:
+                    return None
+                same, fresh = _unchanged(known, root, source.sha256, self._hashes())
+                if not same:
+                    return None
+                return DocResult(key=known.result_key, path=source.path, hashes=fresh)
+            if key in done:
+                return DocResult(key=key, path=source.path)
+        return None
+
     def process(
         self,
         source: SourceFile,
@@ -348,6 +388,9 @@ class Extraction:
         corpus_hash: str,
         done: Container[str] = frozenset(),
     ) -> DocResult:
+        settled = self._settled_unread(source, root, corpus_hash, done)
+        if settled is not None:
+            return settled
         path = root / source.path
         # ! The lock is pymupdf's, ✗ the probe's: held for every file, it made `workers`
         # probe one file at a time. A resumed fr_juri build re-probed its 1.19M finished

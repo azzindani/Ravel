@@ -202,6 +202,24 @@ def test_a_resumed_run_never_reads_a_finished_document_again(
     assert extraction.run().skipped_done == 5
 
 
+def test_a_resumed_run_never_opens_a_finished_file(
+    corpus: CorpusSpec, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """! The probe read and scored every file before the done check: a resumed se_riksdagen
+    build spent 15 minutes and more re-reading its 381,255 finished files (2026-12-07).
+    With a fixed profile the key is known without the file."""
+    import extract.run as extract_run
+
+    workspace = tmp_path / "ws"
+    run(corpus, workspace)
+
+    def never(path: Path) -> None:
+        raise AssertionError(f"a finished file was probed again: {path}")
+
+    monkeypatch.setattr(extract_run, "probe_any", never)
+    assert run(corpus, workspace).skipped_done == 5
+
+
 def test_a_resumed_run_never_reads_an_empty_or_quarantined_document_again(
     corpus: CorpusSpec, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
