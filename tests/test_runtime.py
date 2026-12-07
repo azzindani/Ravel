@@ -8,6 +8,7 @@ run at any point loses at most one unsealed shard — which is the whole claim o
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -236,3 +237,36 @@ def test_forcing_clears_a_generations_shards(doc: CanonicalDoc, tmp_path: Path) 
 
     shards = sorted(tmp_path.glob("part-*.parquet"))
     assert [s.name for s in shards] == ["part-00000.parquet"]
+
+
+def test_a_buffer_older_than_max_seconds_is_sealed_between_documents(
+    doc: CanonicalDoc, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-07: a stopped se_riksdagen rebuild lost everything its workers had buffered.
+    clock = [100.0]
+    monkeypatch.setattr("runtime.shards.time.monotonic", lambda: clock[0])
+    sealed: list[Any] = []
+    writer = ShardWriter(tmp_path, target_bytes=10**9, max_seconds=30, on_seal=sealed.append)
+    writer.add(clone(doc, 0), "k0")
+    clock[0] += 10
+    assert writer.seal_if_due() is None
+    writer.add(clone(doc, 1), "k1")
+    clock[0] += 25  # the oldest is 35 s old
+    assert writer.seal_if_due() is not None
+    assert sealed[0].keys == ["k0", "k1"]
+    assert writer.seal_if_due() is None  # nothing buffered
+
+
+def test_make_room_keeps_one_documents_items_in_one_shard(
+    doc: CanonicalDoc, tmp_path: Path
+) -> None:
+    sealed: list[Any] = []
+    with ShardWriter(tmp_path, target_bytes=10**9, max_blocks=5, on_seal=sealed.append) as w:
+        w.weigh = lambda _item: (1, 1)  # type: ignore[method-assign]
+        for i in range(3):
+            w.add(clone(doc, i), "a")
+        second = [clone(doc, 10 + i) for i in range(3)]
+        w.make_room(second)  # 3 + 3 > 5: seal before, ✗ in the middle
+        for item in second:
+            w.add(item, "b")
+    assert [s.keys for s in sealed] == [["a", "a", "a"], ["b", "b", "b"]]

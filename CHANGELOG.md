@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Chunking and extraction seal at least every 30 s** (`seal_seconds`), between documents, and
+  a document's chunks are never split across two shards (`ShardWriter.make_room`): a stop
+  loses at most 30 s of work, ✗ everything since the last 200,000-chunk seal, and never
+  leaves a document half written.
 - **No embedded vector is lost to a stop.** Inside a window not yet sealed, every batch is
   written to disk as it lands (`embed.run.Checkpoint`) and a resumed window embeds only what
   is missing. fr_juri had lost 7,776 vectors, ~35 minutes of GPU, stopped inside its first

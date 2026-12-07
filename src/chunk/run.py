@@ -424,11 +424,13 @@ class Chunking:
                 write=write_chunks,
                 weigh=lambda c: (len(c.body) + 512, 1),
                 prefix=task.prefix,
+                max_seconds=self.corpus.chunk.seal_seconds,
             ) as writer:
                 for row, doc in enumerate(iter_shard(task.path)):
                     key = wanted.get(row)
                     if key is None:
                         continue
+                    writer.seal_if_due()  # between documents: a key is never half-written
                     try:
                         chunks = self.chunks_for(doc)
                     except Exception as exc:  # noqa: BLE001 — one document must not kill a run
@@ -450,6 +452,7 @@ class Chunking:
                         )
                         continue
 
+                    writer.make_room(chunks)
                     for chunk in chunks:
                         writer.add(chunk, key)
                         part.longest = max(part.longest, chunk.token_count)

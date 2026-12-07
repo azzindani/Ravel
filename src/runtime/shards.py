@@ -13,6 +13,7 @@ mid-shard loses at most one shard's work and leaves nothing half-recorded.
 from __future__ import annotations
 
 import hashlib
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,11 +80,20 @@ class ShardWriter:
     weigh: Callable[[Any], tuple[int, int]] = _weigh_canon
     """`(estimated bytes, units)` for one item, where units feed `max_blocks`."""
 
+    max_seconds: float = 0.0
+    """Seal once the oldest buffered item is this old (`seal_if_due`); 0 disables.
+
+    ! The size bounds alone held up to 200,000 chunks per worker in memory: a stopped
+    se_riksdagen rebuild threw away everything since its workers' last seals (2026-12-07).
+    Checked by the caller between documents, never inside one, so a document's key is
+    never recorded while some of its chunks are still unwritten."""
+
     _buffer: list[Any] = field(default_factory=list, init=False)
     _keys: list[str] = field(default_factory=list, init=False)
     _pending_bytes: int = field(default=0, init=False)
     _pending_blocks: int = field(default=0, init=False)
     _index: int = field(default=0, init=False)
+    _since: float = field(default=0.0, init=False)
     sealed: list[SealedShard] = field(default_factory=list, init=False)
 
     def __post_init__(self) -> None:
@@ -111,6 +121,8 @@ class ShardWriter:
         if self._buffer and self._would_exceed(size, units):
             sealed = self.seal()
 
+        if not self._buffer:
+            self._since = time.monotonic()
         self._buffer.append(item)
         self._keys.append(key)
         self._pending_bytes += size
@@ -119,6 +131,27 @@ class ShardWriter:
         if self._full():
             return self.seal()
         return sealed
+
+    def make_room(self, items: list[Any]) -> SealedShard | None:
+        """Seal first when these items, one document's, would not fit beside the buffer.
+
+        ! So a document is never split across two shards by a size bound: split, its key
+        was recorded with the first shard, and a stop before the second left it half
+        written and never redone; redone, its first half was written twice."""
+        size = units = 0
+        for item in items:
+            s, u = self.weigh(item)
+            size, units = size + s, units + u
+        if self._buffer and self._would_exceed(size, units):
+            return self.seal()
+        return None
+
+    def seal_if_due(self) -> SealedShard | None:
+        """Seal when the oldest buffered item is older than `max_seconds`."""
+        due = self.max_seconds and time.monotonic() - self._since >= self.max_seconds
+        if self._buffer and due:
+            return self.seal()
+        return None
 
     def _would_exceed(self, size: int, units: int) -> bool:
         return self._pending_bytes + size > self.target_bytes or (

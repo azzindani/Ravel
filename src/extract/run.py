@@ -602,9 +602,11 @@ class Extraction:
                 max_docs=self.corpus.extract.shard_max_docs,
                 on_seal=commit,
                 prefix=prefix,
+                max_seconds=self.corpus.extract.seal_seconds,
             ) as writer:
                 seen: set[str] = set()
                 for result in results:
+                    writer.seal_if_due()  # between documents
                     if result.key and result.key in done:
                         # ! Settled earlier is still counted as what it was: a resumed run
                         # that called its quarantined files "done" would pass a tolerance

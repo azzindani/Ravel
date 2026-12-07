@@ -504,6 +504,10 @@ class ExtractSpec(Base):
     shard_max_docs: int = Field(default=MAX_DOCS, ge=0)
     """Documents buffered before sealing. 0 disables."""
 
+    seal_seconds: float = Field(default=30.0, ge=0, exclude_if=lambda v: v == 30.0)
+    """A shard is sealed once its oldest document is this old, between documents: a stop
+    loses at most this much work (`ShardWriter.max_seconds`). 0 disables. Packaging."""
+
     workers: int = Field(default=0, ge=0, le=64)
     """Documents read at once; 0, the default, is `RAVEL_WORKERS`, else half the machine's
     cores (`runtime.parallel.workers_for`). Packaging, ✗ content: not in `extraction_hash`.
@@ -574,6 +578,10 @@ class ChunkSpec(Base):
     shard_max_chunks: int = Field(default=200_000, ge=0)
     """Chunks buffered before sealing. The Phase B counterpart of `shard_max_blocks`;
     a chunk is far lighter than a document, so this number is far larger."""
+
+    seal_seconds: float = Field(default=30.0, ge=0, exclude_if=lambda v: v == 30.0)
+    """A shard is sealed once its oldest chunk is this old, between documents: a stop
+    loses at most this much work (`ShardWriter.max_seconds`). 0 disables. Packaging."""
 
     workers: int = Field(default=0, ge=0, le=64, exclude_if=lambda v: v == 0)
     """Documents chunked at once, in processes; 0, the default, is `RAVEL_WORKERS`, else
