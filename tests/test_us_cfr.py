@@ -879,7 +879,7 @@ def test_a_chunked_answer_cut_off_is_retried_and_resumed(tmp_path: Path) -> None
 
 
 def test_signals_in_workers_give_the_rows_one_process_does(
-    cfr_file: Path, profile: Any, tmp_path: Path
+    cfr_file: Path, profile: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """! Workers read runs of chunk shards and return parts; scopes are resolved after the
     parts are merged in shard order (`signals.resolve`). Two copies of the title share every
@@ -926,3 +926,29 @@ def test_signals_in_workers_give_the_rows_one_process_does(
         signals.compute_parallel(chunk_shards, canon_shards, profile.spec.signals, workers=2)
     )
     assert many == one
+
+    # ! Kept as they land (2026-12-07: a stop in fr_juri's 34-minute signals kept nothing).
+    keep = tmp_path / "parts"
+    kept = list(
+        signals.compute_parallel(
+            chunk_shards, canon_shards, profile.spec.signals, workers=1, keep=keep
+        )
+    )
+    assert kept == one and len(list(keep.glob("*.pkl"))) == len(tasks)
+
+    def never(_task: object) -> object:
+        raise AssertionError("read again")
+
+    monkeypatch.setattr(signals, "_read_task", never)
+    again = list(
+        signals.compute_parallel(
+            chunk_shards, canon_shards, profile.spec.signals, workers=1, keep=keep
+        )
+    )
+    assert again == one
+
+    out = tmp_path / "sidecar"
+    assert signals.done(profile.spec.signals, out) is None
+    report = signals.write(iter(one), profile.spec.signals, out)
+    whole = signals.done(profile.spec.signals, out)
+    assert whole is not None and whole.chunks == report.chunks == len(one)

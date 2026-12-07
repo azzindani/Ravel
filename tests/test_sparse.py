@@ -274,3 +274,31 @@ def test_terms_tied_at_the_cut_are_kept_by_the_term_itself() -> None:
     df = Counter({"zeta": 1, "alpha": 1, "mid": 1, "kept": 3})
     vectorizer = Bm25Vectorizer.from_counts((df, 3, 9), max_features=3)
     assert sorted(vectorizer.vocab) == ["alpha", "kept", "mid"]
+
+
+def test_a_fit_stopped_part_way_keeps_the_counts_of_the_shards_it_read(
+    chunk_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pickle
+
+    import enrich.sparse_run as sparse_run
+
+    whole = build_sparse(chunk_dir, tmp_path / "whole")
+    out = tmp_path / "resumed"
+    keep = out / ".fit"
+    keep.mkdir(parents=True)
+    first = sorted(chunk_dir.glob("*.parquet"))[0]
+    with open(keep / f"{first.stem}.pkl", "wb") as fh:  # what a stopped fit had kept
+        pickle.dump(sparse_run._count_shard(str(first)), fh)
+    counted: list[str] = []
+    real = sparse_run._count_shard
+
+    def counts(shard: str) -> object:
+        counted.append(Path(shard).name)
+        return real(shard)
+
+    monkeypatch.setattr(sparse_run, "_count_shard", counts)
+    resumed = build_sparse(chunk_dir, out)
+    assert counted == ["part-00001.parquet"]  # the kept shard is not read again
+    assert resumed.vocab_sha256 == whole.vocab_sha256
+    assert not keep.exists()  # cleared once the vocabulary is written

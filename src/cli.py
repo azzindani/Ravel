@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shutil
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -1158,7 +1159,7 @@ def signals_cmd(
     the sidecar; chunks and vectors are never touched.
     """
     from chunk import iter_chunk_shards
-    from enrich.signals import VERSION, compute, compute_parallel, write
+    from enrich.signals import VERSION, compute, compute_parallel, done, write
     from extract.run import iter_canon
     from runtime.parallel import workers_for
     from runtime.shards import newest_generation
@@ -1175,15 +1176,22 @@ def signals_cmd(
         raise typer.Exit(1)
     out_dir = Path(workspace) / "signals" / spec.id / variant / chunk_dir.name
     started = time.time()
+    finished = done(profile.spec.signals, out_dir)
+    if finished is not None:
+        out.print(f"signals: {out_dir} already whole · {finished.chunks:,} chunks")
+        return
     workers = workers_for(spec.chunk.workers)
     canon_dir = newest_generation(Path(workspace) / "canon" / spec.id)
-    if workers > 1 and canon_dir is not None:
-        # Each run of chunk shards read in its own worker; scopes resolved after.
+    keep = out_dir / ".parts"
+    if canon_dir is not None:
+        # Each run of chunk shards read in its own worker; scopes resolved after. Every
+        # task's part is kept as it lands, so a stop keeps what was read.
         rows = compute_parallel(
             sorted(chunk_dir.glob("part-*.parquet")),
             sorted(canon_dir.glob("part-*.parquet")),
             profile.spec.signals,
             workers=workers,
+            keep=keep,
         )
     else:
         rows = compute(
@@ -1192,6 +1200,7 @@ def signals_cmd(
             profile.spec.signals,
         )
     report = write(rows, profile.spec.signals, out_dir)
+    shutil.rmtree(keep, ignore_errors=True)
     table = RichTable(show_header=False, box=None)
     table.add_row("signals", f"{out_dir}  [dim]signals@{VERSION} · {profile.ref}[/dim]")
     table.add_row("chunks", f"{report.chunks:,}")

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Signals are computed once and kept as they go:** a whole sidecar carries `_done.json` and
+  a rebuild skips it (fr_juri's took 34 minutes on every `build`), and each task's part is
+  kept in `.parts/` as it lands. **The sparse fit keeps each shard's counts** in `.fit/`.
 - **A resume reads no file it already hashed** (`runtime.hashcache`, `state/<corpus>/hashes.db`):
   the source scan and the linked-text check keep each file's digest with its size and time,
   written as they go. fr_jorf re-read 1.28M files and its texts' members, ~85 minutes, on

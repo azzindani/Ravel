@@ -16,6 +16,9 @@ numbering are the profile's; this file only applies them.
 from __future__ import annotations
 
 import functools
+import hashlib
+import json
+import os
 import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -31,6 +34,9 @@ from chunk.models import Chunk
 from spec.models import OutlineSignal, SignalPattern, SignalsSpec
 
 VERSION = "1.0"
+
+#: Written last in a sidecar: present means whole.
+DONE = "_done.json"
 
 _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 _DATE = re.compile(r"(?P<m>[A-Z][a-z]{2})[a-z]*\.?\s+(?P<d>\d{1,2}),\s+(?P<y>\d{4})")
@@ -441,20 +447,74 @@ def _read_task(task: Task) -> Part:
 
 
 def compute_parallel(
-    chunk_shards: list[Path], canon_shards: list[Path], spec: SignalsSpec, *, workers: int
+    chunk_shards: list[Path],
+    canon_shards: list[Path],
+    spec: SignalsSpec,
+    *,
+    workers: int,
+    keep: Path | None = None,
 ) -> Iterator[dict[str, Any]]:
     """`compute`, each run of chunk shards read in its own worker (`CLAUDE.md` §5.21).
 
     ! The same rows as one process: parts come back in shard order and are merged before
     any scope is resolved (`resolve`).
+
+    With `keep`, each task's part is written there as it lands and a resumed run reads it
+    back instead of reading its shards again: fr_juri's signals took 34 minutes, and a stop
+    anywhere in them kept nothing (2026-12-07).
     """
+    import pickle
+
     from runtime.parallel import ordered
 
     tasks = plan(chunk_shards, canon_shards)
-    parts = ordered(
-        _read_task, tasks, workers=workers, initializer=_start_worker, initargs=(spec,)
+    if keep is not None:
+        keep.mkdir(parents=True, exist_ok=True)
+    tag = _spec_tag(spec)
+
+    def kept(task: Task) -> Path | None:
+        if keep is None:
+            return None
+        names = " ".join(Path(c).name for c in task.chunk_shards)
+        digest = hashlib.sha256(f"{tag} {names}".encode()).hexdigest()[:24]
+        return keep / f"{digest}.pkl"
+
+    found: dict[int, Part] = {}
+    for index, task in enumerate(tasks):
+        path = kept(task)
+        if path is not None and path.exists():
+            with open(path, "rb") as fh:
+                found[index] = pickle.load(fh)
+    todo = [i for i in range(len(tasks)) if i not in found]
+    fresh = ordered(
+        _read_task,
+        [tasks[i] for i in todo],
+        workers=workers,
+        initializer=_start_worker,
+        initargs=(spec,),
     )
-    return resolve(parts, spec)
+
+    def parts() -> Iterator[Part]:
+        it = iter(fresh)
+        for index, task in enumerate(tasks):
+            if index in found:
+                yield found[index]
+                continue
+            part = next(it)
+            path = kept(task)
+            if path is not None:
+                tmp = path.with_suffix(".tmp")
+                with open(tmp, "wb") as fh:
+                    pickle.dump(part, fh, protocol=pickle.HIGHEST_PROTOCOL)
+                os.replace(tmp, path)
+            yield part
+
+    return resolve(parts(), spec)
+
+
+def _spec_tag(spec: SignalsSpec) -> str:
+    """What a kept part depends on besides its shards: this module and the rules."""
+    return hashlib.sha256(f"signals@{VERSION} {spec.model_dump_json()}".encode()).hexdigest()
 
 
 def _nearest(placed: dict[tuple[str, ...], list[str]], path: tuple[str, ...]) -> list[str]:
@@ -515,8 +575,10 @@ def write(
     *,
     shard_rows: int = 100_000,
 ) -> SignalsReport:
-    """Write the sidecar as parquet shards and count what each column found."""
+    """Write the sidecar as parquet shards and count what each column found; `_done.json`
+    last, so a sidecar with it is whole (`done`)."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / DONE).unlink(missing_ok=True)
     for old in out_dir.glob("part-*.parquet"):
         old.unlink()
     schema = schema_of(spec)
@@ -540,4 +602,23 @@ def write(
         if len(buffer) >= shard_rows:
             flush()
     flush()
+    marker = {"tag": _spec_tag(spec), "chunks": report.chunks, "present": report.present}
+    tmp = out_dir / (DONE + ".tmp")
+    tmp.write_text(json.dumps(marker, indent=2), encoding="utf-8")
+    os.replace(tmp, out_dir / DONE)
     return report
+
+
+def done(spec: SignalsSpec, out_dir: Path) -> SignalsReport | None:
+    """The sidecar's report when it is whole and made by these rules, else None.
+
+    ! Every `build` recomputed every sidecar, 34 minutes for fr_juri's on each resume
+    (2026-12-07): its directory names the chunk generation, and `_done.json` the rules.
+    """
+    path = out_dir / DONE
+    if not path.is_file():
+        return None
+    marker = json.loads(path.read_text(encoding="utf-8"))
+    if marker.get("tag") != _spec_tag(spec):
+        return None
+    return SignalsReport(chunks=int(marker["chunks"]), present=dict(marker["present"]))

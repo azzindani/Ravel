@@ -24,6 +24,7 @@ embedding header, which the lexical arm must not match on.
 from __future__ import annotations
 
 import os
+import pickle
 import shutil
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -155,22 +156,45 @@ def build_sparse(
             on_progress("fit", 0, len(shards))
         # ! Each shard counted in its own worker, the counts summed in shard order: the
         # vocabulary one process would fit (`Bm25Vectorizer.from_counts`, `CLAUDE.md` §5.21).
+        # ! Each shard's counts are kept as they land (`.fit/`), and a resumed fit reads
+        # them back: a stop in a fit over 155 shards kept nothing (2026-12-07).
+        keep = out / ".fit"
+        keep.mkdir(parents=True, exist_ok=True)
+        counted: dict[str, Counts] = {}
+        for shard in shards:
+            path = keep / f"{shard.stem}.pkl"
+            if path.exists():
+                with open(path, "rb") as fh:
+                    counted[shard.name] = pickle.load(fh)
+        todo = [s for s in shards if s.name not in counted]
+        for index, (shard, counts) in enumerate(
+            zip(
+                todo,
+                ordered(_count_shard, [str(s) for s in todo], workers=workers),
+                strict=True,
+            )
+        ):
+            tmp = keep / f"{shard.stem}.tmp"
+            with open(tmp, "wb") as fh:
+                pickle.dump(counts, fh, protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp, keep / f"{shard.stem}.pkl")
+            counted[shard.name] = counts
+            if on_progress:
+                on_progress("fit", len(shards) - len(todo) + index + 1, len(shards))
         df: Counter[str] = Counter()
         n_docs = total_len = 0
-        for index, (part, n, length) in enumerate(
-            ordered(_count_shard, [str(s) for s in shards], workers=workers)
-        ):
+        for shard in shards:  # summed in shard order, whatever order they landed in
+            part, n, length = counted[shard.name]
             df.update(part)
             n_docs += n
             total_len += length
-            if on_progress:
-                on_progress("fit", index + 1, len(shards))
         vectorizer = Bm25Vectorizer.from_counts(
             (df, n_docs, total_len), max_features=max_features
         )
         tmp = vocab_path.with_suffix(".tmp")
         vectorizer.save(tmp)
         os.replace(tmp, vocab_path)
+        shutil.rmtree(keep, ignore_errors=True)
         report.fitted_now = True
     report.documents = vectorizer.n_docs
     report.dim = vectorizer.dim
