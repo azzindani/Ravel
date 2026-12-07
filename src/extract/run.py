@@ -247,6 +247,8 @@ class Extraction:
         self._structurers: dict[str, Structurer] = {}
         # One ledger connection per thread that asks it what a linked document read.
         self._local = threading.local()
+        self._hashes_lock = threading.Lock()
+        self._hash_cache: HashCache | None = None
 
     # -- paths --------------------------------------------------------------
     @property
@@ -458,11 +460,20 @@ class Extraction:
         return self.workspace / "state" / self.corpus.id / HASHES_FILE
 
     def _hashes(self) -> HashCache:
-        """The kept digests (`runtime.hashcache`); one connection per thread reads them."""
-        cache = getattr(self._local, "hashes", None)
-        if cache is None:
-            cache = self._local.hashes = HashCache(self.hashes_path)
-        return cache
+        """The kept digests (`runtime.hashcache`): one connection for the process's threads,
+        opened when first asked and closed after each batch (`_close_hashes`)."""
+        with self._hashes_lock:
+            if self._hash_cache is None:
+                self._hash_cache = HashCache(self.hashes_path)
+            return self._hash_cache
+
+    def _close_hashes(self) -> None:
+        # ! Closed, ✗ left to the process's end: Windows cannot delete an open file, and a
+        # benchmark's scratch workspace stayed behind (CI, 2026-12-07).
+        with self._hashes_lock:
+            if self._hash_cache is not None:
+                self._hash_cache.close()
+                self._hash_cache = None
 
     def _assembled(self, key: str) -> Assembled | None:
         """What the linked document whose linking file has `key` read, when it was last
@@ -704,6 +715,7 @@ class Extraction:
                         on_progress(report)
                 ledger.record_assemblies(backfill)
                 self._hashes().record(kept)
+                self._close_hashes()
 
     def _results(
         self, files: list[SourceFile], root: Path, corpus_hash: str, done: Mapping[str, Status]

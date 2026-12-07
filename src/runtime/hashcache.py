@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import threading
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -34,7 +35,9 @@ class HashCache:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(self.path, timeout=60)
+        # One connection shared by a process's threads, each call under `_lock`.
+        self._lock = threading.Lock()
+        self._db = sqlite3.connect(self.path, timeout=60, check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.execute(
@@ -47,24 +50,27 @@ class HashCache:
     def lookup(self, paths: Iterable[str]) -> dict[str, tuple[int, int, str]]:
         wanted = list(paths)
         out: dict[str, tuple[int, int, str]] = {}
-        for start in range(0, len(wanted), 900):  # SQLite's bound-parameter limit
-            part = wanted[start : start + 900]
-            marks = ",".join("?" * len(part))
-            for path, size, mtime_ns, sha in self._db.execute(
-                f"SELECT path, size, mtime_ns, sha256 FROM hashes WHERE path IN ({marks})",
-                part,
-            ):
-                out[path] = (size, mtime_ns, sha)
+        with self._lock:
+            for start in range(0, len(wanted), 900):  # SQLite's bound-parameter limit
+                part = wanted[start : start + 900]
+                marks = ",".join("?" * len(part))
+                for path, size, mtime_ns, sha in self._db.execute(
+                    f"SELECT path, size, mtime_ns, sha256 FROM hashes WHERE path IN ({marks})",
+                    part,
+                ):
+                    out[path] = (size, mtime_ns, sha)
         return out
 
     def record(self, rows: Iterable[Row]) -> None:
         rows = list(rows)
         if rows:
-            self._db.executemany("INSERT OR REPLACE INTO hashes VALUES (?, ?, ?, ?)", rows)
-            self._db.commit()
+            with self._lock:
+                self._db.executemany("INSERT OR REPLACE INTO hashes VALUES (?, ?, ?, ?)", rows)
+                self._db.commit()
 
     def close(self) -> None:
-        self._db.close()
+        with self._lock:
+            self._db.close()
 
     def __enter__(self) -> HashCache:
         return self
