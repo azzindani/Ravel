@@ -261,6 +261,13 @@ class Document(_Base):
     #: them as markup. Sweden's Riksdag prints each document's text in `dokument/html`.
     #: ! Left out of the dump while empty.
     embedded_html: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
+    #: Elements of the embedded HTML whose text is preformatted: a blank line in it ends a
+    #: paragraph, as a browser shows it. The Riksdag's older committee reports hold their
+    #: whole text in `<pre>`, hard-wrapped at 40 characters with blank lines between
+    #: paragraphs; read as one block, `bet 2001/02:FiU1` was a single chunk of 236,193
+    #: tokens, and 5,060 documents were over the 4,096 budget (2026-12-08).
+    #: ! Left out of the dump while empty.
+    preformatted: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @field_validator("in_force", "exclude")
     @classmethod

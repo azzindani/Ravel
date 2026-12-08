@@ -1,5 +1,5 @@
 id: riksdagen
-version: "1.0"
+version: "1.1"
 title: Riksdagens öppna data (Swedish parliamentary documents, XML with the text as HTML)
 description: >
   One document of the Swedish Riksdag per file, as its open data publishes them
@@ -28,6 +28,10 @@ document:
   date: ['datum~^(?P<value>\d{4}-\d{2}-\d{2})']
   dated_unit: document
   embedded_html: [html]
+  # The old committee reports and snabbprotokoll hold their text in `<pre>`, hard-wrapped
+  # lines with a blank line between paragraphs: read as one block, 5,060 documents were a
+  # chunk over the 4,096 budget, `bet 2001/02:FiU1` one of 236,193 tokens (2026-12-08).
+  preformatted: [pre]
   # ! A scan read by OCR is left out: the Riksdag files it as `skanning2007` or
   # `skanning2016`, and says so in the text itself even where the format reads `html`
   # (`Observera att dokumentet är inskannat och fel kan förekomma.`, a motion of 1974).

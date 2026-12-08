@@ -271,7 +271,7 @@ class XmlExtractor:
                 )
         for where in dialect.document.embedded_html:
             for found in root.findall(where):
-                graft_html(found)
+                graft_html(found, preformatted=frozenset(dialect.document.preformatted))
         # After the HTML is read, so a rule can name what the text itself states.
         for where, pattern in dialect.document.exclude.items():
             found = root.find(where)

@@ -152,22 +152,40 @@ class _Builder(HTMLParser):
 BREAKABLE = frozenset({"div", "td", "th", "li", "dd", "blockquote", "center"})
 
 
-def _paragraphs(element: ET.Element) -> None:
+#: A blank line: two line ends with nothing but spaces between them.
+_BLANK = re.compile(r"\n[ \t]*\n")
+
+
+def _paragraphs(element: ET.Element, preformatted: frozenset[str] = frozenset()) -> None:
     """Split the loose text of `element` into `<p>`s at every run of two or more `<br>`.
 
     A document typed as lines (`Regeringens proposition<br> 1997/98:71<br> <br> Förstärkt
     tillsyn …`) marks a paragraph by a blank line, as a browser shows it; read as one
     block, a 400-page bill would be one paragraph that no chunk boundary can fall inside.
+    In a `preformatted` element a blank line in the text itself is that break too.
     """
     for child in list(element):
-        _paragraphs(child)
-    if element.tag not in BREAKABLE or sum(1 for c in element if c.tag == "br") < 2:
+        _paragraphs(child, preformatted)
+    pre = element.tag in preformatted and bool(
+        _BLANK.search("".join([element.text or "", *(c.tail or "" for c in element)]))
+    )
+    breaks = sum(1 for c in element if c.tag == "br")
+    if not pre and (element.tag not in BREAKABLE or breaks < 2):
         return
-    nodes: list[ET.Element | str] = [element.text or ""]
+    texts: list[ET.Element | str] = [element.text or ""]
     for child in list(element):
-        nodes.append(child)
-        nodes.append(child.tail or "")
+        texts.extend([child, child.tail or ""])
         child.tail = None
+    nodes: list[ET.Element | str] = []
+    for node in texts:
+        if isinstance(node, str) and pre:
+            # A blank line is a run of two breaks: the loop below divides there.
+            for n, part in enumerate(_BLANK.split(node)):
+                if n:
+                    nodes.extend([ET.Element("br"), ET.Element("br")])
+                nodes.append(part)
+        else:
+            nodes.append(node)
     groups: list[list[ET.Element | str]] = [[]]
     i = 0
     while i < len(nodes):
@@ -220,9 +238,12 @@ def _restore(parent: ET.Element, nodes: list[ET.Element | str]) -> None:
             last = node
 
 
-def parse_html(text: str, tag: str = "html") -> ET.Element:
+def parse_html(
+    text: str, tag: str = "html", *, preformatted: frozenset[str] = frozenset()
+) -> ET.Element:
     """`text` read as HTML, under a new element named `tag`; loose text divided into
-    paragraphs at blank lines (`_paragraphs`)."""
+    paragraphs at blank lines (`_paragraphs`), and the text of a `preformatted` element at
+    its own."""
     root = ET.Element(tag)
     if not _TAG.search(text):
         # ! Plain text, ✗ HTML: the Riksdag files some documents as text with no tag at all
@@ -235,17 +256,17 @@ def parse_html(text: str, tag: str = "html") -> ET.Element:
     builder = _Builder(root)
     builder.feed(text)
     builder.close()
-    _paragraphs(root)
+    _paragraphs(root, preformatted)
     return root
 
 
-def graft_html(element: ET.Element) -> None:
+def graft_html(element: ET.Element, *, preformatted: frozenset[str] = frozenset()) -> None:
     """Replace `element`'s text with the elements its text is, as HTML, inside one `<div>`.
 
     The `<div>` holds text the HTML prints outside any element (`Socialutskottets yttrande
     <br><br>2001/02:SoU1y …`), which a dialect reads only inside a container. Its attributes
     and tail stay; any children it had are replaced."""
-    parsed = parse_html("".join(element.itertext()), "div")
+    parsed = parse_html("".join(element.itertext()), "div", preformatted=preformatted)
     for child in list(element):
         element.remove(child)
     element.text = None

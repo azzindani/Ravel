@@ -64,6 +64,71 @@ def estimate_tokens(text: str) -> int:
 
 TokenCounter = Callable[[str], int]
 
+#: A sentence's end: `.`, `!` or `?`, a closing quote or bracket, then space, where the next
+#: word opens with a capital (so `bl.a. genom` is not an end, nor `prop. 2022/23:143`: a
+#: digit after an abbreviation is the rest of its citation); or a CJK full stop.
+_STOP = re.compile(r"[.!?]+[\"'”’)\]]*\s+|[。！？]\s*")
+_SPACE = re.compile(r"\s+")
+
+
+def _cuts(text: str, level: int) -> list[str]:
+    """`text` as consecutive stretches, cut after each sentence (level 0) or word (1)."""
+    ends: list[int] = []
+    if level == 0:
+        for m in _STOP.finditer(text):
+            nxt = text[m.end() : m.end() + 1]
+            if not nxt or nxt.isupper() or m.group().strip()[-1] in "。！？":
+                ends.append(m.end())
+    else:
+        ends = [m.end() for m in _SPACE.finditer(text)]
+    starts = [0, *ends]
+    return [text[a:b] for a, b in zip(starts, [*ends, len(text)], strict=True) if a < b]
+
+
+def _fit_text(text: str, budget: int, count: TokenCounter, level: int = 0) -> list[str]:
+    """`text` as consecutive stretches of at most `budget` tokens, joined back verbatim.
+
+    Whole sentences are packed together; a sentence over the budget is packed by words,
+    and a word over it (a run with no space) is cut by characters. Stretches are counted
+    one by one and packed to 97% of the budget, since a joined text can count a token or
+    two more than its parts; a stretch still over is packed again a level finer.
+    """
+    if count(text) <= budget:
+        return [text]
+    if level >= 2:
+        step = max(1, len(text) * budget // max(count(text), 1))
+        pieces: list[str] = []
+        i = 0
+        while i < len(text):
+            n = step
+            while n > 1 and count(text[i : i + n]) > budget:
+                n = n * 9 // 10
+            pieces.append(text[i : i + n])
+            i += n
+        return pieces
+    stretches = _cuts(text, level)
+    if len(stretches) < 2:
+        return _fit_text(text, budget, count, level + 1)
+    room = budget * 97 // 100
+    out: list[str] = []
+    current, spent = "", 0
+    for stretch in stretches:
+        cost = count(stretch)
+        if cost > room:
+            if current:
+                out.append(current)
+                current, spent = "", 0
+            out.extend(_fit_text(stretch, budget, count, level + 1))
+            continue
+        if current and spent + cost > room:
+            out.append(current)
+            current, spent = "", 0
+        current += stretch
+        spent += cost
+    if current:
+        out.append(current)
+    return [p for piece in out for p in _fit_text(piece, budget, count, level + 1)]
+
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -261,6 +326,8 @@ class Builder:
         canonical format defines, and splitting inside one would cut mid-sentence for
         no gain that a smaller `max_tokens` would not give more honestly.
         """
+        if self.config.params.get("long_blocks") == "sentences":
+            blocks = [piece for block in blocks for piece in self._sentences(block)]
         groups = self._by_budget(blocks, lead=lead)
         total = len(groups)
         for n, group in enumerate(groups, start=1):
@@ -280,6 +347,24 @@ class Builder:
             )
             if chunk:
                 yield chunk
+
+    def _sentences(self, block: Block) -> list[Block]:
+        """A block longer than `max_tokens` as pieces that fit, cut after a sentence's end.
+
+        ! Only where the profile asks (`params.long_blocks: sentences`). A block is the
+        smallest verbatim unit, and is otherwise kept whole (`STANDARD.md` §2); but a
+        publisher that marks no paragraph at all leaves a block no embedder reads past
+        8,192 tokens of: the Riksdag's justified `<pre>` reports and its unmarked bills,
+        up to 236,193 tokens each (se_riksdagen, 2026-12-08). Each piece is the same block
+        (its id, its page), a stretch of its text verbatim. A sentence longer than the
+        budget is cut between words, and a run with no space between characters.
+        """
+        budget = self.config.max_tokens
+        text = block.text.strip()
+        if not text or self.count_tokens(text) <= budget:
+            return [block]
+        pieces = [p for p in _fit_text(text, budget, self.count_tokens) if p.strip()]
+        return [block.model_copy(update={"text": piece.strip()}) for piece in pieces]
 
     def _by_budget(self, blocks: Sequence[Block], *, lead: str = "") -> list[list[Block]]:
         """Block groups whose body, as `split` writes it, is at most `max_tokens`.

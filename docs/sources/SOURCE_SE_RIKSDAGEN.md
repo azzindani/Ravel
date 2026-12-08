@@ -1,7 +1,7 @@
 # SOURCE_SE_RIKSDAGEN.md — Ravel
 
 Sweden's parliamentary record, in Swedish: corpus `se_riksdagen`, profile
-`se_riksdagen@1.0`, dialect `riksdagen@1.0`. Not legislation: the bills, committee reports,
+`se_riksdagen@1.0`, dialect `riksdagen@1.1`. Not legislation: the bills, committee reports,
 motions, chamber records and inquiries a law is made through. Read by the generic `xml`
 extractor; two generic rules were added to it (§3), the rest is YAML. Built by the process
 in `ADDING_A_SOURCE.md`.

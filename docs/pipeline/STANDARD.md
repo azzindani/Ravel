@@ -42,7 +42,7 @@ and all 13 in Vera's `std` are built to it.
 | counted in | the embedder's own tokenizer, `model@revision` (`chunk.tokens`). No estimate, for any corpus with a real embedder. |
 | `max_tokens` | **4,096**. A unit longer than this is split into `part n of m`, on block boundaries. |
 | a table | split by rows under `max_tokens`, its header repeated in every part (`markup` 1.1). |
-| a single block over 4,096 | kept whole, never cut mid-sentence. Counted by `expected.max_row_tokens` and `oversize_share`, and reported in the build. |
+| a single block over 4,096 | kept whole, never cut mid-sentence. Counted by `expected.max_row_tokens` and `oversize_share`, and reported in the build. A profile whose publisher marks no paragraphs states `params.long_blocks: sentences`: the block is cut after a sentence's end into pieces under the budget (`se_riksdagen`). |
 | `min_tokens` | **8**. Only a chunker that reads structure from text (`unit`) merges a smaller fragment forward. `markup` never merges: every unit the markup states is its own chunk. |
 | `overlap_tokens` | **0**. |
 

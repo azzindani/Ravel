@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A blank line in preformatted text ends a paragraph** (dialect `document.preformatted`,
+  `riksdagen@1.1`). The Riksdag's older committee reports and snabbprotokoll hold their
+  whole text in `<pre>`, hard-wrapped, and were read as one block: 5,060 se_riksdagen
+  chunks were over the 4,096 budget, `bet 2001/02:FiU1` one of 236,193 tokens, and the
+  embedder reads 8,192. ! A dialect's content is not in the extraction key, only its
+  ref: a change that alters what it reads is a new version, as here.
 - **The side lane yields after its next batch, ✗ at the end of its window.** A window of
   fr_juri's court decisions takes ~40 minutes, and se_riksdagen, queued meanwhile, waited
   for it. Every landed batch, and every request in flight, is kept in the checkpoint.

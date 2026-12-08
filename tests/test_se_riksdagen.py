@@ -64,7 +64,9 @@ def _chunks(tmp_path: Path, xml: str) -> tuple[Any, list[Any]]:
         doc=doc,
         chunker=e.id,
         version=e.version,
-        config=ChunkConfig(max_tokens=1024, min_tokens=0),
+        config=ChunkConfig(
+            max_tokens=1024, min_tokens=0, params=profile.spec.pipeline.chunk.params
+        ),
         profile=profile,
     )
     return raw, list(e.fn(doc, b))
@@ -185,3 +187,36 @@ def test_running_headers_are_dropped_and_small_grids_read_as_text(tmp_path: Path
     assert "SOU 2004:12" not in body and "UTFRÅGNINGAR" not in body
     assert "Nuvarande lydelse Föreslagen lydelse" in body
     assert "Stockholm den 27 september 2013 Krister Hammarbergh (M)" in body
+
+
+def test_preformatted_text_is_split_at_its_blank_lines(tmp_path: Path) -> None:
+    """The old committee reports hold their text in `<pre>`, hard-wrapped, a blank line
+    between paragraphs: `bet 2001/02:FiU1` read as one block of 236,193 tokens."""
+    paragraphs = [f"Stycke {n}.\n" + "ord ord ord\n" * 120 for n in range(8)]
+    pre = "<pre>Utskottets överväganden\n\n\n" + "\n\n".join(paragraphs) + "</pre>"
+    raw, chunks = _chunks(tmp_path, _dokument(pre, fmt="html"))
+    texts = [b.text for b in raw.blocks if b.text]
+    assert "Utskottets överväganden" in texts  # a paragraph of its own, after the title
+    assert sum(t.startswith("Stycke ") for t in texts) == 8
+    assert "\n" not in "".join(texts)  # a hard-wrapped line is a space, ✗ a break
+    assert len(chunks) > 1
+    assert max(c.token_count for c in chunks) <= 1024
+
+
+def test_preformatted_text_with_no_blank_line_stays_one_paragraph() -> None:
+    root = parse_html("<pre>one\ntwo</pre>", "div", preformatted=frozenset({"pre"}))
+    assert [c.tag for c in root] == ["pre"]
+    assert root[0].text == "one\ntwo" and len(root[0]) == 0
+
+
+def test_a_paragraph_over_the_budget_is_cut_after_a_sentence(tmp_path: Path) -> None:
+    """A justified `<pre>` report prints no blank line between its paragraphs."""
+    sentences = [f"Mening {n} anförs bl.a. av utskottet om budgeten." for n in range(400)]
+    lines = (" ".join(sentences[i : i + 3]) for i in range(0, 400, 3))
+    pre = "<pre>" + "\n".join(lines) + "</pre>"
+    _raw, chunks = _chunks(tmp_path, _dokument(pre, fmt="html"))
+    assert len(chunks) > 1
+    assert max(c.token_count for c in chunks) <= 1024
+    bodies = [c.body for c in chunks]
+    assert all(b.rstrip().endswith("budgeten.") for b in bodies)  # whole sentences
+    assert " ".join(bodies) == " ".join(sentences)  # verbatim, nothing lost

@@ -20,7 +20,7 @@ match:
 
 extract:
   xml:
-    dialects: [riksdagen@1.0]
+    dialects: [riksdagen@1.1]
 
 structure:
   from_markup: true
@@ -45,6 +45,10 @@ pipeline:
     chunker: markup
     max_tokens: 4096
     min_tokens: 8
+    # A block over the budget is cut after a sentence's end (`chunk.base._fit_text`): the
+    # justified `<pre>` reports print no paragraph a rule can find, and some bills no
+    # markup at all, up to 236,193 tokens in one block (2026-12-08).
+    params: {long_blocks: sentences}
   derive:
     embed_text:
       separator: "\n"
