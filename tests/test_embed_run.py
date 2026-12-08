@@ -177,25 +177,42 @@ def test_a_killed_run_resumes_from_the_last_sealed_shard(
     assert len(vectors_of(run)) == total
 
 
-def test_a_run_asked_to_stop_yields_at_a_window_boundary_and_resumes(
+def test_a_run_asked_to_stop_yields_before_a_window_and_resumes(
     corpus: CorpusSpec, workspace: Path
 ) -> None:
-    # The side lane (`runtime.embed_queue`): asked before each window, never inside one.
-    asked = [0]
-
-    def stop() -> bool:
-        asked[0] += 1
-        return asked[0] > 1  # one window, then a corpus became ready
-
+    # The side lane (`runtime.embed_queue`): a corpus was ready before the run began.
     run = stage(corpus, workspace)
-    first = run.run(stop=stop)
-    assert first.stopped and first.shards == 1
+    first = run.run(stop=lambda: True)
+    assert first.stopped and first.shards == 0 and first.vectors == 0
     assert not (run.vector_dir / "embed.json").exists()  # unfinished: no manifest
 
     rest = stage(corpus, workspace).run()
     total = len(list(iter_chunk_shards(workspace, "fixture")))
-    assert not rest.stopped and rest.skipped_done == 1
-    assert first.vectors + rest.vectors == total
+    assert not rest.stopped and rest.vectors == total
+    assert len(vectors_of(run)) == total
+
+
+def test_a_run_asked_to_stop_yields_inside_a_window_and_keeps_its_batches(
+    corpus: CorpusSpec, workspace: Path
+) -> None:
+    """! A side-lane window of court decisions took ~40 minutes, and the corpus that queued
+    meanwhile waited with the GPU on the side lane (2026-12-08). Asked after every batch."""
+    asked = [0]
+
+    def stop() -> bool:
+        asked[0] += 1
+        return asked[0] > 3  # before the window, two batches, then a corpus became ready
+
+    run = stage(corpus, workspace, batch_items=1)
+    first = run.run(stop=stop)
+    assert first.stopped and first.shards == 0
+    # The two batches, and any request still in flight when it was asked: landed, kept.
+    kept = len(list(run.vector_dir.glob(".partial-*.npz")))
+    total = len(list(iter_chunk_shards(workspace, "fixture")))
+    assert 2 <= kept < total
+
+    rest = stage(corpus, workspace, batch_items=1).run()
+    assert not rest.stopped and rest.resumed == kept and rest.vectors == total
     assert len(vectors_of(run)) == total
 
 

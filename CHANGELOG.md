@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The side lane yields after its next batch, ✗ at the end of its window.** A window of
+  fr_juri's court decisions takes ~40 minutes, and se_riksdagen, queued meanwhile, waited
+  for it. Every landed batch, and every request in flight, is kept in the checkpoint.
 - **A resume skips a finished document without opening its file.** The probe read and
   scored every file before the done check, so a resumed se_riksdagen build re-read its
   381,255 finished files and fr_jorf its 1.28M, 15 minutes and more with nothing written.

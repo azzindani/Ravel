@@ -1836,7 +1836,7 @@ def queue_run(
     """Embed the queue one corpus at a time, oldest first: verify -> embed -> bundle -> load.
 
     A corpus in the side lane (`queue side`) runs only while nothing is ready, and yields at
-    a window boundary when something becomes ready.
+    the next batch when something becomes ready, every landed batch kept.
 
     Holds the machine's embed lock for the whole run. A corpus that fails goes to
     `queue/failed/` with its error and the next one starts; re-queue it with `build

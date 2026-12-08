@@ -55,7 +55,7 @@ YIELD_WHEN: ContextVar[Callable[[], bool] | None] = ContextVar("yield_when", def
 
 
 class Yielded(RuntimeError):  # noqa: N818 - a signal, not an error
-    """A side corpus stopped at a window boundary for a corpus that became ready."""
+    """A side corpus stopped after its last landed batch for a corpus that became ready."""
 
 
 class Busy(RuntimeError):
@@ -340,7 +340,7 @@ class Queue:
     ) -> tuple[int, int]:
         """Run every ready entry, oldest first; one that fails is set aside, the next runs.
 
-        While nothing is ready, the oldest side entry runs, and yields at a window boundary
+        While nothing is ready, the oldest side entry runs, and yields after its next batch
         once something is (`YIELD_WHEN`). With `follow`, waits while a corpus is still
         preparing. Returns (done, failed)."""
         done = failed = 0

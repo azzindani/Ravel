@@ -225,6 +225,10 @@ def earlier_vectors(
     return chunk_dir, max(finished, key=lambda d: (d / "embed.json").stat().st_mtime)
 
 
+class Interrupted(Exception):  # noqa: N818 — a signal, not an error
+    """`stop` said so inside a window: every batch that landed is in its `Checkpoint`."""
+
+
 @dataclass
 class EmbedReport:
     corpus: str
@@ -244,8 +248,8 @@ class EmbedReport:
     errors: list[str] = field(default_factory=list)
     #: Of `vectors`, taken from a window's checkpoint: embedded by a run that stopped.
     resumed: int = 0
-    #: Stopped at a window boundary because `stop` said so: the run is not finished, and
-    #: the windows it sealed are kept for the next run (`runtime.embed_queue` side lane).
+    #: Stopped because `stop` said so: the run is not finished; the windows it sealed and
+    #: the batches of the window it was in are kept (`runtime.embed_queue` side lane).
     stopped: bool = False
 
     @property
@@ -476,8 +480,12 @@ class Embedding:
         texts: list[str],
         on_batch: Callable[[int, int, float], None] | None = None,
         on_vectors: Callable[[list[int], np.ndarray[Any, Any]], None] | None = None,
+        stop: Callable[[], bool] | None = None,
     ) -> np.ndarray[Any, Any]:
         """Embed in batches bounded by payload size, longest first, in the input order.
+
+        `stop`, asked after each batch lands: when it says so, the requests in flight land
+        too and `Interrupted` is raised, so a stop loses no batch that was sent.
 
         Longest first so an out-of-memory fails in the first minute and not the fourth hour;
         results go back to their own positions, so the order the chunks were read in is the
@@ -531,6 +539,8 @@ class Embedding:
         if width <= 1:
             for batch in batches:
                 land(batch, *run_batch(batch))
+                if stop is not None and stop():
+                    raise Interrupted
             return out
 
         # ! Several requests in flight, landed in submission order. A serving engine batches
@@ -541,14 +551,20 @@ class Embedding:
             pending: deque[tuple[list[int], Future[tuple[np.ndarray[Any, Any], float]]]] = (
                 deque()
             )
+            stopped = False
             for batch in batches:
                 pending.append((batch, pool.submit(run_batch, batch)))
                 if len(pending) >= width:
                     done_batch, future = pending.popleft()
                     land(done_batch, *future.result())
+                    if stop is not None and stop():
+                        stopped = True
+                        break
             while pending:
                 done_batch, future = pending.popleft()
                 land(done_batch, *future.result())
+        if stopped:
+            raise Interrupted
         return out
 
     # -- the run ------------------------------------------------------------------
@@ -632,7 +648,7 @@ class Embedding:
                     chunks = list(iter_chunk_range(str(shard), begin, end))
                 with tracker.phase("prepare"):
                     texts = [embed_text(c, self.profile_of(c)) for c in chunks]
-                matrix = self._kept_vectors(texts, key, tracker, report)
+                matrix = self._kept_vectors(texts, key, tracker, report, stop)
                 with tracker.phase("write"):
                     check_vectors(
                         matrix, dim=spec.dim, rows=len(chunks), normalized=spec.normalize
@@ -687,13 +703,24 @@ class Embedding:
                         report.skipped_done += 1
                         tracker.skip(end - begin)
                         continue
-                    # Asked before a window starts, never inside one: what is sealed stays.
+                    # Asked before a window starts, and after each batch inside one.
                     if stop is not None and stop():
                         report.stopped = True
                         report.seconds = time.time() - started
-                        tracker.finish("stopped", "yielded at a window boundary")
+                        tracker.finish("stopped", "yielded before a window")
                         return report
-                    if not embed_window(shard, begin, end, key):
+                    try:
+                        more = embed_window(shard, begin, end, key)
+                    except Interrupted:
+                        # ! Inside the window too, ✗ only at its end: a side-lane window of
+                        # long court decisions took ~40 minutes, and the corpus that queued
+                        # meanwhile waited for it with the GPU busy on the side lane
+                        # (2026-12-08). Every landed batch is in the checkpoint.
+                        report.stopped = True
+                        report.seconds = time.time() - started
+                        tracker.finish("stopped", "yielded inside a window, its batches kept")
+                        return report
+                    if not more:
                         report.seconds = time.time() - started
                         tracker.finish("done", f"stopped at --limit {limit:,}")
                         return report
@@ -709,11 +736,14 @@ class Embedding:
         tracker: Tracker,
         report: EmbedReport,
         on_vectors: Callable[[list[int], np.ndarray[Any, Any]], None] | None = None,
+        stop: Callable[[], bool] | None = None,
     ) -> np.ndarray[Any, Any]:
         """The window's vectors: reused where an earlier run embedded the same text, the
         rest embedded now."""
         if self.reuse is None:
-            return self.embed_texts(texts, on_batch=tracker.advance, on_vectors=on_vectors)
+            return self.embed_texts(
+                texts, on_batch=tracker.advance, on_vectors=on_vectors, stop=stop
+            )
         with tracker.phase("reuse"):
             positions, stored = self.reuse.find(texts)
         if positions and not self.reuse.verified:
@@ -742,12 +772,20 @@ class Embedding:
                     on_vectors([missing[i] for i in batch], vectors)
 
             out[missing] = self.embed_texts(
-                [texts[i] for i in missing], on_batch=tracker.advance, on_vectors=landed
+                [texts[i] for i in missing],
+                on_batch=tracker.advance,
+                on_vectors=landed,
+                stop=stop,
             )
         return out
 
     def _kept_vectors(
-        self, texts: list[str], key: str, tracker: Tracker, report: EmbedReport
+        self,
+        texts: list[str],
+        key: str,
+        tracker: Tracker,
+        report: EmbedReport,
+        stop: Callable[[], bool] | None = None,
     ) -> np.ndarray[Any, Any]:
         """The window's vectors, keeping every one on disk as it lands (`Checkpoint`).
 
@@ -772,7 +810,7 @@ class Embedding:
                 keep.add([todo[i] for i in batch], vectors)
 
             out[todo] = self._vectors(
-                [texts[i] for i in todo], tracker, report, on_vectors=landed
+                [texts[i] for i in todo], tracker, report, on_vectors=landed, stop=stop
             )
         return out
 
