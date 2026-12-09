@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A table cell's span is read as a browser reads it**: its leading digits, else 1. JORF
+  prints `colspan="NaN"`, and three texts of 2014 failed whole on `int()`.
 - **A blank line in preformatted text ends a paragraph** (dialect `document.preformatted`,
   `riksdagen@1.1`). The Riksdag's older committee reports and snabbprotokoll hold their
   whole text in `<pre>`, hard-wrapped, and were read as one block: 5,060 se_riksdagen

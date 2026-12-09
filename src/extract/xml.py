@@ -1238,6 +1238,14 @@ def _cals_table(element: ET.Element, text: _TextOf) -> tuple[list[list[str]], in
     return rows, header_rows, caption
 
 
+def _span(value: str | None) -> int:
+    """A cell's `rowspan` or `colspan`, read as a browser reads it: its leading digits, and
+    1 when it states none, or 0. ! JORF prints `colspan="NaN"`: as `int()`, three texts
+    of 2014 failed whole (JORFTEXT000029140817, 2026-12-08)."""
+    digits = re.match(r"\s*(\d+)", value or "")
+    return max(1, int(digits.group(1))) if digits else 1
+
+
 def _html_table(element: ET.Element, text: _TextOf) -> tuple[list[list[str]], int, str]:
     # ! Tag names in either case: GPO's eCFR prints `TR`, LEGI's HTML prints `tr`.
     caption_el = next((e for e in element if e.tag.upper() == "CAPTION"), None)
@@ -1252,8 +1260,8 @@ def _html_table(element: ET.Element, text: _TextOf) -> tuple[list[list[str]], in
                 continue
             while (r, c) in grid:
                 c += 1
-            span_r = int(cell.get("rowspan", cell.get("ROWSPAN", "1")) or 1)
-            span_c = int(cell.get("colspan", cell.get("COLSPAN", "1")) or 1)
+            span_r = _span(cell.get("rowspan", cell.get("ROWSPAN")))
+            span_c = _span(cell.get("colspan", cell.get("COLSPAN")))
             value = text(cell)
             for dr in range(span_r):
                 for dc in range(span_c):
