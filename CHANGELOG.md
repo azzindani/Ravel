@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A table row too long for one chunk is cut at sentence ends**, where the profile asks
+  (`params.long_rows: sentences`, se_riksdagen): its widest cell becomes continuation rows
+  under the same header. The Riksdag's committee minutes hold a whole deliberation in one
+  `§` cell; 21 of 1,536,957 chunks were 4,129 to 8,172 tokens. Opt-in, and a new param,
+  so no other corpus's chunk key moves.
+
 - **A table cell's span is read as a browser reads it**: its leading digits, else 1. JORF
   prints `colspan="NaN"`, and three texts of 2014 failed whole on `int()`.
 - **A blank line in preformatted text ends a paragraph** (dialect `document.preformatted`,

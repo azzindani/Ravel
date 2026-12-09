@@ -110,13 +110,25 @@ def parse_blocks(markdown: str) -> list[tuple[BlockType, str, int | None, str | 
     return [parse_block(chunk) for chunk in markdown.split(BLOCK_SEP) if chunk.strip()]
 
 
-def render_table_parts(table: Table, max_tokens: int, count: Callable[[str], int]) -> list[str]:
+def render_table_parts(
+    table: Table,
+    max_tokens: int,
+    count: Callable[[str], int],
+    *,
+    split: Callable[[str, int], list[str]] | None = None,
+) -> list[str]:
     """A table as one grid, or as several when one would exceed `max_tokens`.
 
     Each part is the caption, the header rows and as many data rows as fit, so every part
     reads as the same table with its columns named. A row is never cut: one row longer than
     the limit is a part of its own. ! A schedule of boundary coordinates ran to 245,616
     tokens as one chunk (SOR/2013-202, `SOURCE_CA_LAWS.md` §6): no embedder reads that.
+
+    `split(text, budget)` is the exception, where the profile asks for it
+    (`params.long_rows: sentences`): a row over the limit becomes continuation rows, its
+    widest cell cut into stretches that fit and the other cells left empty below the first.
+    ! The Riksdag's committee minutes are a table of `§` rows whose one cell holds a whole
+    deliberation, up to 8,172 tokens (se_riksdagen, 2026-12-09).
     """
     whole = render_table(table)
     if not whole or count(whole) <= max_tokens:
@@ -125,6 +137,8 @@ def render_table_parts(table: Table, max_tokens: int, count: Callable[[str], int
     head = (1 if table.caption else 0) + min(table.header_rows, table.n_rows) + 1
     header, rows = lines[:head], lines[head:]
     budget = max_tokens - count("\n".join(header))
+    if split is not None:
+        rows = [r for row in rows for r in _continued(row, budget, count, split)]
     parts: list[list[str]] = []
     current: list[str] = []
     spent = 0
@@ -138,6 +152,31 @@ def render_table_parts(table: Table, max_tokens: int, count: Callable[[str], int
     if current:
         parts.append(current)
     return ["\n".join([*header, *part]) for part in parts]
+
+
+def _continued(
+    row: str,
+    budget: int,
+    count: Callable[[str], int],
+    split: Callable[[str, int], list[str]],
+) -> list[str]:
+    """`row` as itself, or as continuation rows when it alone exceeds `budget`."""
+    if count(row) + 1 <= budget or not (row.startswith("| ") and row.endswith(" |")):
+        return [row]
+    # ! " | " is an unescaped separator: a pipe inside a cell is written `\|`.
+    cells = row[2:-2].split(" | ")
+    widest = max(range(len(cells)), key=lambda i: len(cells[i]))
+    rest = [*cells[:widest], "", *cells[widest + 1 :]]
+    room = budget - count("| " + " | ".join(rest) + " |") - 2
+    if room <= 0:
+        return [row]
+    pieces = [p.strip() for p in split(cells[widest], room) if p.strip()]
+    out = []
+    for n, piece in enumerate(pieces):
+        line = list(rest) if n == 0 else [""] * len(cells)
+        line[widest] = piece
+        out.append("| " + " | ".join(line) + " |")
+    return out or [row]
 
 
 def render_table(table: Table) -> str:

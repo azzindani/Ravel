@@ -27,13 +27,13 @@ profile's; pointed at another markup source it cites that source's units.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
 from canon import Block, BlockType, CanonicalDoc
 from canon.render import render_table_parts
-from chunk.base import BODY_TYPES, Builder, chunker
+from chunk.base import BODY_TYPES, Builder, _fit_text, chunker
 from chunk.models import Chunk
 from spec import Facts, Profile
 from spec.models import MarkupIdentity
@@ -89,7 +89,10 @@ def chunk_by_markup(doc: CanonicalDoc, builder: Builder) -> Iterator[Chunk]:
                 if table is None:
                     continue
                 grids = render_table_parts(
-                    table, builder.config.max_tokens, builder.count_tokens
+                    table,
+                    builder.config.max_tokens,
+                    builder.count_tokens,
+                    split=_row_split(builder),
                 )
                 for index, grid in enumerate(grids):
                     chunk = builder.make(
@@ -104,6 +107,14 @@ def chunk_by_markup(doc: CanonicalDoc, builder: Builder) -> Iterator[Chunk]:
                     )
                     if chunk:
                         yield chunk
+
+
+def _row_split(builder: Builder) -> Callable[[str, int], list[str]] | None:
+    """How a table row too long for one chunk is cut: at sentence ends, where the profile
+    asks (`params.long_rows: sentences`, `render_table_parts`), else never."""
+    if builder.config.params.get("long_rows") != "sentences":
+        return None
+    return lambda text, budget: _fit_text(text, budget, builder.count_tokens)
 
 
 def _segments(doc: CanonicalDoc) -> Iterator[Segment]:

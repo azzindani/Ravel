@@ -48,7 +48,7 @@ pipeline:
     # A block over the budget is cut after a sentence's end (`chunk.base._fit_text`): the
     # justified `<pre>` reports print no paragraph a rule can find, and some bills no
     # markup at all, up to 236,193 tokens in one block (2026-12-08).
-    params: {long_blocks: sentences}
+    params: {long_blocks: sentences, long_rows: sentences}
   derive:
     embed_text:
       separator: "\n"
