@@ -36,6 +36,7 @@ reads it back; the data is not re-exported.
 | `TW_LAWS_2612` | `tw_law` | published, with embeddings (2026-12-05) |
 | `HK_LAWS_2612` | `hk_elegislation` | published, with embeddings (2026-12-05) |
 | `AT_LAWS_2612` | `at_ris` | published, with embeddings (2026-12-06) |
+| `SE_PARLIAMENT_2612` | `se_riksdagen` | published, text only, no embeddings (2026-12-10, data commit 4c388de) |
 | `ID_REG_RAG_2611` | `id_reg_markdown` | rebuilt to the standard and republished with embeddings (2026-12-05, revision 4) |
 
 On publishing, add the registry files the dataset was built with to

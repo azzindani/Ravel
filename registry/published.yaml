@@ -83,6 +83,12 @@ published:
     files:
       registry/dialects/ris@1.0.yaml: 94447f22dbd7270c1ad7bca311ede96bbdb700293a67d795008d07a817768ddf
       registry/profiles/at_ris@1.0.yaml: 77ff963fd805b5c0d9304cd47d61dbceada2ca8dddef3ef681f800054d550ded
+  # Published 2026-12-10 WITHOUT vectors (data commit 4c388de): text and signals only.
+  - dataset: Azzindani/SE_PARLIAMENT_2612
+    commit: 4c388de
+    files:
+      registry/dialects/riksdagen@1.1.yaml: a46599da54a0d2d1c2b1babfe8f2e72fc542499848bbd87e454a16f188767661
+      registry/profiles/se_riksdagen@1.0.yaml: 878470dea7770a30d2b9c7fca9064b33d406d283ac2ad4b9439eaf9421538dda
   # Published 2026-12-06 with vectors (data commit 827baa3).
   - dataset: Azzindani/FR_AGREEMENTS_2611
     commit: 827baa3
