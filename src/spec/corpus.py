@@ -266,6 +266,9 @@ class FetchSpec(Base):
     `offset=1000`). `page`: the page, from 1 (Austria's RIS `Seitennummer=2`). `cursor`: no
     offset; each page after the first is asked for with `cursor_param` set to the last
     item's cursor (Finlex's `lastSeen=/akn/fi/act/statute-consolidated/1920/100/fin@`)."""
+    offset_base: int = Field(default=0, ge=0, exclude_if=lambda v: not v)
+    """`json_api`, `paging: offset`: the offset of the first item. 0 counts items skipped
+    (the BOE's); 1 numbers them from 1 (the Diet record's `startRecord=1`, which refuses 0)."""
     cursor_param: str | None = Field(default=None, exclude_if=lambda v: v is None)
     """`json_api`, `paging: cursor`: the parameter the next page is asked for with."""
     cursor_pattern: str | None = Field(default=None, exclude_if=lambda v: v is None)

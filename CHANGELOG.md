@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`fetch.offset_base`** (`json_api`): the offset of a listing's first item. The Diet
+  record's API numbers items from 1 (`startRecord=1`) and refuses 0.
+
 - **A table row too long for one chunk is cut at sentence ends**, where the profile asks
   (`params.long_rows: sentences`, se_riksdagen): its widest cell becomes continuation rows
   under the same header. The Riksdag's committee minutes hold a whole deliberation in one

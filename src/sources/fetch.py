@@ -516,7 +516,7 @@ class Fetcher:
         """Every item one paged JSON listing names, page by page until a short page."""
         spec = self.spec
         assert spec.items and spec.id_field
-        offset = 0
+        offset = spec.offset_base
         number = 1
         joiner = "&" if "?" in listing else "?"
         cursor: str | None = None
