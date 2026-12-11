@@ -41,7 +41,7 @@ from typing import Any
 from sources.scan import sha256_file
 from uris import resolve
 
-__all__ = ["Archiver", "Entry", "plan", "shard_name"]
+__all__ = ["Archiver", "Attribution", "Entry", "plan", "readme", "shard_name"]
 
 SHARDS = "shards"
 #: The fetch manifest (`sources.fetch.MANIFEST`): its digests are reused, not recomputed.
@@ -50,6 +50,98 @@ FETCH_MANIFEST = "fetch.jsonl"
 _SKIP_SUFFIXES = (".part", ".tmp")
 #: The default raw bytes a shard packs before it is closed.
 SHARD_BYTES = 2 << 30
+
+
+@dataclass(frozen=True)
+class Attribution:
+    """What a public backup must say of its files: whose they are, under which licence.
+
+    ! Every open licence the sources carry (CC BY, OGL, Licence Ouverte, NLOD, OGDL) asks the
+    same of a copy: name the source, give the licence, say whether it was changed. A public
+    shard repository without this card would be a copy that breaks the licence it is under.
+    """
+
+    licence: str
+    licence_link: str
+    source: str
+    licence_text: str = ""
+
+
+def card_attribution(card: Path, source: str) -> Attribution:
+    """The licence a published dataset card states (`datasets/<NAME>.md`): its front
+    matter's `license_name` and `license_link`, its `| **licence** |` row, and its
+    `| **source** |` row (`source` when the card has none)."""
+    import yaml
+
+    text = card.read_text(encoding="utf-8")
+    front = yaml.safe_load(text.split("---", 2)[1]) if text.startswith("---") else {}
+
+    def row(label: str) -> str:
+        return next(
+            (
+                line.split("|")[2].strip()
+                for line in text.splitlines()
+                if line.startswith(f"| **{label}** |")
+            ),
+            "",
+        )
+
+    name = str(front.get("license_name") or front.get("license") or "")
+    link = str(front.get("license_link") or "")
+    if not name:
+        raise ValueError(f"{card}: no license_name in the front matter")
+    return Attribution(name, link, row("source") or source, row("licence"))
+
+
+def readme(
+    repo_name: str,
+    corpus_id: str,
+    title: str,
+    who: Attribution,
+    files: int,
+    size: int,
+    shards: int,
+    restore_from: str,
+) -> str:
+    """The card of a raw-source backup: the attribution its licence asks for, then how to
+    read it back."""
+    licence = who.licence_text or who.licence
+    link = f" ({who.licence_link})" if who.licence_link else ""
+    front = [
+        "---",
+        "license: other",
+        f"license_name: {who.licence}",
+        *([f"license_link: {who.licence_link}"] if who.licence_link else []),
+        f"pretty_name: {repo_name}",
+        "tags:",
+        "  - legal",
+        "  - raw-sources",
+        "---",
+    ]
+    body = f"""
+# {repo_name}
+
+The raw source files of the Ravel corpus `{corpus_id}`: {title}.
+
+They are **unmodified copies** of what the publisher serves, as Ravel fetched them, packed
+in zstd tar shards. Nothing was parsed, cleaned or edited.
+
+| | |
+|---|---|
+| **source** | {who.source} |
+| **licence** | {licence}{link} |
+| **files** | {files:,} ({size / 1e9:,.2f} GB raw), in {shards:,} shards |
+
+**Attribution.** The files are the publisher's, at the source above, under the licence above.
+This repository changes none of them.
+
+**Reading it back.** `shards/NNNNN-<digest>.tar.zst` holds the files under their paths;
+`shards/NNNNN-<digest>.jsonl` beside it opens with the shard's own sha256, then gives each
+file's path, size and sha256. With Ravel, `ravel sources restore {corpus_id} --from
+{restore_from}` writes back every missing file, checked by sha256; any tar that reads zstd
+(`tar --zstd -xf`) opens a shard too.
+"""
+    return "\n".join(front) + "\n" + body.lstrip("\n")
 
 
 @dataclass(frozen=True)
@@ -232,6 +324,20 @@ class Archiver:
         lfs = info.get("lfs") or {}
         if isinstance(lfs, dict) and lfs.get("sha256") and lfs["sha256"] != digest:
             raise OSError(f"{remote}: sha256 {lfs['sha256']} on the remote, {digest} sent")
+
+    def write_readme(self, text: str) -> None:
+        """The backup's card, at the remote's root (`README.md`)."""
+        with self.fs.open(self._remote("README.md"), "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def totals(self) -> tuple[int, int, int]:
+        """What the remote holds: (files at their newest content, raw bytes, shards)."""
+        newest: dict[str, Entry] = {}
+        stored = self.stored()
+        for _, _, files in stored:
+            for f in files:
+                newest[f.path] = f
+        return len(newest), sum(f.bytes for f in newest.values()), len(stored)
 
     # -- restore ------------------------------------------------------------------
     def restore(

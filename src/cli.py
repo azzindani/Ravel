@@ -268,19 +268,18 @@ def sources_fetch(
         raise typer.Exit(1)
 
 
-def _private_hf_repo(uri: str) -> None:
-    """A `hf://datasets/<owner>/<name>` backup repository, created private if it is missing.
-
-    ! Private: a backup of the publishers' raw files, ✗ a redistribution of them. An existing
-    repository is left as it is.
-    """
+def _hf_backup_repo(uri: str, *, public: bool) -> None:
+    """A `hf://datasets/<owner>/<name>` backup repository, created if it is missing, at the
+    visibility asked for. Any other URI is left to its filesystem."""
     prefix = "hf://datasets/"
     if not uri.startswith(prefix):
         return
     from huggingface_hub import HfApi
 
+    api = HfApi()
     repo = "/".join(uri[len(prefix) :].split("/")[:2])
-    HfApi().create_repo(repo, repo_type="dataset", private=True, exist_ok=True)
+    api.create_repo(repo, repo_type="dataset", private=not public, exist_ok=True)
+    api.update_repo_settings(repo, repo_type="dataset", private=not public)
 
 
 @sources_app.command("archive")
@@ -290,6 +289,22 @@ def sources_archive(
         str,
         typer.Option("--to", help="The backup, a URI: hf://datasets/<owner>/RAW_<CORPUS>."),
     ],
+    public: Annotated[
+        bool,
+        typer.Option(
+            "--public", help="A public repository, with the card its licence asks for."
+        ),
+    ] = False,
+    card: Annotated[
+        Path | None,
+        typer.Option("--card", help="The corpus's dataset card: its licence and source."),
+    ] = None,
+    licence: Annotated[
+        str, typer.Option("--licence", help="The licence's name, when there is no card.")
+    ] = "",
+    licence_link: Annotated[
+        str, typer.Option("--licence-link", help="Where the licence is, when there is no card.")
+    ] = "",
     shard_mb: Annotated[
         int, typer.Option("--shard-mb", min=1, help="Raw megabytes a shard packs.")
     ] = 2048,
@@ -302,12 +317,28 @@ def sources_archive(
     Incremental: a file a stored shard already holds at this content is not packed again.
     Reads the sources and never deletes one: once every file is stored, dropping the local
     copy is the operator's step. `sources restore` puts them back.
+
+    ! `--public` needs a licence (`--card`, or `--licence` and `--licence-link`): the backup's
+    README names the source and the licence and says the files are unmodified, as the open
+    licences the sources carry ask of a copy. Private by default.
     """
-    from sources.archive import Archiver
+    from sources.archive import Archiver, Attribution, card_attribution, readme
 
     spec = CorpusSpec.find(corpus_id)
+    fetch = spec.fetch
+    source = str((fetch.listing or fetch.files) if fetch else "") or spec.sources.root
+    who: Attribution | None = None
+    if card is not None:
+        who = card_attribution(card, source)
+    elif licence:
+        who = Attribution(licence, licence_link, source)
+    if public and who is None:
+        err.print(
+            "[red]--public needs a licence: --card, or --licence and --licence-link[/red]"
+        )
+        raise typer.Exit(1)
     if not dry_run:
-        _private_hf_repo(to)
+        _hf_backup_repo(to, public=public)
     archiver = Archiver(spec.sources.root, to)
 
     def progress(name: str, files: int, size: int) -> None:
@@ -319,6 +350,11 @@ def sources_archive(
         f"{spec.id}: {verb} {report.files:,} files ({report.bytes / 1e9:,.2f} GB) in "
         f"{report.shards:,} shards · {report.skipped:,} already stored · {to}"
     )
+    if who is not None and not dry_run:
+        files, size, shards = archiver.totals()
+        name = to.rstrip("/").rsplit("/", 1)[-1]
+        archiver.write_readme(readme(name, spec.id, spec.title, who, files, size, shards, to))
+        out.print(f"README: {who.licence} · {who.source}")
 
 
 @sources_app.command("restore")

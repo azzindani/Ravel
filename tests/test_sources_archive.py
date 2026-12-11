@@ -134,3 +134,47 @@ def test_a_corrupt_shard_fails_the_restore_and_writes_nothing(tmp_path: Path, re
     with pytest.raises(OSError, match="not the shard stored"):
         _archiver(fresh, remote, tmp_path).restore()
     assert not (fresh / "a.xml").exists()
+
+
+def test_a_card_gives_the_licence_and_source_a_public_backup_must_state(tmp_path: Path) -> None:
+    from sources.archive import card_attribution, readme
+
+    card = tmp_path / "NO_LAWS.md"
+    card.write_text(
+        "---\nlicense: other\nlicense_name: nlod-2.0\nlicense_link: https://x/nlod\n---\n"
+        "| **licence** | NLOD 2.0 |\n| **source** | Stiftelsen Lovdata, public data API |\n",
+        encoding="utf-8",
+    )
+    who = card_attribution(card, "https://fallback")
+    assert (who.licence, who.licence_link, who.source) == (
+        "nlod-2.0",
+        "https://x/nlod",
+        "Stiftelsen Lovdata, public data API",
+    )
+    text = readme("RAW_NO", "no_lovdata", "Norwegian laws", who, 3, 2_000_000_000, 1, "hf://x")
+    assert text.startswith("---\nlicense: other\nlicense_name: nlod-2.0\n")
+    assert "unmodified copies" in text and "Stiftelsen Lovdata" in text
+    assert "NLOD 2.0 (https://x/nlod)" in text and "2.00 GB" in text
+
+
+def test_a_card_without_a_licence_is_refused(tmp_path: Path) -> None:
+    from sources.archive import card_attribution
+
+    card = tmp_path / "X.md"
+    card.write_text("---\npretty_name: x\n---\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="no license_name"):
+        card_attribution(card, "https://fallback")
+
+
+def test_the_readme_goes_to_the_remote_root_with_the_stored_totals(
+    tmp_path: Path, remote
+) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"aa")
+    _write(root, "b.xml", b"bbb")
+    archiver = _archiver(root, remote, tmp_path)
+    archiver.archive(shard_bytes=2)
+    assert archiver.totals() == (2, 5, 2)
+    archiver.write_readme("card")
+    with remote.open("/RAW_X/README.md", "r", encoding="utf-8") as handle:
+        assert handle.read() == "card"

@@ -6,7 +6,9 @@
   tar shards on a remote (`hf://datasets/<owner>/RAW_<ID>`, created private), each indexed
   by sha256 and counted stored only once read back whole; incremental. `restore` writes
   back only missing files, checked by sha256, so the next `sources fetch` takes only the
-  gap. Neither deletes a source (`CLAUDE.md` §5.8).
+  gap. Neither deletes a source (`CLAUDE.md` §5.8). `--public` writes the README the
+  sources' open licences ask of a copy (source, licence, unmodified), from the dataset
+  card (`--card`); it is refused without a licence.
 
 - **`fetch.offset_base`** (`json_api`): the offset of a listing's first item. The Diet
   record's API numbers items from 1 (`startRecord=1`) and refuses 0.
