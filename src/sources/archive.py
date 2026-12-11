@@ -1,0 +1,301 @@
+"""A corpus's raw sources as zstd tar shards on a remote, and back (`ravel sources archive`,
+`ravel sources restore`).
+
+Why: the raw files are the one input a rebuild cannot always fetch again. A dump rotates, a
+site starts refusing, and a crawl of 900,000 decisions takes days. A shard on a remote
+(`hf://datasets/<owner>/RAW_<CORPUS>`, private) is the copy that lets a workspace drop its raw
+files, and lets an update start from the backup and fetch only the gap: `restore` puts every
+file back where `sources fetch` looks for it, so fetch counts it present and downloads only
+what is newer.
+
+Layout on the remote: `shards/NNNNN-<digest>.tar.zst` and beside each
+`shards/NNNNN-<digest>.jsonl`. The `.jsonl` opens with the shard's own size and sha256, then
+one line per file (`path`, `bytes`, `sha256`). It is written only after the shard has been
+read back at its size (and, where the remote states one, its sha256), so a `.jsonl` on the
+remote means its shard is whole.
+
+! Sources are read-only inputs (`CLAUDE.md` §5.8): `archive` only reads them, and `restore`
+only creates files that are missing. A file present at another content is reported as a
+conflict and left as it is. Neither ever deletes a source file; dropping the local copy is
+the operator's step, after `archive` has reported every file stored.
+
+! Incremental. Files already in a remote shard (same path, same sha256) are not packed
+again; whatever is new or changed goes into new shards numbered after the last. A shard's
+name carries a digest of its file list, so a run cut off mid-upload plans the same shard
+again and overwrites the partial one.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import tarfile
+import tempfile
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sources.scan import sha256_file
+from uris import resolve
+
+__all__ = ["Archiver", "Entry", "plan", "shard_name"]
+
+SHARDS = "shards"
+#: The fetch manifest (`sources.fetch.MANIFEST`): its digests are reused, not recomputed.
+FETCH_MANIFEST = "fetch.jsonl"
+#: Never archived: a download in flight, or a file being replaced.
+_SKIP_SUFFIXES = (".part", ".tmp")
+#: The default raw bytes a shard packs before it is closed.
+SHARD_BYTES = 2 << 30
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One raw file: its path below the sources root (POSIX), size and content hash."""
+
+    path: str
+    bytes: int
+    sha256: str
+
+
+@dataclass
+class Report:
+    """What one `archive` or `restore` run did."""
+
+    files: int = 0
+    bytes: int = 0
+    shards: int = 0
+    skipped: int = 0
+    conflicts: list[str] = field(default_factory=list)
+
+
+def plan(entries: Iterable[Entry], shard_bytes: int) -> list[list[Entry]]:
+    """`entries` in path order, cut into shards of at most `shard_bytes` raw bytes each.
+
+    A file larger than `shard_bytes` is a shard alone. The order is the path order, so the
+    same files always plan the same shards.
+    """
+    shards: list[list[Entry]] = []
+    current: list[Entry] = []
+    size = 0
+    for entry in sorted(entries, key=lambda e: e.path):
+        if current and size + entry.bytes > shard_bytes:
+            shards.append(current)
+            current, size = [], 0
+        current.append(entry)
+        size += entry.bytes
+    if current:
+        shards.append(current)
+    return shards
+
+
+def shard_name(number: int, files: list[Entry]) -> str:
+    """`NNNNN-<12 hex>`: the number orders shards, the digest names their content."""
+    digest = hashlib.sha256()
+    for f in files:
+        digest.update(f"{f.path}\t{f.bytes}\t{f.sha256}\n".encode())
+    return f"{number:05d}-{digest.hexdigest()[:12]}"
+
+
+class Archiver:
+    """One corpus's sources root and the remote that backs it up."""
+
+    def __init__(
+        self,
+        root: Path | str,
+        remote: str,
+        *,
+        fs: Any = None,
+        staging: Path | str | None = None,
+    ) -> None:
+        self.root = Path(root)
+        if fs is not None:  # the seam tests use: an in-memory filesystem
+            self.fs, base = fs, remote
+        else:
+            self.fs, base = resolve(remote)
+        self.base = str(self.fs._strip_protocol(base)).replace("\\", "/").rstrip("/")
+        self.staging = Path(staging) if staging else Path(tempfile.gettempdir())
+
+    # -- the remote's view --------------------------------------------------------
+    def _remote(self, rel: str) -> str:
+        return f"{self.base}/{rel}"
+
+    def stored(self) -> list[tuple[str, dict[str, Any], list[Entry]]]:
+        """Every whole shard on the remote: (name, header, files), in shard order."""
+        folder = self._remote(SHARDS)
+        if not self.fs.exists(folder):
+            return []
+        out = []
+        for path in sorted(self.fs.glob(f"{folder}/*.jsonl")):
+            name = str(path).replace("\\", "/").rsplit("/", 1)[-1][: -len(".jsonl")]
+            with self.fs.open(path, "r", encoding="utf-8") as handle:
+                lines = [json.loads(line) for line in handle if line.strip()]
+            if not lines:
+                continue
+            out.append((name, lines[0], [Entry(**row) for row in lines[1:]]))
+        return out
+
+    # -- the local view -----------------------------------------------------------
+    def _known_digests(self) -> dict[str, tuple[int, str]]:
+        """The fetch manifest's `path -> (bytes, sha256)`, the latest line for a path."""
+        manifest = self.root / FETCH_MANIFEST
+        known: dict[str, tuple[int, str]] = {}
+        if manifest.is_file():
+            with open(manifest, encoding="utf-8") as handle:
+                for line in handle:
+                    if line.strip():
+                        row = json.loads(line)
+                        known[row["path"]] = (int(row["bytes"]), row["sha256"])
+        return known
+
+    def local(self) -> list[Entry]:
+        """Every file below the root, hashed. A digest the fetch manifest already holds for a
+        file of the same size is reused; the manifest itself is hashed like any file."""
+        known = self._known_digests()
+        out = []
+        for path in sorted(self.root.rglob("*")):
+            if not path.is_file() or path.name.endswith(_SKIP_SUFFIXES):
+                continue
+            rel = path.relative_to(self.root).as_posix()
+            size = path.stat().st_size
+            seen = known.get(rel)
+            digest = seen[1] if seen and seen[0] == size else sha256_file(path)
+            out.append(Entry(rel, size, digest))
+        return out
+
+    # -- archive ------------------------------------------------------------------
+    def archive(
+        self,
+        *,
+        shard_bytes: int = SHARD_BYTES,
+        dry_run: bool = False,
+        on_shard: Callable[[str, int, int], None] | None = None,
+    ) -> Report:
+        """Pack and upload every local file no remote shard holds at this content."""
+        report = Report()
+        stored = self.stored()
+        held = {(e.path, e.sha256) for _, _, files in stored for e in files}
+        last = max((int(name.split("-", 1)[0]) for name, _, _ in stored), default=0)
+        todo = []
+        for entry in self.local():
+            if (entry.path, entry.sha256) in held:
+                report.skipped += 1
+            else:
+                todo.append(entry)
+        for offset, files in enumerate(plan(todo, shard_bytes), start=1):
+            name = shard_name(last + offset, files)
+            size = sum(f.bytes for f in files)
+            if not dry_run:
+                self._upload(name, files)
+            report.shards += 1
+            report.files += len(files)
+            report.bytes += size
+            if on_shard:
+                on_shard(name, len(files), size)
+        return report
+
+    def _upload(self, name: str, files: list[Entry]) -> None:
+        self.staging.mkdir(parents=True, exist_ok=True)
+        tar_path = self.staging / f"{name}.tar.zst"
+        try:
+            with tarfile.open(tar_path, "w:zst") as tar:
+                for f in files:
+                    tar.add(self.root / f.path, arcname=f.path, recursive=False)
+            digest = sha256_file(tar_path)
+            size = tar_path.stat().st_size
+            remote_tar = self._remote(f"{SHARDS}/{name}.tar.zst")
+            self.fs.makedirs(self._remote(SHARDS), exist_ok=True)
+            self.fs.put_file(str(tar_path), remote_tar)
+            self._check(remote_tar, size, digest)
+            header = {"shard": f"{name}.tar.zst", "bytes": size, "sha256": digest}
+            lines = [
+                header,
+                *({"path": f.path, "bytes": f.bytes, "sha256": f.sha256} for f in files),
+            ]
+            body = "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines)
+            with self.fs.open(
+                self._remote(f"{SHARDS}/{name}.jsonl"), "w", encoding="utf-8"
+            ) as h:
+                h.write(body)
+        finally:
+            tar_path.unlink(missing_ok=True)
+
+    def _check(self, remote: str, size: int, digest: str) -> None:
+        """The shard read back at its size, and at its sha256 where the remote states one
+        (Hugging Face reports an LFS file's sha256)."""
+        info = self.fs.info(remote)
+        if int(info.get("size") or 0) != size:
+            raise OSError(f"{remote}: {info.get('size')} bytes on the remote, {size} sent")
+        lfs = info.get("lfs") or {}
+        if isinstance(lfs, dict) and lfs.get("sha256") and lfs["sha256"] != digest:
+            raise OSError(f"{remote}: sha256 {lfs['sha256']} on the remote, {digest} sent")
+
+    # -- restore ------------------------------------------------------------------
+    def restore(
+        self,
+        *,
+        on_shard: Callable[[str, int, int], None] | None = None,
+    ) -> Report:
+        """Every stored file that is missing locally, written back and checked by sha256.
+
+        Later shards win for a path stored twice (a file that changed and was archived
+        again). A present file at the newest stored content is skipped; one at another
+        content is a conflict and is left alone.
+        """
+        report = Report()
+        newest: dict[str, tuple[str, Entry]] = {}
+        stored = self.stored()
+        for name, _, files in stored:
+            for f in files:
+                newest[f.path] = (name, f)
+        wanted: dict[str, list[Entry]] = {}
+        for path, (name, f) in newest.items():
+            target = self.root / path
+            if target.is_file():
+                if target.stat().st_size == f.bytes and sha256_file(target) == f.sha256:
+                    report.skipped += 1
+                else:
+                    report.conflicts.append(f"{path}: present at another content, left as is")
+                continue
+            wanted.setdefault(name, []).append(f)
+        headers = {name: header for name, header, _ in stored}
+        for name in sorted(wanted):
+            files = wanted[name]
+            self._extract(name, headers[name], files)
+            report.shards += 1
+            report.files += len(files)
+            report.bytes += sum(f.bytes for f in files)
+            if on_shard:
+                on_shard(name, len(files), sum(f.bytes for f in files))
+        return report
+
+    def _extract(self, name: str, header: dict[str, Any], files: list[Entry]) -> None:
+        self.staging.mkdir(parents=True, exist_ok=True)
+        tar_path = self.staging / f"{name}.tar.zst"
+        try:
+            self.fs.get_file(self._remote(f"{SHARDS}/{name}.tar.zst"), str(tar_path))
+            if sha256_file(tar_path) != header["sha256"]:
+                raise OSError(f"{name}: the shard read back is not the shard stored")
+            want = {f.path: f for f in files}
+            with tarfile.open(tar_path, "r:zst") as tar:
+                for member in tar:
+                    f = want.get(member.name)
+                    if f is None:
+                        continue
+                    target = self.root / f.path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    partial = target.with_name(target.name + ".part")
+                    source = tar.extractfile(member)
+                    if source is None:
+                        raise OSError(f"{name}: {f.path} is not a regular file in the shard")
+                    with source, open(partial, "wb") as out:
+                        shutil.copyfileobj(source, out)
+                    if sha256_file(partial) != f.sha256:
+                        partial.unlink()
+                        raise OSError(f"{name}: {f.path} does not match its recorded sha256")
+                    os.replace(partial, target)
+        finally:
+            tar_path.unlink(missing_ok=True)

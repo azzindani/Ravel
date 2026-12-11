@@ -192,6 +192,24 @@ ravel signals <id> -w $W
 
 One workspace per snapshot. Sources are read-only and never in git.
 
+**Back up the raw files once the corpus is built.** A dump rotates, a site starts refusing,
+a crawl takes days: the backup is the copy a rebuild can always start from.
+
+```bash
+ravel sources archive <id> --to hf://datasets/<owner>/RAW_<ID>   # private; incremental
+ravel sources restore <id> --from hf://datasets/<owner>/RAW_<ID> # missing files only
+ravel sources fetch <id>                                         # then only the gap
+```
+
+`archive` packs the sources root into zstd tar shards of `--shard-mb` raw megabytes (2,048 by
+default), each with an index of its files' sha256 that is written only after the shard has
+been read back whole. It creates a `hf://` repository private: a backup, ✗ a
+redistribution. A second run packs only what is new or changed. `restore` writes back each
+missing file checked against its sha256, and leaves a present file alone, so the next
+`fetch` counts it present and downloads only what the backup lacks. Neither deletes a source
+(`CLAUDE.md` §5.8): dropping the local copy is the operator's step, once `archive` reports
+every file stored.
+
 ## 10. Verify the build
 
 - **Counts**: documents, failed (must be 0), units, reserved, skipped, `quotes_ended`,

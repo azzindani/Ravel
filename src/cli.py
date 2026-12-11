@@ -268,6 +268,89 @@ def sources_fetch(
         raise typer.Exit(1)
 
 
+def _private_hf_repo(uri: str) -> None:
+    """A `hf://datasets/<owner>/<name>` backup repository, created private if it is missing.
+
+    ! Private: a backup of the publishers' raw files, ✗ a redistribution of them. An existing
+    repository is left as it is.
+    """
+    prefix = "hf://datasets/"
+    if not uri.startswith(prefix):
+        return
+    from huggingface_hub import HfApi
+
+    repo = "/".join(uri[len(prefix) :].split("/")[:2])
+    HfApi().create_repo(repo, repo_type="dataset", private=True, exist_ok=True)
+
+
+@sources_app.command("archive")
+def sources_archive(
+    corpus_id: CorpusArg,
+    to: Annotated[
+        str,
+        typer.Option("--to", help="The backup, a URI: hf://datasets/<owner>/RAW_<CORPUS>."),
+    ],
+    shard_mb: Annotated[
+        int, typer.Option("--shard-mb", min=1, help="Raw megabytes a shard packs.")
+    ] = 2048,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Plan the shards; upload nothing.")
+    ] = False,
+) -> None:
+    """Back up a corpus's raw sources as zstd tar shards (`sources/archive.py`).
+
+    Incremental: a file a stored shard already holds at this content is not packed again.
+    Reads the sources and never deletes one: once every file is stored, dropping the local
+    copy is the operator's step. `sources restore` puts them back.
+    """
+    from sources.archive import Archiver
+
+    spec = CorpusSpec.find(corpus_id)
+    if not dry_run:
+        _private_hf_repo(to)
+    archiver = Archiver(spec.sources.root, to)
+
+    def progress(name: str, files: int, size: int) -> None:
+        err.print(f"[dim]{name}[/dim] {files:,} files {size / 1e6:,.1f} MB")
+
+    report = archiver.archive(shard_bytes=shard_mb << 20, dry_run=dry_run, on_shard=progress)
+    verb = "would store" if dry_run else "stored"
+    out.print(
+        f"{spec.id}: {verb} {report.files:,} files ({report.bytes / 1e9:,.2f} GB) in "
+        f"{report.shards:,} shards · {report.skipped:,} already stored · {to}"
+    )
+
+
+@sources_app.command("restore")
+def sources_restore(
+    corpus_id: CorpusArg,
+    source: Annotated[
+        str, typer.Option("--from", help="The backup `sources archive` wrote, a URI.")
+    ],
+) -> None:
+    """Put back every raw file a backup holds that is missing from the sources root.
+
+    Checked file by file against its stored sha256. A file present at another content is
+    reported and left alone. Then `sources fetch` downloads only what the backup lacks.
+    """
+    from sources.archive import Archiver
+
+    spec = CorpusSpec.find(corpus_id)
+
+    def progress(name: str, files: int, size: int) -> None:
+        err.print(f"[dim]{name}[/dim] {files:,} files {size / 1e6:,.1f} MB")
+
+    report = Archiver(spec.sources.root, source).restore(on_shard=progress)
+    out.print(
+        f"{spec.id}: restored {report.files:,} files ({report.bytes / 1e9:,.2f} GB) from "
+        f"{report.shards:,} shards · {report.skipped:,} already present"
+    )
+    for problem in report.conflicts[:10]:
+        err.print(f"[yellow]conflict[/yellow] {problem}")
+    if report.conflicts:
+        raise typer.Exit(1)
+
+
 REMOTE = Annotated[
     str,
     typer.Option(

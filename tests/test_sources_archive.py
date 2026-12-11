@@ -1,0 +1,136 @@
+"""`sources.archive`: raw sources to zstd tar shards on a remote and back.
+
+On fsspec's in-memory filesystem, as `runtime.sync` is tested: the same calls a `hf://`
+remote takes, with no network.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import fsspec
+import pytest
+
+from sources.archive import Archiver, Entry, plan, shard_name
+from sources.scan import sha256_file
+
+
+@pytest.fixture
+def remote():
+    fs = fsspec.filesystem("memory")
+    fs.store.clear()
+    fs.pseudo_dirs.clear()
+    fs.pseudo_dirs.append("")
+    return fs
+
+
+def _write(root: Path, rel: str, body: bytes) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(body)
+
+
+def _archiver(root: Path, fs, tmp_path: Path) -> Archiver:
+    return Archiver(root, "memory:///RAW_X", fs=fs, staging=tmp_path / "staging")
+
+
+def test_plan_cuts_in_path_order_and_never_splits_a_file() -> None:
+    entries = [Entry("b", 6, "x"), Entry("a", 5, "x"), Entry("c", 20, "x"), Entry("d", 1, "x")]
+    shards = plan(entries, 10)
+    assert [[e.path for e in s] for s in shards] == [["a"], ["b"], ["c"], ["d"]]
+    assert [[e.path for e in s] for s in plan(entries, 11)] == [["a", "b"], ["c"], ["d"]]
+
+
+def test_a_shard_is_named_by_its_number_and_its_files() -> None:
+    files = [Entry("a", 1, "s1")]
+    assert shard_name(3, files).startswith("00003-")
+    assert shard_name(3, files) == shard_name(3, list(files))
+    assert shard_name(3, files) != shard_name(3, [Entry("a", 1, "s2")])
+
+
+def test_archive_then_restore_gives_back_every_file(tmp_path: Path, remote) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a/1.xml", b"<one/>")
+    _write(root, "a/2.xml", b"<two/>" * 100)
+    _write(root, "b/3.xml", b"three")
+    report = _archiver(root, remote, tmp_path).archive(shard_bytes=200)
+    assert (report.files, report.shards) == (3, 3), "the 600-byte file is a shard alone"
+
+    fresh = tmp_path / "FRESH"
+    back = _archiver(fresh, remote, tmp_path).restore()
+    assert back.files == 3 and not back.conflicts
+    for rel in ("a/1.xml", "a/2.xml", "b/3.xml"):
+        assert (fresh / rel).read_bytes() == (root / rel).read_bytes()
+    assert not list((tmp_path / "staging").glob("*")), "no shard is left in staging"
+
+
+def test_a_second_archive_packs_only_what_is_new_or_changed(tmp_path: Path, remote) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a")
+    _write(root, "b.xml", b"b")
+    archiver = _archiver(root, remote, tmp_path)
+    archiver.archive()
+    _write(root, "c.xml", b"c")
+    _write(root, "a.xml", b"a, amended")
+    report = archiver.archive()
+    assert (report.files, report.skipped) == (2, 1)
+    names = [name for name, _, _ in archiver.stored()]
+    assert [n.split("-")[0] for n in names] == ["00001", "00002"]
+
+    fresh = tmp_path / "FRESH"
+    _archiver(fresh, remote, tmp_path).restore()
+    assert (fresh / "a.xml").read_bytes() == b"a, amended", "the later shard wins"
+
+
+def test_restore_never_overwrites_a_source_file(tmp_path: Path, remote) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"stored")
+    _write(root, "b.xml", b"b")
+    _archiver(root, remote, tmp_path).archive()
+
+    fresh = tmp_path / "FRESH"
+    _write(fresh, "a.xml", b"edited here")
+    _write(fresh, "b.xml", b"b")
+    report = _archiver(fresh, remote, tmp_path).restore()
+    assert report.skipped == 1 and len(report.conflicts) == 1
+    assert (fresh / "a.xml").read_bytes() == b"edited here"
+
+
+def test_the_fetch_manifest_digest_is_reused_and_the_manifest_is_archived(
+    tmp_path: Path, remote
+) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a")
+    row = {"path": "a.xml", "bytes": 1, "sha256": "f" * 64}
+    _write(root, "fetch.jsonl", (json.dumps(row) + "\n").encode())
+    entries = {e.path: e for e in _archiver(root, remote, tmp_path).local()}
+    assert entries["a.xml"].sha256 == "f" * 64, "same size: the recorded digest is trusted"
+    assert entries["fetch.jsonl"].sha256 == sha256_file(root / "fetch.jsonl")
+
+
+def test_a_shard_whose_index_is_missing_is_not_counted_stored(tmp_path: Path, remote) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a")
+    archiver = _archiver(root, remote, tmp_path)
+    archiver.archive()
+    (name, _, _) = archiver.stored()[0]
+    remote.rm(f"/RAW_X/shards/{name}.jsonl")
+    assert archiver.stored() == []
+    report = archiver.archive()
+    assert report.files == 1, "a cut-off upload is planned again"
+    assert [n for n, _, _ in archiver.stored()] == [name], "and overwrites the same shard"
+
+
+def test_a_corrupt_shard_fails_the_restore_and_writes_nothing(tmp_path: Path, remote) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a")
+    archiver = _archiver(root, remote, tmp_path)
+    archiver.archive()
+    (name, _, _) = archiver.stored()[0]
+    with remote.open(f"/RAW_X/shards/{name}.tar.zst", "wb") as handle:
+        handle.write(b"not a shard")
+    fresh = tmp_path / "FRESH"
+    with pytest.raises(OSError, match="not the shard stored"):
+        _archiver(fresh, remote, tmp_path).restore()
+    assert not (fresh / "a.xml").exists()
