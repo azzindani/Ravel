@@ -2770,6 +2770,14 @@ def db_prepare(
             "--vocabulary-to", help="Copy the BM25 vocabulary here, where the engine reads it."
         ),
     ] = None,
+    index_workers: Annotated[
+        int,
+        typer.Option(
+            "--index-workers",
+            help="Index builds at once. Each may take maintenance_work_mem; raise it "
+            "only where memory allows.",
+        ),
+    ] = 3,
 ) -> None:
     """Preflight, place, load, index and verify: a bundle in, a database ready to serve out.
 
@@ -2805,6 +2813,7 @@ def db_prepare(
             on_step=step,
             on_rows=rows,
             on_note=lambda m: err.print(f"[dim]{m}[/dim]"),
+            index_workers=index_workers,
         )
     except PrepareError as exc:
         err.print(f"[red]{exc}[/red]")

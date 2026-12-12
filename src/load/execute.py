@@ -289,6 +289,7 @@ def execute(
     report = ExecReport(corpus_id=corpus_id)
     started = time.time()
     current = "connect"
+    merged: int | None = None
 
     with psycopg.connect(dsn) as conn:
         try:
@@ -340,6 +341,21 @@ def execute(
                 elif step.name == "commit":
                     conn.commit()
                     report.committed = True
+                elif step.name == "merge":
+                    cur = conn.execute(step.sql)
+                    merged = cur.rowcount
+                    while cur.nextset():
+                        merged = cur.rowcount
+                elif (
+                    step.name == "verify join"
+                    and merged is not None
+                    and merged == report.rows.get("copy chunks")
+                ):
+                    # ! Settled by the merge's own count, ✗ a second scan of both staging
+                    # tables (55 s of fr_legi's load, 2026-12-12). The inner join inserted
+                    # as many rows as were copied, and `id` is the primary key: a chunk
+                    # with two vectors would have been refused, so none can have none.
+                    pass
                 elif step.name.startswith("copy ") and step.inputs:
                     report.rows[step.name] = _copy(conn, root, step, on_rows)
                 elif not step.transactional:

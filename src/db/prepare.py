@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from db.accelerate import AcceleratorReport, accelerate
+from db.accelerate import INDEX_WORKERS, AcceleratorReport, accelerate
 from db.layout import LayoutReport, build_layout, layout_problems
 from db.place import place
 from db.routing import ParentReport, build_parents
@@ -56,6 +56,7 @@ def prepare(
     on_step: Callable[[str, str], None] | None = None,
     on_rows: Callable[[str, int], None] | None = None,
     on_note: Callable[[str], None] | None = None,
+    index_workers: int = INDEX_WORKERS,
 ) -> PrepareReport:
     """Run every stage; return only when the database reports itself ready.
 
@@ -103,7 +104,8 @@ def prepare(
                 root,
                 dsn,
                 replace=replace,
-                include_indexes=True,
+                # ! Built by `accelerate`, at once with RUM and BM25, ✗ one by one here.
+                include_indexes=False,
                 placement=placement,
                 on_step=on_step,
                 on_rows=on_rows,
@@ -117,7 +119,12 @@ def prepare(
             shutil.rmtree(workdir, ignore_errors=True)
 
     started = time.time()
-    report.accelerators = accelerate(dsn)
+    indexes = root / "indexes.sql"
+    report.accelerators = accelerate(
+        dsn,
+        indexes=indexes.read_text(encoding="utf-8") if indexes.exists() else "",
+        workers=index_workers,
+    )
     timed("accelerate", started)
 
     # ! Required, ✗ an accelerator. Without it the dense arm still answers, from `chunks`,
@@ -139,8 +146,11 @@ def prepare(
     # `layout`); rebuilt from `chunks` only when it is not exact, as for a schema several
     # corpora share.
     started = time.time()
+    # ! Not checked again when the load built it: same transaction, same join, and the
+    # check is two anti-joins over `chunks`: 270 s of fr_legi's load (2026-12-12).
+    built = any(name == "layout" for name, _ in loaded.steps)
     with psycopg.connect(dsn, autocommit=True) as conn:
-        if layout_problems(conn):
+        if not built and layout_problems(conn):
             report.layout = build_layout(conn)
         else:
             row = conn.execute("SELECT count(*) FROM chunk_vectors").fetchone()

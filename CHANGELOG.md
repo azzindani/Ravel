@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`ravel db prepare`: indexes at once, and two checks that were scans.** The bulk btrees,
+  RUM and BM25 are built on a pool of connections, longest first (`--index-workers`, default
+  3: each may take `maintenance_work_mem`), ✗ one after another: 507 s of fr_legi's 1,525 s
+  load. A btree that fails still fails the load. The join check is settled by the merge's own
+  row count instead of a second scan of both staging tables (55 s on fr_legi), and the layout
+  the load built in its own transaction is not checked again by two anti-joins over `chunks`
+  (270 s on fr_legi).
+
 - **The load's merge, 92 s to 8 s on de_gii.** `tsv` is no longer a GENERATED column: one
   backend computed it inside the merge, 75% of its time. The load computes it first in a
   `CREATE TABLE AS` on the server's parallel workers (step `text vectors`); an existing

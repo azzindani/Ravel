@@ -19,10 +19,20 @@ database that is "ready" must not depend on someone remembering three more scrip
 
 from __future__ import annotations
 
+import contextlib
+import re
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["AcceleratorReport", "accelerate", "refresh_regions"]
+__all__ = [
+    "INDEX_WORKERS",
+    "AcceleratorReport",
+    "accelerate",
+    "index_statements",
+    "refresh_regions",
+]
 
 PROVENANCE_GUARD = """
 CREATE OR REPLACE FUNCTION chunks_provenance_is_immutable()
@@ -124,32 +134,108 @@ class AcceleratorReport:
     skipped: dict[str, str] = field(default_factory=dict)
 
 
-def accelerate(dsn: str, *, conn: Any = None) -> AcceleratorReport:
-    """Apply the provenance guard, then each optional accelerator the server can build."""
+#: Index builds at once. ! Each may take `maintenance_work_mem` (2 GB on `std`) and RUM
+#: builds on one core, so the gain is RUM, BM25 and the btrees overlapping, ✗ more of them:
+#: three loads' builds at once drove the laptop's RAM to 44.5 of 47.7 GB (2026-12-12).
+INDEX_WORKERS = 3
+
+_INDEX_NAME = re.compile(r"INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)", re.IGNORECASE)
+
+
+def index_statements(sql: str) -> list[str]:
+    """The statements of a bundle's `indexes.sql`, comments dropped."""
+    body = "\n".join(line for line in sql.splitlines() if not line.strip().startswith("--"))
+    return [part.strip() + ";" for part in body.split(";") if part.strip()]
+
+
+@dataclass(frozen=True)
+class _Job:
+    name: str
+    variants: tuple[str, ...]
+    required: bool
+
+
+def _attempt(connection: Any, variants: tuple[str, ...]) -> tuple[int | None, list[str]]:
+    """The first variant the server accepts, by position, and the refusals before it."""
     import psycopg
 
+    errors: list[str] = []
+    for n, sql in enumerate(variants):
+        try:
+            connection.execute(sql)
+        except psycopg.Error as exc:
+            errors.append(str(exc).splitlines()[0])
+            continue
+        return n, errors
+    return None, errors
+
+
+def accelerate(
+    dsn: str,
+    *,
+    conn: Any = None,
+    indexes: str = "",
+    workers: int = INDEX_WORKERS,
+) -> AcceleratorReport:
+    """The provenance guard, then every index, the bulk ones (`indexes`) included.
+
+    ! The builds run at once, each on its own connection, longest first: RUM is one core for
+    minutes (12.6 s on de_gii's 126K, 2026-12-12), and one after another the btrees, RUM and
+    BM25 took 507 s of fr_legi's 1,525 s load. A btree from `indexes` is required and its
+    failure is raised; an accelerator falls back, and a refusal is reported. With `conn`,
+    every build runs on it in turn (tests, a caller's own transaction).
+    """
+    import psycopg
+
+    if workers < 1:
+        raise ValueError(f"workers must be at least 1, got {workers}")
     report = AcceleratorReport()
-    own = conn is None
-    connection = psycopg.connect(dsn, autocommit=True) if own else conn
-    try:
+    jobs = [_Job(name, variants, False) for name, variants in OPTIONAL] + [
+        _Job(
+            f"index {m.group(1) if (m := _INDEX_NAME.search(sql)) else sql[:40]}",
+            (sql,),
+            True,
+        )
+        for sql in index_statements(indexes)
+    ]
+
+    @contextlib.contextmanager
+    def opened() -> Iterator[Any]:
+        if conn is not None:
+            yield conn
+        else:
+            with psycopg.connect(dsn, autocommit=True) as own:
+                yield own
+
+    def run(job: _Job) -> tuple[int | None, list[str]]:
+        with opened() as connection:
+            return _attempt(connection, job.variants)
+
+    with opened() as connection:
         connection.execute(PROVENANCE_GUARD)
-        report.applied.append("provenance guard")
-        for name, variants in OPTIONAL:
-            errors: list[str] = []
-            for n, sql in enumerate(variants):
-                try:
-                    connection.execute(sql)
-                except psycopg.Error as exc:
-                    errors.append(str(exc).splitlines()[0])
-                    continue
-                report.applied.append(name if n == 0 else f"{name}, fallback {n}")
-                if n:
-                    report.skipped[f"{name}, preferred"] = errors[0]
-                break
-            else:
-                # Not fatal, and not silent: the engine falls back, slower, and the
-                # operator is told which accelerator the database does not have.
-                report.skipped[name] = errors[-1]
+    report.applied.append("provenance guard")
+
+    mapper: Callable[..., Any]
+    if conn is not None or workers == 1:
+        mapper = map
+        results = list(mapper(run, jobs))
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(run, jobs))
+
+    for job, (n, errors) in zip(jobs, results, strict=True):
+        if n is None and job.required:
+            raise RuntimeError(f"{job.name} could not be built: {errors[-1]}")
+        if n is None:
+            # Not fatal, and not silent: the engine falls back, slower, and the operator is
+            # told which accelerator the database does not have.
+            report.skipped[job.name] = errors[-1]
+            continue
+        report.applied.append(job.name if n == 0 else f"{job.name}, fallback {n}")
+        if n:
+            report.skipped[f"{job.name}, preferred"] = errors[0]
+
+    with opened() as connection:
         try:
             if refresh_regions(connection):
                 report.applied.append("region scope")
@@ -157,7 +243,4 @@ def accelerate(dsn: str, *, conn: Any = None) -> AcceleratorReport:
                 report.skipped["region scope"] = "chunks_bm25 has no enacting_body field"
         except psycopg.Error as exc:
             report.skipped["region scope"] = str(exc).splitlines()[0]
-    finally:
-        if own:
-            connection.close()
     return report
