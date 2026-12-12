@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`ravel publish --reuse-staged`**: upload the staging a finished export left, without
+  exporting again. fr_jorf's export took over an hour and its upload then failed on one
+  network error; a retry no longer pays for the export. Refused when the staging holds no
+  `data/` and `sources/`.
+
 - **`ravel sources archive` / `ravel sources restore`**: a corpus's raw sources as zstd
   tar shards on a remote (`hf://datasets/<owner>/RAW_<ID>`, created private), each indexed
   by sha256 and counted stored only once read back whole; incremental. `restore` writes

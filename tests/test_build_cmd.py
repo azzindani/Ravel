@@ -136,6 +136,43 @@ def test_publish_takes_its_card_from_git_and_stages_it_beside_the_data(
     assert (exported[0] / "README.md").read_text(encoding="utf-8") == "# X"
 
 
+def test_publish_reuse_staged_uploads_the_export_left_without_exporting_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(cli, "export_cmd", lambda *a, **k: pytest.fail("exported again"))
+    staged = tmp_path / "publish" / "X_2611"
+    (staged / "data").mkdir(parents=True)
+    (staged / "sources").mkdir()
+    (staged / "data" / "train-0.parquet").write_bytes(b"kept")
+    card = tmp_path / "X_2611.md"
+    card.write_text("# X, edited", encoding="utf-8")
+    cli.publish_cmd(
+        "ca_laws",
+        "Owner/X_2611",
+        workspace=tmp_path,
+        card=card,
+        dry_run=True,
+        reuse_staged=True,
+    )
+    assert (staged / "data" / "train-0.parquet").read_bytes() == b"kept"
+    assert (staged / "README.md").read_text(encoding="utf-8") == "# X, edited"
+
+
+def test_publish_reuse_staged_without_a_finished_export_is_refused(tmp_path: Path) -> None:
+    card = tmp_path / "X_2611.md"
+    card.write_text("# X", encoding="utf-8")
+    (tmp_path / "publish" / "X_2611" / "data").mkdir(parents=True)
+    with pytest.raises(typer.Exit):
+        cli.publish_cmd(
+            "ca_laws",
+            "Owner/X_2611",
+            workspace=tmp_path,
+            card=card,
+            dry_run=True,
+            reuse_staged=True,
+        )
+
+
 def test_publish_without_a_card_in_git_is_refused(tmp_path: Path) -> None:
     with pytest.raises(typer.Exit):
         cli.publish_cmd("ca_laws", "Owner/NO_CARD_2611", workspace=tmp_path, dry_run=True)

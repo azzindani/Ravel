@@ -1440,6 +1440,14 @@ def publish_cmd(
         Path | None,
         typer.Option("--bundle", help="Publish this sealed bundle's chunks and vectors."),
     ] = None,
+    reuse_staged: Annotated[
+        bool,
+        typer.Option(
+            "--reuse-staged",
+            help="Upload the staging directory a finished export left, without exporting "
+            "again: after an upload that failed.",
+        ),
+    ] = False,
 ) -> None:
     """Export a corpus and publish it as a dataset: the data, the sources, and its card.
 
@@ -1460,9 +1468,17 @@ def publish_cmd(
         err.print(f"[red]{card_path}: no dataset card · write it in datasets/ first[/red]")
         raise typer.Exit(1)
     staged = out_dir or Path(workspace) / "publish" / name
-    if staged.exists():
-        shutil.rmtree(staged)
-    export_cmd(corpus_id, staged, workspace=workspace, vectors=vectors, bundle=bundle)
+    if reuse_staged:
+        # ! fr_jorf's export (2.58M chunks) took over an hour and its upload then failed on
+        # one network error (2026-12-12): the export is kept and only the upload is done
+        # again. A staging is a finished export's only if it holds its data and sources.
+        if not (staged / "data").is_dir() or not (staged / "sources").is_dir():
+            err.print(f"[red]{staged}: no finished export to reuse · publish without it[/red]")
+            raise typer.Exit(1)
+    else:
+        if staged.exists():
+            shutil.rmtree(staged)
+        export_cmd(corpus_id, staged, workspace=workspace, vectors=vectors, bundle=bundle)
     shutil.copyfile(card_path, staged / "README.md")
     if dry_run:
         out.print(f"staged {staged} · nothing uploaded")
