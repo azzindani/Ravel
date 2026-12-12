@@ -20,7 +20,9 @@ def _start(offset: int) -> None:
 
 def _slow_first(n: int) -> tuple[int, int]:
     # The first items finish last: order must come from the input, ✗ from completion.
-    time.sleep(0.05 if n < 3 else 0)
+    # ! Every item takes some time: at 0 s, one worker could drain all 17 fast items before
+    # another started, and "several processes" failed on a CI runner (2026-12-12).
+    time.sleep(0.05 if n < 3 else 0.01)
     return n + _OFFSET, os.getpid()
 
 
