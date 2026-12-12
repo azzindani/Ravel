@@ -317,6 +317,15 @@ def execute(
                     )
                     if mismatch:
                         raise RuntimeError(mismatch)
+                    # ! A schema from before `tsv` was written by the load keeps it GENERATED,
+                    # and the merge's INSERT of it would be refused. DROP EXPRESSION keeps
+                    # every stored value and changes only the catalog.
+                    generated = conn.execute(
+                        "SELECT attgenerated = 's' FROM pg_attribute"
+                        " WHERE attrelid = 'chunks'::regclass AND attname = 'tsv'"
+                    ).fetchone()
+                    if generated and generated[0]:
+                        conn.execute("ALTER TABLE chunks ALTER COLUMN tsv DROP EXPRESSION")
                     present = conn.execute(
                         "SELECT 1 FROM corpus_meta WHERE id = %s", (corpus_id,)
                     ).fetchone()

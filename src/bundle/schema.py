@@ -178,8 +178,10 @@ CREATE TABLE IF NOT EXISTS chunks (
 
     dense               halfvec({dense_dim}){omni_column}{sparse_column}
 
-    -- ! '{text_search_config}' — set from the manifest, not assumed.
-    tsv tsvector GENERATED ALWAYS AS (to_tsvector('{text_search_config}', body)) STORED,
+    -- ! to_tsvector('{text_search_config}', body), written by the load, ✗ GENERATED: a
+    -- generated column is computed row by row inside the merge, 75% of its time, and a
+    -- load computes it in parallel beforehand (`load.plan`, step `text vectors`).
+    tsv tsvector,
 
     ingested_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -195,7 +197,6 @@ _INDEXES = """
 -- load procedure cannot accidentally apply them in the wrong order — the ordering is
 -- structural rather than remembered.
 -- ---------------------------------------------------------------------------
-CREATE INDEX IF NOT EXISTS chunks_tsv_idx       ON chunks USING GIN (tsv);
 CREATE INDEX IF NOT EXISTS chunks_cluster_idx   ON chunks (cluster_id);
 CREATE INDEX IF NOT EXISTS chunks_indexable_idx ON chunks (indexable) WHERE indexable;
 

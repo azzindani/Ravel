@@ -73,6 +73,10 @@ OPTIONAL: tuple[tuple[str, tuple[str, ...]], ...] = (
             "CREATE EXTENSION IF NOT EXISTS rum SCHEMA public;"
             " CREATE INDEX IF NOT EXISTS chunks_tsv_rum"
             " ON chunks USING rum (tsv rum_tsvector_ops);",
+            # ! GIN only where RUM cannot be built. RUM serves both `@@` and `<=>`, and Vera
+            # reads GIN only on a server without RUM (Vera `store/src/search.rs`, the text
+            # arm's fallback): both on one column is a second build for nothing.
+            "CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING GIN (tsv);",
         ),
     ),
     ("bm25 index (pg_search)", (BM25_WITH_REGION, BM25_PLAIN)),

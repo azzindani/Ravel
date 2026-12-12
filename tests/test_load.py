@@ -339,7 +339,7 @@ def test_vectors_are_merged_by_insert_rather_than_update(built) -> None:
     root, _ = built
     merge = next(s for s in load_plan(read_bundle(root), root) if s.name == "merge")
 
-    assert merge.sql.startswith("INSERT INTO chunks")
+    assert "\nINSERT INTO chunks (" in merge.sql and "ANALYZE chunks_stage;" in merge.sql
     assert "UPDATE" not in merge.sql
 
 
@@ -703,3 +703,40 @@ def test_the_layout_is_built_from_the_staged_vectors_before_they_are_dropped(
     assert "ALTER TABLE vectors_stage ALTER COLUMN embedding SET STORAGE PLAIN" in stage
     # Without a placement there is no cluster to sort by, and a delta syncs the layout.
     assert "layout" not in [s.name for s in load_plan(read_bundle(root), root)]
+
+
+def test_the_text_vectors_are_computed_in_parallel_before_the_merge(built) -> None:
+    """! `tsv` is written by the load, ✗ GENERATED: a generated column is computed by the one
+    backend doing the INSERT, 75% of de_gii's merge (2026-12-12). `CREATE TABLE AS` runs on
+    the server's parallel workers."""
+    root, _ = built
+    document = read_bundle(root)
+    plan = load_plan(document, root)
+    names = [s.name for s in plan]
+    assert names.index("copy chunks") < names.index("text vectors") < names.index("merge")
+    step = next(s for s in plan if s.name == "text vectors").sql
+    assert "CREATE UNLOGGED TABLE tsv_stage AS" in step
+    assert "current_setting('max_parallel_workers')" in step, "the server's workers, not ours"
+    merge = next(s for s in plan if s.name == "merge").sql
+    assert "JOIN tsv_stage t ON t.id = c.id" in merge and "t.tsv" in merge
+    assert "DROP TABLE tsv_stage" in next(s for s in plan if s.name == "drop staging").sql
+
+
+def test_the_schema_leaves_tsv_to_the_load_and_gin_to_a_server_without_rum() -> None:
+    from bundle.schema import render_indexes, render_schema
+    from db.accelerate import OPTIONAL
+
+    manifest = BundleManifest(
+        corpus_id="t",
+        run_id="r1",
+        chunk_count=0,
+        source_manifest_sha256="a" * 64,
+        dense=spec_for(dim=DIM, id="q"),
+        chunker="unit",
+        chunker_version="1.0",
+        text_search_config="indonesian",
+    )
+    assert "GENERATED" not in render_schema(manifest).split("tsv tsvector")[1].split(",")[0]
+    assert "USING GIN (tsv)" not in render_indexes(manifest)
+    text = dict(OPTIONAL)["text index (rum)"]
+    assert "USING rum" in text[0] and "USING GIN (tsv)" in text[1], "GIN is RUM's fallback"

@@ -323,6 +323,10 @@ def copy_from(table: str, columns: tuple[str, ...], source: str) -> str:
     )
 
 
+#: `work_mem` for the merge's hash joins over the staged rows.
+MERGE_WORK_MEM = "1GB"
+
+
 def _merge(
     corpus_id: str,
     *,
@@ -330,6 +334,7 @@ def _merge(
     with_omni: bool = False,
     with_sparse: bool = False,
     with_placement: bool = False,
+    with_tsv: bool = True,
 ) -> str:
     """The one pass that moves staged rows into `chunks`.
 
@@ -353,6 +358,9 @@ def _merge(
     if with_placement:
         targets.append("cluster_id")
         sources.append("pl.cluster_id")
+    if with_tsv:
+        targets.append("tsv")
+        sources.append("t.tsv")
     into = ", ".join(quote_ident(c) for c in ["corpus_id", *targets])
     select = ", ".join([quote_literal(corpus_id), *sources])
     join = (
@@ -371,7 +379,23 @@ def _merge(
     if with_placement:
         # ! LEFT: a chunk that is not indexable is in no cluster, by design.
         join += "\nLEFT JOIN placement_stage pl ON pl.chunk_id = c.id"
-    return f"INSERT INTO chunks ({into})\nSELECT {select}\n{join};"
+    if with_tsv:
+        join += "\nJOIN tsv_stage t ON t.id = c.id"
+    staged = ["chunks_stage"]
+    staged += ["vectors_stage"] if with_vectors else []
+    staged += ["vectors_omni_stage"] if with_omni else []
+    staged += ["sparse_stage"] if with_sparse else []
+    staged += ["placement_stage"] if with_placement else []
+    # ! The staging tables are ANALYZEd first. Never analyzed, the planner guessed 8x their
+    # rows and joined them by sorts that spilled to disk: 16.2 s of de_gii's merge, against
+    # 3.6 s analyzed, in memory and compressed with lz4 (2026-12-12). pglz on a 2 KB vector
+    # that does not compress is work for nothing.
+    prelude = (
+        f"SET LOCAL work_mem = {quote_literal(MERGE_WORK_MEM)};\n"
+        "SET LOCAL default_toast_compression = 'lz4';\n"
+        + "".join(f"ANALYZE {t};\n" for t in staged)
+    )
+    return f"{prelude}INSERT INTO chunks ({into})\nSELECT {select}\n{join};"
 
 
 def load_plan(
@@ -561,6 +585,7 @@ def load_plan(
                 note="Each indexable chunk's cluster, fitted before the load (Placement).",
             )
         )
+    steps.append(_tsv_step(str(document.get("text_search_config") or "simple")))
     if vector_files:
         steps.append(
             Step(
@@ -815,7 +840,7 @@ def load_plan(
         Step(
             name="drop staging",
             sql=(
-                "DROP TABLE chunks_stage; DROP TABLE vectors_stage;"
+                "DROP TABLE chunks_stage; DROP TABLE vectors_stage; DROP TABLE tsv_stage;"
                 + (" DROP TABLE vectors_omni_stage;" if omni else "")
                 + (" DROP TABLE sparse_stage;" if sparse else "")
                 + (" DROP TABLE placement_stage;" if placement is not None else "")
@@ -848,6 +873,32 @@ def load_plan(
             )
         )
     return tuple(steps)
+
+
+def _tsv_step(config: str) -> Step:
+    """Each staged chunk's `tsv`, computed by parallel workers before the merge.
+
+    ! Measured on de_gii (126K chunks, 2026-12-12): the merge took 32.3 s with `tsv` a
+    GENERATED column and 7.6 s without it. A generated column is computed by the one backend
+    doing the INSERT, and Postgres 16 runs no `INSERT ... SELECT` in parallel; a
+    `CREATE TABLE AS` it does (19.1 s serial, 10.8 s on two workers, same data). The workers
+    are the server's own: `max_parallel_workers`, ✗ a number compiled in here.
+    """
+    return Step(
+        name="text vectors",
+        sql=(
+            "SELECT set_config('max_parallel_workers_per_gather',"
+            " current_setting('max_parallel_workers'), true);\n"
+            "SET LOCAL parallel_setup_cost = 0;\n"
+            "SET LOCAL parallel_tuple_cost = 0;\n"
+            "SET LOCAL min_parallel_table_scan_size = 0;\n"
+            "CREATE UNLOGGED TABLE tsv_stage AS\n"
+            f"  SELECT id, to_tsvector({quote_literal(config)}::regconfig, body) AS tsv"
+            " FROM chunks_stage;\n"
+            "ANALYZE tsv_stage;"
+        ),
+        note="The text search vectors, on every parallel worker the server allows.",
+    )
 
 
 #: `work_mem` for the layout's sort: the whole corpus's vectors, ~2 KB each, in cluster order.

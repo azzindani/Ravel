@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The load's merge, 92 s to 8 s on de_gii.** `tsv` is no longer a GENERATED column: one
+  backend computed it inside the merge, 75% of its time. The load computes it first in a
+  `CREATE TABLE AS` on the server's parallel workers (step `text vectors`); an existing
+  schema's generated column is converted in place (`DROP EXPRESSION`, values kept). The merge
+  ANALYZEs the staging tables (unanalyzed, the planner guessed 8x their rows and joined by
+  sorts that spilled to disk), with 1 GB `work_mem` and lz4 TOAST compression. The GIN index
+  on `tsv` is built only where RUM cannot be: Vera reads it only without RUM. de_gii, fresh
+  schema: 183 s to 83 s in all.
+
 - **`ravel bundle build` links its shards instead of copying them.** A bundle's shards are
   the workspace's, byte for byte; copying them put `std`'s 17 corpora on the disk twice
   (about 35 GB). Hard links on one volume, a copy across volumes (`bundle.writer.link_or_copy`,
