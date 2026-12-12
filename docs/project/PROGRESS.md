@@ -32,7 +32,7 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 |---|---|---|
 | `fr_juri` | France, case law (JADE, CASS, CAPP, INCA, CONSTIT) | 1,187,092 decisions chunked; sparse, then embed |
 | `se_riksdagen` | Sweden, Riksdag documents | 381,255 files extracted; signals, sparse, then embed |
-| `fr_jorf` | France, the Journal officiel | embedding (2.58M chunks) |
+| `fr_jorf` | France, the Journal officiel | published as `FR_GAZETTE_2611`, with embeddings (2026-12-12) |
 | `fi_finlex` | Finland, statutes (Akoma Ntoso) | served with the never-amended statutes only; every version refetched, rebuild next |
 | `at_judikatur` · `fr_cnil` | Austrian case law, CNIL decisions | fetching; profile on trial |
 

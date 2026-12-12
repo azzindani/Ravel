@@ -89,6 +89,12 @@ published:
     files:
       registry/dialects/riksdagen@1.1.yaml: a46599da54a0d2d1c2b1babfe8f2e72fc542499848bbd87e454a16f188767661
       registry/profiles/se_riksdagen@1.0.yaml: 878470dea7770a30d2b9c7fca9064b33d406d283ac2ad4b9439eaf9421538dda
+  # Published 2026-12-12 with vectors (data commit 3531944): the Journal officiel, fr_jorf.
+  - dataset: Azzindani/FR_GAZETTE_2611
+    commit: 3531944
+    files:
+      registry/dialects/jorf@1.0.yaml: 55a6825e6474d5377db23a725f41b5e3d85bfffd9231248a9effa6428f13b9d9
+      registry/profiles/fr_jorf@1.0.yaml: 3c1d1f09601982705e3a9293ced1a376a29980c169d482afa340a672eb3d0338
   # Published 2026-12-06 with vectors (data commit 827baa3).
   - dataset: Azzindani/FR_AGREEMENTS_2611
     commit: 827baa3
