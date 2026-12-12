@@ -1,0 +1,107 @@
+id: eu_curia
+version: "1.0"
+title: EU case law (Court of Justice and General Court, English Formex)
+description: >
+  One document of a case per file (a judgment, order, report for the hearing, summary or
+  Advocate General's opinion), read by the `xml` extractor in the `curia_formex` dialect
+  and chunked by `markup`. A document is one unit; its titled sections (`Legal context`,
+  `Consideration of the questions referred`) are its location, and a long one splits into
+  `part n of m` on its paragraphs. Identity is the document as the Court cites it: its
+  title, date, case number and ECLI (`Judgment of the Court (First Chamber), 2017-03-29,
+  C‑652/15, ECLI:EU:C:2017:239`).
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<JUDGMENT\b', '<REPORT\.HEARING\b', '<SUMMARY\.JUDGMENT\b', '<DECISION\.ECR\b',
+            '<CONCLUSION\b', '<NO\.CELEX>', 'formex\.publications\.europa\.eu']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [curia_formex@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: decision, level: 1, pattern: '^.', role: article}
+    - {name: section1, level: 2, pattern: '^.', role: chapter}
+    - {name: section2, level: 3, pattern: '^.'}
+    - {name: section3, level: 4, pattern: '^.'}
+    - {name: section4, level: 5, pattern: '^.'}
+    - {name: ruling, level: 2, pattern: '^.'}
+
+identity:
+  markup:
+    scope: decision
+    facts:
+      # `Judgment`, `Order`, `Report for the Hearing`, `Opinion`.
+      regulation_type: "{decision.kind}"
+      # `C‑652/15`: the case number, as the Court prints it.
+      regulation_number: "{decision.case}"
+      about: "{decision.name}"
+      year: "{decision.year}"
+      effective_date: "{decision.date}"
+      enacting_body: "{decision.court}"
+    values:
+      # The older Reports name the kind in capitals, in the running header.
+      regulation_type:
+        "JUDGMENT": "Judgment"
+        "ORDER": "Order"
+        "OPINION": "Opinion"
+        "VIEW": "View"
+        "REPORT FOR THE HEARING": "Report for the Hearing"
+      enacting_body:
+        "CJ": "Court of Justice"
+        "C": "Court of Justice"
+        "T": "General Court"
+        "TJ": "General Court"
+        "F": "Civil Service Tribunal"
+    valid:
+      year: '19[5-9]\d|20\d\d'
+      effective_date: '(?:19[5-9]\d|20\d\d)-\d\d-\d\d'
+    identifier:
+      # As EU practice cites a judgment: its title, date, case and ECLI; an older document
+      # of the Reports states no ECLI, and a report or summary no date of its own.
+      decision: &decision
+        - "{decision.name}, {decision.date}, {decision.case}, {decision.ecli}"
+        - "{decision.name}, {decision.case}, {decision.ecli}"
+        - "{decision.name}, {decision.date}, {decision.case}"
+        - "{decision.name}, {decision.case}"
+        - "{decision.case}, {decision.celex}"
+      # The operative part is cited as the judgment it closes.
+      ruling: *decision
+
+pipeline:
+  chunk:
+    chunker: markup
+    # The standard's budget, in the embedder's own tokens (docs/pipeline/STANDARD.md §2).
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: Judgment of the Court (First Chamber), 2017-03-29, C‑652/15, ECLI:EU:C:2017:239
+    #   Location: Judgment of the Court (First Chamber) › Consideration of the questions referred
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # EU acts cited by number: `Regulation (EU) 2016/679`, `Directive 2004/38/EC`,
+    # `Regulation (EC) No 1907/2006`.
+    eu_references:
+      - {pattern: '\b(?P<k>Regulation|Directive|Decision)\s+(?P<n>(?:\((?:EU|EC|EEC|Euratom)\)\s+)?(?:No\s+)?\d{1,4}/\d{1,4}(?:/(?:EU|EC|EEC|CFSP|JHA))?)', format: '{k} {n}'}
+    # Treaty articles cited: `Article 267 TFEU`, `Article 6(1) TEU`, `Article 47 of the Charter`.
+    treaty_references:
+      - {pattern: '\bArticles?\s+(?P<n>\d+(?:\(\d+\))?(?:\([a-z]\))?)\s+(?P<t>TFEU|TEU|EC|EEC|of the Charter)\b', format: 'Article {n} {t}'}
+    # Cases cited by number: `C‑652/15`, `T‑233/16 P`, `Case 26/62`.
+    case_references:
+      - {pattern: '\b(?P<c>[CTF])[‑-](?P<n>\d{1,4}/\d{2})\b', format: '{c}-{n}'}

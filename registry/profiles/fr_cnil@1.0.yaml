@@ -1,0 +1,81 @@
+id: fr_cnil
+version: "1.0"
+title: Deliberations of the French data-protection authority (DILA CNIL)
+description: >
+  One deliberation of the CNIL per file, from DILA's open-data dump, read by the `xml`
+  extractor in the `cnil` dialect and chunked by `markup`. A deliberation is one unit; a
+  long one splits into `part n of m` on its own lines. Identity is the deliberation as
+  Légifrance cites it (`Délibération 2006-009 du 19 janvier 2006`), which names its number
+  and date; its kind (`Sanction`, `Avis`, `Autorisation de transfert` …) is the type.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<TEXTE_CNIL>', '<META_CNIL>', '<BLOC_TEXTUEL>']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [cnil@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: decision, level: 1, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: decision
+    facts:
+      # `Sanction`, `Avis`, `Autorisation de transfert`: the kind of deliberation.
+      regulation_type: "{decision.nature}"
+      # `2006-009`.
+      regulation_number: "{decision.number}"
+      about: "{decision.title}"
+      year: "{decision.year}"
+      effective_date: "{decision.date}"
+      enacting_body: "{decision.court}"
+    values:
+      # Every file states its authority as `CNIL`; recorded by its name.
+      enacting_body:
+        "CNIL": "Commission nationale de l'informatique et des libertés"
+    valid:
+      year: '19\d\d|20\d\d'
+      effective_date: '(?:19\d\d|20\d\d)-\d\d-\d\d'
+    identifier:
+      # The deliberation as Légifrance cites it; else its id.
+      decision: ["{decision.name}", "{decision.legifrance}"]
+
+pipeline:
+  chunk:
+    chunker: markup
+    # The standard's budget, in the embedder's own tokens (docs/pipeline/STANDARD.md §2).
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: Délibération 2006-009 du 19 janvier 2006
+    #   Location: Délibération 2006-009 du 19 janvier 2006
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Articles of the data-protection law or a code cited: `article 25-7°`, `articles 6 et
+    # 7 du règlement`, `article L. 34-5 du code des postes`.
+    code_references:
+      - {pattern: '(?i)(?P<ref>articles?\s+(?:[LRDA]\.?\s*)?\d+(?:-\d+)*(?:\s+(?:et|à)\s+(?:[LRDA]\.?\s*)?\d+(?:-\d+)*)?\s+du\s+code\s+(?:de\s+(?:la\s+|l[''’])?|des\s+|du\s+)?[a-zéèêàç'' -]{3,40}?)(?=[\s,;.)]|$)', format: '{ref}'}
+    # Texts cited by number: `loi n° 78-17`, `décret n° 2019-536`.
+    text_references:
+      - {pattern: '(?i)(?P<ref>(?:loi(?:\s+organique)?|décret|ordonnance|arrêté)\s+n[°o]\s*\d{2,4}-\d+)', format: '{ref}'}
+    # EU acts cited by number: `règlement (UE) 2016/679`, `directive 95/46/CE`.
+    eu_references:
+      - {pattern: '(?i)\b(?P<k>règlement|directive|décision)\s+(?:\((?:UE|CE|CEE)\)\s+)?(?:n[°o]\s?)?(?P<n>\d{2,4}/\d+(?:/(?:UE|CE|CEE))?)', format: '{k} {n}'}

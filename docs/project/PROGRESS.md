@@ -30,11 +30,13 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 
 | corpus | what | stage |
 |---|---|---|
-| `fr_juri` | France, case law (JADE, CASS, CAPP, INCA, CONSTIT) | 1,187,092 decisions chunked; sparse, then embed |
-| `se_riksdagen` | Sweden, Riksdag documents | 381,255 files extracted; signals, sparse, then embed |
+| `fr_juri` | France, case law (JADE, CASS, CAPP, INCA, CONSTIT) | embedding (1.44M chunks), first in the queue |
+| `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); embedding queued after `fr_juri` |
 | `fr_jorf` | France, the Journal officiel | published as `FR_GAZETTE_2611`, with embeddings (2026-12-12) |
 | `fi_finlex` | Finland, statutes (Akoma Ntoso) | served with the never-amended statutes only; every version refetched, rebuild next |
-| `at_judikatur` · `fr_cnil` | Austrian case law, CNIL decisions | fetching; profile on trial |
+| `fr_cnil` | France, the CNIL's deliberations | built (9,937 deliberations, 14,675 chunks); embedding queued |
+| `eu_curia` | EU case law (Court of Justice, General Court) | building (18,620 documents) |
+| `at_judikatur` · `jp_kokkai` · `de_rii` | Austrian case law, the Diet's record, German federal case law | fetching; profiles next |
 
 The order of new sources and why: `SOURCES_NEXT.md`.
 

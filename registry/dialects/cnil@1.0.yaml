@@ -1,0 +1,81 @@
+id: cnil
+version: "1.0"
+title: DILA CNIL XML (the deliberations of the French data-protection authority behind Légifrance)
+description: >
+  One deliberation of the Commission nationale de l'informatique et des libertés per file,
+  from DILA's CNIL open-data dump. The root is `TEXTE_CNIL`; `META/META_SPEC/META_CNIL`
+  states the deliberation: its title as Légifrance cites it (`Délibération 2006-009 du 19
+  janvier 2006`), its full title, number, date, its kind (`NATURE_DELIB`: `Autorisation de
+  transfert`, `Avis`, `Sanction`, `Mise en demeure` …) and its state (`VIGUEUR`, `ABROGE`
+  …). `BLOC_TEXTUEL/CONTENU` is the text, one block whose lines are `<br/>`. Surveyed
+  2026-12-12 over the dump of 2026-11-08: 26,884 files, every one with this root and these
+  elements. Read by the `xml` extractor; an element not named here is still read for its
+  text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^TEXTE_CNIL$'}
+  # `2006-01-19`: the day of the deliberation.
+  date: ['META/META_SPEC/META_CNIL/DATE_TEXTE']
+  dated_unit: decision
+  # ! A deliberation whose `CONTENU` is bare states no text: the dump lists it by its
+  # metadata only (the transfer authorisations of 2011-2018 above all). Empty, ✗ failed.
+  empty_when_bare: ['BLOC_TEXTUEL/CONTENU']
+
+units:
+  tags:
+    TEXTE_CNIL: decision
+  attrs:
+    decision:
+      # `CNIL`: the authority, the same in every file.
+      court: ['META/META_COMMUN/ORIGINE']
+      # `2006-009`.
+      number: ['META/META_SPEC/META_CNIL/NUMERO']
+      # `Autorisation de transfert` 11,135, `Autorisation de recherche` 6,559, `Avis` 2,898,
+      # `Sanction` 249, `Mise en demeure` 122 …: the kind of deliberation.
+      nature: ['META/META_SPEC/META_CNIL/NATURE_DELIB']
+      # `Délibération portant autorisation de mise en oeuvre par le Conseil Général …`.
+      title: ['META/META_SPEC/META_CNIL/TITREFULL']
+      # `VIGUEUR` 26,421, `ABROGE` 238, `PERIME` 199, `MODIFIE` 23, `ANNULE` 3.
+      state: ['META/META_SPEC/META_CNIL/ETAT_JURIDIQUE']
+      # `CNILTEXT000017651752`: Légifrance's own id of the deliberation.
+      legifrance: ['META/META_COMMUN/ID']
+
+headings:
+  default:
+    first: []
+  # The title as Légifrance cites the deliberation, read in place (`META` is skipped).
+  decision:
+    path: ['META/META_SPEC/META_CNIL/TITRE']
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [META, LIENS]
+
+graphics: [img]
+
+leaves: [p, li, h1, h2, h3, h4, h5, h6, caption, dt, dd]
+
+containers:
+  BLOC_TEXTUEL: ""
+  CONTENU: ""
+  div: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  dl: ""
+  center: ""
+
+inline: [br, b, i, u, em, strong, sup, sub, span, font, a, s, strike, small, big, tt, code]
+
+text:
+  superscript: [sup]
+  # `<br/>` ends a paragraph: a long deliberation splits on its lines, ✗ as one block.
+  split_at: [br]
+
+label:
+  tags: []
+
+tables:
+  elements: {table: html}

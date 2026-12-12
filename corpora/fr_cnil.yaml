@@ -1,0 +1,43 @@
+id: fr_cnil
+title: Decisions of the French data-protection authority (DILA CNIL)
+description: >
+  The deliberations of the Commission nationale de l'informatique et des libertés DILA publishes behind Légifrance, one XML file per decision, as one full dump.
+  Fetched by `ravel sources fetch fr_cnil`; sources are read-only and not in git.
+  26,884 deliberations in the dump of 2026-11-08.
+
+sources:
+  root: sources/FR_CNIL
+  include: ["**/TEXT/**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: archive_index
+  listing: https://echanges.dila.gouv.fr/OPENDATA/CNIL/
+  files: https://echanges.dila.gouv.fr/OPENDATA/CNIL/
+  edition: latest
+  # The full dump; the daily increments after it are not applied: a corpus is one dump.
+  archive: '^Freemium_cnil_global_(?P<edition>\d{8}-\d{6})\.tar\.gz$'
+  paths: ["cnil/global/CNIL/*"]
+  documents: ["*.xml"]
+  delay_s: 0
+  timeout_s: 300
+
+provenance:
+  # ! The dump is the only URL the bytes were read from: each file is cited as its member.
+  base_url: https://echanges.dila.gouv.fr/OPENDATA/CNIL/
+  archive_suffix: .tar.gz
+  note: >
+    DILA (Direction de l'information légale et administrative), CNIL open data
+    (echanges.dila.gouv.fr/OPENDATA/CNIL), as one full dump. Licence Ouverte / Open
+    Licence 2.0. Légifrance is the official reading; this is not.
+
+extract:
+  profile: fr_cnil@1.0
+  extractors: [xml]
+  failure_tolerance: 0.001
+
+chunk:
+  chunker: markup
+
+embed:
+  use: qwen3-embedding-0.6b@1.0

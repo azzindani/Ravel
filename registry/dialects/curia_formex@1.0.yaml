@@ -1,0 +1,158 @@
+id: curia_formex
+version: "1.0"
+title: EU case law in Formex 4 (the Court of Justice's and General Court's documents in the Cellar)
+description: >
+  One document of a case per file, as the Publications Office keeps the English Formex of
+  the European Court Reports: a judgment (`JUDGMENT`), an order or decision
+  (`DECISION.ECR`), a report for the hearing (`REPORT.HEARING`), a summary
+  (`SUMMARY.JUDGMENT`) or an Advocate General's opinion (`CONCLUSION`). Its `BIB.*` front
+  matter states the case number (`C‑652/15`), CELEX, ECLI and the court (`AUTHOR`: `CJ`,
+  `T`); `TITLE` names the document (`Judgment of the Court (First Chamber)`, `29 March
+  2017`); a judgment's grounds are numbered paragraphs (`NP.ECR`: `NO.P` + `TXT`) grouped
+  in titled sections (`GR.SEQ`: `Legal context`, `Consideration of the questions
+  referred`), and its operative part is `JURISDICTION`. Surveyed 2026-12-12 over the
+  fetch of 2026-12-05: 18,575 files, 17,035 judgments, 1,405 reports for the hearing, 100
+  summaries, 26 orders, 9 opinions. Read by the `xml` extractor; an element not named here
+  is still read for its text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^(?:JUDGMENT|DECISION\.ECR|REPORT\.HEARING|SUMMARY\.JUDGMENT|CONCLUSION)$'}
+  # `20170329`: the date the title prints; an older report states none.
+  # A summary or an opinion of the older Reports keeps its title in its contents.
+  date: ['TITLE/TI/P/DATE@ISO', '*/TITLE/TI/P/DATE@ISO', 'CURR.TITLE/PAGE.HEADER/P/DATE@ISO',
+         'CURR.TITLE/LEFT/DATE@ISO']
+  dated_unit: decision
+
+units:
+  tags:
+    JUDGMENT: decision
+    DECISION.ECR: decision
+    REPORT.HEARING: decision
+    SUMMARY.JUDGMENT: decision
+    CONCLUSION: decision
+    GR.SEQ: section1
+    # `On those grounds, the Court (First Chamber) hereby rules: …`.
+    JURISDICTION: ruling
+  inside:
+    # `Legal context` > `EU law` > `The Association Agreement`: one tag at every depth.
+    section1: {section1: section2}
+    section2: {section1: section3}
+    section3: {section1: section4}
+  attrs:
+    decision:
+      # `C‑652/15`, `T‑233/16 P`, `306/84`.
+      case: ['*/REF.CASE/NO.CASE']
+      celex: ['*/NO.CELEX']
+      # `ECLI:EU:C:2017:239`; documents of the old Reports state none.
+      ecli: ['*/NO.ECLI@ECLI']
+      # `CJ`, `T`, `F`: the court, named by the profile.
+      court: ['*/AUTHOR']
+      # The kind of document as its title names it first: `Judgment`, `Order`, `Opinion`,
+      # `Report for the Hearing`.
+      kind:
+        - 'TITLE/TI/P~^\W*(?P<value>Judgment|Order|Opinion|View|Report for the Hearing|Decision)\b'
+        - '*/TITLE/TI/P~^\W*(?P<value>Judgment|Order|Opinion|View|Report for the Hearing|Decision)\b'
+        # The older Reports print an empty title (`<TI><P><IE/></P></TI>`) and name the
+        # document in the running header only: `JUDGMENT OF 18. 2. 1982 - CASE 277/80`.
+        - 'CURR.TITLE/LEFT~^\W*(?P<value>JUDGMENT|ORDER|OPINION|VIEW|REPORT FOR THE HEARING)\b'
+
+headings:
+  # `<TITLE><TI><P>Legal context</P></TI></TITLE>`.
+  default: {first: [TITLE]}
+  # `Judgment of the Court (First Chamber)`: the title's first line, read in place; for the
+  # older Reports, whose title is empty, the running header (`JUDGMENT OF 18. 2. 1982 -
+  # CASE 277/80`).
+  decision:
+    path: ['TITLE/TI/P', '*/TITLE/TI/P', 'CURR.TITLE/LEFT']
+  ruling: {first: []}
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip:
+  # Front matter, read for identity (units.attrs), ✗ text; the running header; tables of
+  # contents, repeated by the headings they list.
+  [BIB.JUDGMENT, BIB.DECISION.ECR, BIB.REPORT.HEARING, BIB.SUMMARY, BIB.CONCLUSION,
+   CURR.TITLE, TOC]
+
+graphics: [INCL.ELEMENT]
+
+leaves: [TI.BLK, NO.GR.SEQ, NO.P, NO.PARAG, KEYWORD, PREAMBLE.INIT, PREAMBLE.FINAL, TI.ART, STI.ART]
+
+containers:
+  TITLE: ""
+  TI: ""
+  STI: ""
+  # The keywords the Court lists for the judgment.
+  INDEX: summary
+  INTERMEDIATE: summary
+  JUDGMENT.INIT: ""
+  DECISION.ECR.INIT: ""
+  PARTIES: parties
+  PLAINTIFS: parties
+  DEFENDANTS: parties
+  AGAINST: parties
+  INTERVENERS: parties
+  PREAMBLE: preamble
+  GR.VISA: preamble
+  VISA: preamble
+  CONTENTS: ""
+  CONTENTS.JUDGMENT: ""
+  CONTENTS.DECISION.ECR: ""
+  CONTENTS.SUMMARY.JUDGMENT: ""
+  CONTENTS.CONCLUSION: ""
+  NP: ""
+  NP.ECR: ""
+  INTRO: ""
+  LIST: ""
+  DLIST: ""
+  DLIST.ITEM: ""
+  TERM: ""
+  DEFINITION: ""
+  P: ""
+  TXT: ""
+  ITEM: ""
+  QUOT.S: quoted_text
+  GR.NOTES: footnote
+  SIGNATURE.CASE: signature
+  SIGNATORY: signature
+  # The older Reports (before about 2000) write a judgment as an act is written: recitals,
+  # paragraphs, a final formula, articles of the operative part.
+  PARTY.STATUS: parties
+  APPELANT: parties
+  PRESENCE: parties
+  PRESENCE.INIT: parties
+  GR.VISA.INIT: preamble
+  FORMULA.S: ""
+  GR.CONSID: recital
+  CONSID: recital
+  PARAG: ""
+  ALINEA: ""
+  ARTICLE: ""
+  FINAL: final
+  SIGNATURE: signature
+
+# As `eu_formex@1.0`: Formex's inline elements.
+inline:
+  [HT, FT, IE, DATE, NOTE, REF.DOC.OJ, REF.DOC.ECR, LINK, QUOT.START, QUOT.END, FMT.VALUE,
+   NO.DOC.C, FORMULA, EXPR, IND, EXPONENT, ITEM.REF, BR]
+quoted: [QUOT.S]
+quotes_run_on: false
+
+text:
+  superscript: [NOTE]
+  # `<NP.ECR><NO.P>23</NO.P><TXT>By its questions, …</TXT></NP.ECR>`: a paragraph a block.
+  breaks: [P, TI, STI, NO.P, NO.PARAG, TXT, TI.BLK, NO.GR.SEQ, ITEM, NP, NP.ECR, KEYWORD, ALINEA, TI.ART]
+
+emphasis:
+  elements: {}
+# The paragraph's number labels its block (`23`), as the Court cites a paragraph.
+label:
+  tags: [NO.P, NO.PARAG, NO.GR.SEQ]
+  suffix: ""
+  max_chars: 24
+
+tables:
+  elements: {TBL: formex}
+  notes: [GR.NOTES]

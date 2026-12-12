@@ -1,0 +1,64 @@
+id: eu_curia
+title: EU case law (Court of Justice and General Court, English Formex)
+description: >
+  The judgments of the Court of Justice and the General Court (CELEX sector 6, `CJ` and
+  `TJ`) in English, as the Publications Office keeps them in the Cellar: listed by its
+  SPARQL endpoint, fetched as each judgment's Formex package, as `eu_lex` is (22,927 with
+  an English Formex on 2026-12-05). The Cellar records the acts each judgment interprets
+  (`cdm:case-law_interpretes_resource_legal`), which name `eu_lex`'s acts. Fetched by
+  `ravel sources fetch eu_curia`; sources are read-only and not in git.
+
+sources:
+  root: sources/EU_CURIA
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: sparql
+  listing: https://publications.europa.eu/webapi/rdf/sparql
+  files: http://publications.europa.eu/resource/cellar/
+  # One judgment, one English Formex: ?group is the CELEX number without its sector
+  # (2018CJ0311), and a judgment has one edition.
+  queries:
+    - |
+      PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+      SELECT ?url ?group ?edition WHERE {
+        ?work cdm:resource_legal_id_sector "6"^^<http://www.w3.org/2001/XMLSchema#string> ;
+              cdm:resource_legal_id_celex ?celex .
+        FILTER(REGEX(STR(?celex), "^6[0-9]{4}(CJ|TJ)[0-9]{4}$"))
+        ?expr cdm:expression_belongs_to_work ?work ;
+              cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> .
+        ?man cdm:manifestation_manifests_expression ?expr ;
+             cdm:manifestation_type "fmx4"^^<http://www.w3.org/2001/XMLSchema#string> .
+        BIND(CONCAT(STR(?man), "/zip") AS ?url)
+        BIND(SUBSTR(STR(?celex), 2) AS ?group)
+        BIND("00000000" AS ?edition)
+      } ORDER BY ?celex ?man
+  paths: ["*.xml"]
+  # ! Not `*.doc.xml` as `eu_lex`: a judgment's package holds its Formex alone, with no
+  # descriptor (`ECR_62015CJ0652_EN_01.xml`), and the snapshot of 2026-12-06 listed none.
+  documents: ["*.xml"]
+  delay_s: 1.0
+  concurrency: 4
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  # As eu_lex: a document is cited as its member, `<cellar>/<id>/zip#<file>.xml`.
+  base_url: http://publications.europa.eu/resource/cellar/
+  archive_suffix: /zip
+  note: >
+    Publications Office of the European Union, Cellar (EUR-Lex): the Formex manifestation of
+    each judgment's English expression. Reuse authorised (Commission Decision 2011/833/EU);
+    the authentic text is the language of the case, published in the European Court
+    Reports.
+
+extract:
+  profile: eu_curia@1.0
+  extractors: [xml]
+  failure_tolerance: 0.001
+
+chunk:
+  chunker: markup
+
+embed:
+  use: qwen3-embedding-0.6b@1.0
