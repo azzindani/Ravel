@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`ravel db prepare --no-text-index`** skips the RUM index on `tsv`. Only Vera's text arm
+  reads it, and that arm runs only at `TEXT_WEIGHT` > 0: 0 by default and on `std` since
+  2026-11-14. RUM builds on one core and was most of us_fr's 403 s of indexes. On by default.
+
 - **`place`, 16.9 s to 6.9 s on de_gii (fr_jorf's took 547 s).** The vector shards decode on
   threads (a nullable list of half floats decodes at ~20M values a second, outside the GIL),
   streamed so the decoded shards are never all held at once; k-means sums each cluster from

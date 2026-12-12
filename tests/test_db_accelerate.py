@@ -119,3 +119,11 @@ def test_the_bulk_indexes_are_built_with_the_accelerators_and_a_failed_one_is_ra
 def test_index_workers_below_one_are_refused() -> None:
     with pytest.raises(ValueError, match="at least 1"):
         accelerate("", conn=FakeConn(), workers=0)
+
+
+def test_no_text_index_builds_nothing_on_tsv_and_says_why() -> None:
+    conn = FakeConn()
+    report = accelerate("", conn=conn, text_index=False)
+    assert not any("rum" in s.lower() or "USING GIN (tsv)" in s for s in conn.statements)
+    assert "TEXT_WEIGHT" in report.skipped["text index (rum)"]
+    assert "bm25 index (pg_search)" in report.applied

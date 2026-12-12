@@ -57,6 +57,7 @@ def prepare(
     on_rows: Callable[[str, int], None] | None = None,
     on_note: Callable[[str], None] | None = None,
     index_workers: int = INDEX_WORKERS,
+    text_index: bool = True,
 ) -> PrepareReport:
     """Run every stage; return only when the database reports itself ready.
 
@@ -124,6 +125,7 @@ def prepare(
         dsn,
         indexes=indexes.read_text(encoding="utf-8") if indexes.exists() else "",
         workers=index_workers,
+        text_index=text_index,
     )
     timed("accelerate", started)
 

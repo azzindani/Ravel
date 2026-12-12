@@ -176,6 +176,7 @@ def accelerate(
     conn: Any = None,
     indexes: str = "",
     workers: int = INDEX_WORKERS,
+    text_index: bool = True,
 ) -> AcceleratorReport:
     """The provenance guard, then every index, the bulk ones (`indexes`) included.
 
@@ -184,13 +185,19 @@ def accelerate(
     BM25 took 507 s of fr_legi's 1,525 s load. A btree from `indexes` is required and its
     failure is raised; an accelerator falls back, and a refusal is reported. With `conn`,
     every build runs on it in turn (tests, a caller's own transaction).
+
+    ! `text_index=False` builds no index on `tsv`. Only Vera's text arm reads one, and it
+    runs only at `TEXT_WEIGHT` > 0, which is 0 by default and on `std` since 2026-11-14;
+    `within_documents` scores `tsv` on rows it found by document. RUM is one core and
+    the longest build: most of us_fr's 403 s accelerate (2026-12-12).
     """
     import psycopg
 
     if workers < 1:
         raise ValueError(f"workers must be at least 1, got {workers}")
     report = AcceleratorReport()
-    jobs = [_Job(name, variants, False) for name, variants in OPTIONAL] + [
+    optional = [(n, v) for n, v in OPTIONAL if text_index or n != "text index (rum)"]
+    jobs = [_Job(name, variants, False) for name, variants in optional] + [
         _Job(
             f"index {m.group(1) if (m := _INDEX_NAME.search(sql)) else sql[:40]}",
             (sql,),
@@ -223,6 +230,8 @@ def accelerate(
         with ThreadPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(run, jobs))
 
+    if not text_index:
+        report.skipped["text index (rum)"] = "not asked for: TEXT_WEIGHT is 0"
     for job, (n, errors) in zip(jobs, results, strict=True):
         if n is None and job.required:
             raise RuntimeError(f"{job.name} could not be built: {errors[-1]}")

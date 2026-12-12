@@ -2778,6 +2778,14 @@ def db_prepare(
             "only where memory allows.",
         ),
     ] = 3,
+    text_index: Annotated[
+        bool,
+        typer.Option(
+            "--text-index/--no-text-index",
+            help="Build the RUM index on tsv. Only Vera's text arm reads it, at "
+            "TEXT_WEIGHT > 0.",
+        ),
+    ] = True,
 ) -> None:
     """Preflight, place, load, index and verify: a bundle in, a database ready to serve out.
 
@@ -2814,6 +2822,7 @@ def db_prepare(
             on_rows=rows,
             on_note=lambda m: err.print(f"[dim]{m}[/dim]"),
             index_workers=index_workers,
+            text_index=text_index,
         )
     except PrepareError as exc:
         err.print(f"[red]{exc}[/red]")
