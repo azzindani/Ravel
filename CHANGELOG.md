@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`ravel sources archive`: progress, an upload deadline, a stall dump.** fr_legi's
+  backup looked hung twice on 2026-12-12; once it was packing at 2 MB a minute on a disk a
+  database rewrite held. It now reports every 10,000 files hashed or packed, so starved
+  and hung look different. A shard's upload gets a deadline (`--upload-timeout-s`, 600 s
+  plus 1 s a MB) and is sent again (`--retries`, 2), since an upload on a connection the
+  server closed never returns. With no progress for `--stall-dump-s` (900 s), every
+  thread's stack goes to stderr.
+
 - **`ravel publish --reuse-staged`**: upload the staging a finished export left, without
   exporting again. fr_jorf's export took over an hour and its upload then failed on one
   network error; a retry no longer pays for the export. Refused when the staging holds no

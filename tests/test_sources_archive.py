@@ -178,3 +178,97 @@ def test_the_readme_goes_to_the_remote_root_with_the_stored_totals(
     archiver.write_readme("card")
     with remote.open("/RAW_X/README.md", "r", encoding="utf-8") as handle:
         assert handle.read() == "card"
+
+
+class _Hangs:
+    """The in-memory remote, with its first `hangs` uploads never returning: a connection
+    the server closed (fr_legi, 2026-12-12)."""
+
+    def __init__(self, fs, hangs: int) -> None:
+        import threading
+
+        self._fs, self.hangs, self.calls = fs, hangs, 0
+        self.release = threading.Event()
+
+    def __getattr__(self, name: str):
+        return getattr(self._fs, name)
+
+    def put_file(self, lpath, rpath, **kw):  # noqa: ANN001, ANN003, ANN201
+        self.calls += 1
+        if self.calls <= self.hangs:
+            self.release.wait(30)
+            return None
+        return self._fs.put_file(lpath, rpath, **kw)
+
+
+def test_an_upload_past_its_deadline_is_sent_again(tmp_path: Path, remote) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a" * 100)
+    fs = _Hangs(remote, hangs=1)
+    seen: list[str] = []
+    archiver = Archiver(
+        root,
+        "memory:///RAW_X",
+        fs=fs,
+        staging=tmp_path / "staging",
+        upload_timeout=0.2,
+        min_bytes_s=1 << 30,
+        retries=1,
+        on_progress=lambda stage, n: seen.append(stage),
+    )
+    try:
+        report = archiver.archive()
+    finally:
+        fs.release.set()
+    assert report.files == 1 and fs.calls == 2
+    assert len(archiver.stored()) == 1, "the second attempt is stored and checked"
+    assert any(s.startswith("upload retry") for s in seen), "the retry is reported"
+
+
+def test_an_upload_that_never_answers_fails_and_nothing_counts_stored(
+    tmp_path: Path, remote
+) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a")
+    fs = _Hangs(remote, hangs=99)
+    archiver = Archiver(
+        root,
+        "memory:///RAW_X",
+        fs=fs,
+        staging=tmp_path / "staging",
+        upload_timeout=0.1,
+        min_bytes_s=1 << 30,
+        retries=1,
+    )
+    try:
+        with pytest.raises(TimeoutError, match="attempt 2 of 2"):
+            archiver.archive()
+    finally:
+        fs.release.set()
+    assert fs.calls == 2 and archiver.stored() == []
+
+
+def test_hashing_and_packing_report_progress(tmp_path: Path, remote, monkeypatch) -> None:
+    import sources.archive as mod
+
+    monkeypatch.setattr(mod, "PROGRESS_FILES", 2)
+    root = tmp_path / "SRC"
+    for n in range(4):
+        _write(root, f"{n}.xml", b"x")
+    seen: list[tuple[str, int]] = []
+    archiver = Archiver(
+        root,
+        "memory:///RAW_X",
+        fs=remote,
+        staging=tmp_path / "staging",
+        on_progress=lambda stage, n: seen.append((stage, n)),
+    )
+    archiver.archive()
+    assert [n for s, n in seen if s == "hashing"] == [2, 4]
+    assert [n for s, n in seen if s.startswith("packing ")] == [2, 4]
+
+
+@pytest.mark.parametrize("kw", [{"upload_timeout": 0}, {"min_bytes_s": 0}, {"retries": -1}])
+def test_settings_that_cannot_work_are_refused(tmp_path: Path, remote, kw) -> None:
+    with pytest.raises(ValueError, match="must be"):
+        Archiver(tmp_path, "memory:///RAW_X", fs=remote, **kw)

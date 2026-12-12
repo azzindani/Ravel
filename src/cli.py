@@ -311,6 +311,25 @@ def sources_archive(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Plan the shards; upload nothing.")
     ] = False,
+    upload_timeout_s: Annotated[
+        float,
+        typer.Option(
+            "--upload-timeout-s",
+            min=1,
+            help="A shard's upload deadline: these seconds plus 1 s a MB; then it is retried.",
+        ),
+    ] = 600.0,
+    retries: Annotated[
+        int, typer.Option("--retries", min=0, help="Uploads retried past their deadline.")
+    ] = 2,
+    stall_dump_s: Annotated[
+        int,
+        typer.Option(
+            "--stall-dump-s",
+            min=0,
+            help="With no progress this long, every thread's stack goes to stderr (0: off).",
+        ),
+    ] = 900,
 ) -> None:
     """Back up a corpus's raw sources as zstd tar shards (`sources/archive.py`).
 
@@ -339,12 +358,37 @@ def sources_archive(
         raise typer.Exit(1)
     if not dry_run:
         _hf_backup_repo(to, public=public)
-    archiver = Archiver(spec.sources.root, to)
+    import faulthandler
+
+    def rearm() -> None:
+        # ! Starved or hung: a run that reports nothing for `stall_dump_s` writes where every
+        # thread waits, so the next look at the log says which (2026-12-12, fr_legi).
+        if stall_dump_s:
+            faulthandler.dump_traceback_later(stall_dump_s, repeat=True, file=sys.stderr)
+
+    def moving(stage: str, files: int) -> None:
+        err.print(f"[dim]{stage}[/dim] {files:,} files")
+        rearm()
+
+    archiver = Archiver(
+        spec.sources.root,
+        to,
+        upload_timeout=upload_timeout_s,
+        retries=retries,
+        on_progress=moving,
+    )
 
     def progress(name: str, files: int, size: int) -> None:
         err.print(f"[dim]{name}[/dim] {files:,} files {size / 1e6:,.1f} MB")
+        rearm()
 
-    report = archiver.archive(shard_bytes=shard_mb << 20, dry_run=dry_run, on_shard=progress)
+    rearm()
+    try:
+        report = archiver.archive(
+            shard_bytes=shard_mb << 20, dry_run=dry_run, on_shard=progress
+        )
+    finally:
+        faulthandler.cancel_dump_traceback_later()
     verb = "would store" if dry_run else "stored"
     out.print(
         f"{spec.id}: {verb} {report.files:,} files ({report.bytes / 1e9:,.2f} GB) in "

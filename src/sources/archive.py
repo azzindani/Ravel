@@ -19,6 +19,13 @@ only creates files that are missing. A file present at another content is report
 conflict and left as it is. Neither ever deletes a source file; dropping the local copy is
 the operator's step, after `archive` has reported every file stored.
 
+! Slow is not hung. Hashing two million small files and packing them reads the disk file by
+file, and on a saturated disk a shard takes hours (fr_legi, 2026-12-12: one shard's 2 GB at
+79 MB packed after 40 minutes, while a database rewrite held the disk). `on_progress` reports
+every `PROGRESS_FILES` files hashed or packed, so a run that is starved still moves, and
+`upload_timeout` bounds the one call that can wait forever: an upload whose connection the
+server has closed. It is retried `retries` times, then the run fails with the shard named.
+
 ! Incremental. Files already in a remote shard (same path, same sha256) are not packed
 again; whatever is new or changed goes into new shards numbered after the last. A shard's
 name carries a digest of its file list, so a run cut off mid-upload plans the same shard
@@ -27,12 +34,14 @@ again and overwrites the partial one.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import shutil
 import tarfile
 import tempfile
+import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,6 +59,11 @@ FETCH_MANIFEST = "fetch.jsonl"
 _SKIP_SUFFIXES = (".part", ".tmp")
 #: The default raw bytes a shard packs before it is closed.
 SHARD_BYTES = 2 << 30
+#: Files hashed or packed between two progress reports.
+PROGRESS_FILES = 10_000
+#: An upload's deadline: this many seconds, plus its bytes at `UPLOAD_MIN_BYTES_S`.
+UPLOAD_TIMEOUT_S = 600.0
+UPLOAD_MIN_BYTES_S = 1 << 20
 
 
 @dataclass(frozen=True)
@@ -202,7 +216,21 @@ class Archiver:
         *,
         fs: Any = None,
         staging: Path | str | None = None,
+        upload_timeout: float = UPLOAD_TIMEOUT_S,
+        min_bytes_s: int = UPLOAD_MIN_BYTES_S,
+        retries: int = 2,
+        on_progress: Callable[[str, int], None] | None = None,
     ) -> None:
+        if upload_timeout <= 0 or min_bytes_s <= 0 or retries < 0:
+            raise ValueError(
+                f"upload_timeout {upload_timeout} and min_bytes_s {min_bytes_s} must be "
+                f"positive, retries {retries} at least 0"
+            )
+        self.upload_timeout = upload_timeout
+        self.min_bytes_s = min_bytes_s
+        self.retries = retries
+        #: `(stage, files)`: `hashing` or `packing <shard>`, every `PROGRESS_FILES` files.
+        self.on_progress = on_progress
         self.root = Path(root)
         if fs is not None:  # the seam tests use: an in-memory filesystem
             self.fs, base = fs, remote
@@ -256,7 +284,12 @@ class Archiver:
             seen = known.get(rel)
             digest = seen[1] if seen and seen[0] == size else sha256_file(path)
             out.append(Entry(rel, size, digest))
+            self._progress("hashing", len(out))
         return out
+
+    def _progress(self, stage: str, done: int) -> None:
+        if self.on_progress and done % PROGRESS_FILES == 0:
+            self.on_progress(stage, done)
 
     # -- archive ------------------------------------------------------------------
     def archive(
@@ -294,13 +327,14 @@ class Archiver:
         tar_path = self.staging / f"{name}.tar.zst"
         try:
             with tarfile.open(tar_path, "w:zst") as tar:
-                for f in files:
+                for n, f in enumerate(files, start=1):
                     tar.add(self.root / f.path, arcname=f.path, recursive=False)
+                    self._progress(f"packing {name}", n)
             digest = sha256_file(tar_path)
             size = tar_path.stat().st_size
             remote_tar = self._remote(f"{SHARDS}/{name}.tar.zst")
             self.fs.makedirs(self._remote(SHARDS), exist_ok=True)
-            self.fs.put_file(str(tar_path), remote_tar)
+            self._put(tar_path, remote_tar, size)
             self._check(remote_tar, size, digest)
             header = {"shard": f"{name}.tar.zst", "bytes": size, "sha256": digest}
             lines = [
@@ -313,7 +347,47 @@ class Archiver:
             ) as h:
                 h.write(body)
         finally:
-            tar_path.unlink(missing_ok=True)
+            # An abandoned upload may still hold it open (Windows).
+            with contextlib.suppress(OSError):
+                tar_path.unlink(missing_ok=True)
+
+    def _put(self, local: Path, remote: str, size: int) -> None:
+        """Upload `local` within its deadline, retried; the last failure is raised.
+
+        ! The call runs in a daemon thread because an upload blocked on a connection the
+        server closed never returns and cannot be interrupted: past its deadline it is
+        abandoned (the thread dies with the process) and the shard is sent again. A shard's
+        name is fixed by its files, so a late finish of the abandoned call writes the same
+        bytes; the `.jsonl` is written only after `_check`, so a partial shard is never
+        counted stored."""
+        deadline = self.upload_timeout + size / self.min_bytes_s
+        last: BaseException | None = None
+        for attempt in range(self.retries + 1):
+            box: dict[str, BaseException | None] = {}
+
+            def run(box: dict[str, BaseException | None] = box) -> None:
+                try:
+                    self.fs.put_file(str(local), remote)
+                    box["error"] = None
+                except BaseException as exc:  # noqa: BLE001 - handed to the caller
+                    box["error"] = exc
+
+            worker = threading.Thread(target=run, name=f"upload {local.name}", daemon=True)
+            worker.start()
+            worker.join(deadline)
+            if "error" not in box:
+                last = TimeoutError(
+                    f"{remote}: no answer after {deadline:,.0f} s (attempt {attempt + 1} "
+                    f"of {self.retries + 1})"
+                )
+            elif box["error"] is None:
+                return
+            else:
+                last = box["error"]
+            if self.on_progress:
+                self.on_progress(f"upload retry {local.name}: {last}", attempt + 1)
+        assert last is not None
+        raise last
 
     def _check(self, remote: str, size: int, digest: str) -> None:
         """The shard read back at its size, and at its sha256 where the remote states one
