@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +33,9 @@ from cluster import fit, metric_for, sample_indices, suggest_k
 from load.plan import Placement
 
 __all__ = ["SAMPLE_PER_CLUSTER", "place"]
+
+#: Threads decoding vector shards at once.
+READ_THREADS = min(8, os.cpu_count() or 1)
 
 #: Rows fitted per centroid. A centroid described by fewer than this is described by noise.
 SAMPLE_PER_CLUSTER = 250
@@ -92,17 +97,29 @@ def place(
     # -- the vectors of those chunks, kept at the half precision they are stored in -----
     ids: list[str] = []
     blocks: list[np.ndarray] = []
-    for shard in _shards(root, "vectors/", counts):
+
+    def read(shard: Path) -> tuple[list[str], np.ndarray]:
         t = pq.read_table(str(shard))
-        chunk_ids = t.column("chunk_id").to_pylist()
         dim = t.schema.field("embedding").type.list_size
         flat = t.column("embedding").combine_chunks().values.to_numpy(zero_copy_only=False)
-        matrix = flat.reshape(-1, dim)
-        keep = np.fromiter(
-            (i not in skip_ids for i in chunk_ids), dtype=bool, count=len(chunk_ids)
-        )
-        ids.extend(i for i, k in zip(chunk_ids, keep, strict=True) if k)
-        blocks.append(matrix[keep])
+        return t.column("chunk_id").to_pylist(), flat.reshape(-1, dim)
+
+    # ! Shards decoded on threads, in order: a nullable list of half floats decodes at
+    # ~20M values a second, 6.6 s of de_gii's 16.9 s place (2026-12-12), and pyarrow
+    # decodes outside the GIL.
+    # Consumed as they arrive, ✗ listed first: fr_jorf's vectors are 5.3 GB, and holding every
+    # decoded shard beside its filtered copy would double that.
+    with ThreadPoolExecutor(max_workers=READ_THREADS) as pool:
+        for chunk_ids, matrix in pool.map(read, _shards(root, "vectors/", counts)):
+            if not skip_ids:
+                ids.extend(chunk_ids)
+                blocks.append(matrix)
+                continue
+            keep = np.fromiter(
+                (i not in skip_ids for i in chunk_ids), dtype=bool, count=len(chunk_ids)
+            )
+            ids.extend(i for i, k in zip(chunk_ids, keep, strict=True) if k)
+            blocks.append(matrix[keep])
     if not ids:
         raise ValueError("no servable chunks to place")
     vectors = np.vstack(blocks)

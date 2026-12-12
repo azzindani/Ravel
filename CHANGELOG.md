@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`place`, 16.9 s to 6.9 s on de_gii (fr_jorf's took 547 s).** The vector shards decode on
+  threads (a nullable list of half floats decodes at ~20M values a second, outside the GIL),
+  streamed so the decoded shards are never all held at once; k-means sums each cluster from
+  its contiguous slice of the sorted rows, ✗ `np.add.at` (4.8 s of a 7.2 s fit). Same
+  clusters as before.
+
 - **`ravel db prepare`: indexes at once, and two checks that were scans.** The bulk btrees,
   RUM and BM25 are built on a pool of connections, longest first (`--index-workers`, default
   3: each may take `maintenance_work_mem`), ✗ one after another: 507 s of fr_legi's 1,525 s

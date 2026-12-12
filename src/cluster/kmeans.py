@@ -213,7 +213,16 @@ def _recentre(
     """
     centroids = np.zeros((k, vectors.shape[1]), dtype=np.float32)
     counts = np.bincount(ids, minlength=k)
-    np.add.at(centroids, ids, vectors)
+    # ! Summed slice by slice over the rows sorted by cluster, ✗ `np.add.at` (one unbuffered
+    # add per row: 4.8 s of de_gii's 7.2 s fit, 2026-12-12) and ✗ `np.add.reduceat` along
+    # rows (6.5 s, slower still). Once sorted each cluster's rows are one contiguous run; an
+    # empty cluster has none and stays zero.
+    ordered = vectors[np.argsort(ids, kind="stable")]
+    ends = np.cumsum(counts)
+    for cluster in np.flatnonzero(counts):
+        centroids[cluster] = ordered[ends[cluster] - counts[cluster] : ends[cluster]].sum(
+            axis=0
+        )
 
     directionless = np.linalg.norm(centroids, axis=1) < 1e-6
     needs_seed = np.flatnonzero((counts == 0) | directionless)
