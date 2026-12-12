@@ -78,6 +78,9 @@ def test_an_endpoint_is_verified_before_anything_is_embedded_through_it(
     assert "sources_fetch" not in names
     assert names.index("verify_backend_apart") < names.index("embed_cmd")
     assert names[-1] == "load_cmd" and dict(ran)["load_cmd"]["replace"] is True
+    # ! The bundle's canary is embedded by the same endpoint, ✗ a second, in-process copy of
+    # the model beside it on the one GPU.
+    assert dict(ran)["bundle_build"]["base_url"] == "http://localhost:8000/v1"
 
 
 def test_a_corpus_with_no_signals_skips_the_stage_and_is_still_embedded(
@@ -208,6 +211,7 @@ def test_build_queue_saves_the_cpu_stages_and_queues_the_rest(
     cli.queue_run(workspace=ws)
     assert [name for name, _ in ran] == ["verify_backend_apart", "embed_cmd", "bundle_build"]
     assert dict(ran)["embed_cmd"]["wait"] is True
+    assert dict(ran)["bundle_build"]["base_url"] == "http://localhost:8000/v1"
     assert Queue(ws).ready() == [] and len(Queue(ws).finished("done")) == 1
 
 

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from db.accelerate import AcceleratorReport, accelerate
-from db.layout import LayoutReport, build_layout
+from db.layout import LayoutReport, build_layout, layout_problems
 from db.place import place
 from db.routing import ParentReport, build_parents
 from db.verify import VerifyError, verify_ready
@@ -135,9 +135,16 @@ def prepare(
         )
     timed("parents", started)
 
+    # ! Usually built by the load already, from the staged vectors (`load.plan`, step
+    # `layout`); rebuilt from `chunks` only when it is not exact, as for a schema several
+    # corpora share.
     started = time.time()
     with psycopg.connect(dsn, autocommit=True) as conn:
-        report.layout = build_layout(conn)
+        if layout_problems(conn):
+            report.layout = build_layout(conn)
+        else:
+            row = conn.execute("SELECT count(*) FROM chunk_vectors").fetchone()
+            report.layout = LayoutReport(rows=int(row[0]) if row else 0)
     timed("layout", started)
 
     if vocabulary_to is not None and (root / "corpus.bm25.json").exists():

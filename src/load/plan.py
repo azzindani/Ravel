@@ -447,7 +447,10 @@ def load_plan(
                 )
                 + "\n);\n"
                 "CREATE UNLOGGED TABLE vectors_stage (chunk_id TEXT, embedding "
-                f"halfvec({int(document['dense']['dim'])}));"
+                f"halfvec({int(document['dense']['dim'])}));\n"
+                # ! Inline, ✗ TOAST: the layout step sorts these rows by cluster, and a
+                # sorted TOAST pointer is one random read per vector when it is fetched.
+                "ALTER TABLE vectors_stage ALTER COLUMN embedding SET STORAGE PLAIN;"
                 + (
                     "\nCREATE UNLOGGED TABLE vectors_omni_stage (chunk_id TEXT, embedding "
                     f"halfvec({int(omni['dim'])}));"
@@ -806,6 +809,8 @@ def load_plan(
                 note="The database is now at the child version, and the lineage says how.",
             )
         )
+    if vector_files and placement is not None and delta is None:
+        steps.append(_layout_step(corpus_id, int(document["dense"]["dim"])))
     steps.append(
         Step(
             name="drop staging",
@@ -843,6 +848,54 @@ def load_plan(
             )
         )
     return tuple(steps)
+
+
+#: `work_mem` for the layout's sort: the whole corpus's vectors, ~2 KB each, in cluster order.
+LAYOUT_WORK_MEM = "256MB"
+
+
+def _layout_step(corpus_id: str, dim: int) -> Step:
+    """`chunk_vectors` (`db.layout`) built from the staged vectors, before they are dropped.
+
+    ! Built from `vectors_stage`, ✗ from `chunks`. `chunks.dense` is 2 KB and lives in TOAST,
+    and the layout reads it in cluster order: one random read per vector. fr_jorf's 2.58M
+    took 7,017 s that way (2026-12-12), longer than everything else in the load but the
+    merge. The staged vectors are inline (`STORAGE PLAIN`), so the sort carries them and
+    every read and write is sequential.
+
+    Only when the schema holds this corpus alone: `chunk_vectors` has no corpus column, and a
+    schema shared by several corpora gets it rebuilt whole from `chunks` by `prepare`, as
+    before. Servable is `db.layout.SERVABLE`: indexable, in a cluster, with a vector (the
+    inner join).
+    """
+    literal = quote_literal(corpus_id)
+    return Step(
+        name="layout",
+        sql=(
+            f"SET LOCAL work_mem = {quote_literal(LAYOUT_WORK_MEM)};\n"
+            "DO $$ BEGIN\n"
+            "  IF (SELECT count(*) FROM corpus_meta) = 1 THEN\n"
+            "    DROP TABLE IF EXISTS chunk_vectors;\n"
+            "    CREATE TABLE chunk_vectors (cluster_id integer NOT NULL, id text NOT NULL,"
+            f" dense halfvec({dim}) NOT NULL);\n"
+            "    ALTER TABLE chunk_vectors ALTER COLUMN dense SET STORAGE PLAIN;\n"
+            "    INSERT INTO chunk_vectors (cluster_id, id, dense)\n"
+            "      SELECT c.cluster_id, c.id, v.embedding\n"
+            "        FROM chunks c JOIN vectors_stage v ON v.chunk_id = c.id\n"
+            f"       WHERE c.corpus_id = {literal} AND c.indexable"
+            " AND c.cluster_id IS NOT NULL\n"
+            "       ORDER BY c.cluster_id, c.id;\n"
+            "    CREATE INDEX chunk_vectors_cluster_idx ON chunk_vectors (cluster_id);\n"
+            "    CREATE UNIQUE INDEX chunk_vectors_id_idx ON chunk_vectors (id);\n"
+            "    ANALYZE chunk_vectors;\n"
+            "  END IF;\n"
+            "END $$;"
+        ),
+        note=(
+            "The routed layout from the staged vectors, sequentially, in the same transaction "
+            "as the rows it lays out."
+        ),
+    )
 
 
 def _clusters_sql(corpus_id: str, placement: Placement, dim: int) -> str:

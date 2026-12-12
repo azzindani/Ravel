@@ -264,6 +264,7 @@ def test_hashing_and_packing_report_progress(tmp_path: Path, remote, monkeypatch
         on_progress=lambda stage, n: seen.append((stage, n)),
     )
     archiver.archive()
+    assert [n for s, n in seen if s == "listing"] == [2, 4]
     assert [n for s, n in seen if s == "hashing"] == [2, 4]
     assert [n for s, n in seen if s.startswith("packing ")] == [2, 4]
 

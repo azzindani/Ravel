@@ -1747,7 +1747,7 @@ def update_cmd(
         wait=True,
     )
     step("bundle")
-    bundle_build(corpus_id, bundle_dir, workspace=workspace)
+    bundle_build(corpus_id, bundle_dir, workspace=workspace, base_url=base_url)
     step("delta")
     bundle_delta(previous_bundle, bundle_dir, delta_dir)
     if dsn:
@@ -1897,7 +1897,7 @@ def _embed_and_seal(
             wait=wait,
         )
     step("bundle")
-    bundle_build(corpus_id, Path(bundle_dir), workspace=ws)
+    bundle_build(corpus_id, Path(bundle_dir), workspace=ws, base_url=base_url)
     if dsn:
         step("load")
         load_cmd(Path(bundle_dir), dsn=dsn, replace=True)
@@ -2234,6 +2234,13 @@ def bundle_build(
     reference_device: Annotated[
         str, typer.Option("--reference-device", help="Override the embedder device, e.g. cpu.")
     ] = "",
+    base_url: Annotated[
+        str,
+        typer.Option(
+            "--base-url",
+            help="Embed the canary text through this endpoint (vLLM, TEI), not in-process.",
+        ),
+    ] = "",
     sparse: Annotated[
         bool,
         typer.Option(
@@ -2271,6 +2278,12 @@ def bundle_build(
         cfg = spec.embed.model_copy(
             update={"device": reference_device} if reference_device else {}
         )
+        if base_url:
+            # The engine that embedded the corpus, ✗ a second copy of the model in this
+            # process beside it: one GPU, and the vectors come from the same backend.
+            from embed.factory import as_serving
+
+            cfg = as_serving(cfg, base_url)
         text = "Setiap orang wajib menaati ketentuan peraturan perundang-undangan."
         ref = (build_embedder(cfg).embed_queries([text])[0], text)
     try:

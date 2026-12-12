@@ -275,8 +275,14 @@ class Archiver:
         """Every file below the root, hashed. A digest the fetch manifest already holds for a
         file of the same size is reused; the manifest itself is hashed like any file."""
         known = self._known_digests()
+        # ! Listed with progress before the sort: walking fr_legi's ~2M files took longer than
+        # the 15-minute stall dump on a busy disk (2026-12-12), with nothing to show for it.
+        listed: list[Path] = []
+        for path in self.root.rglob("*"):
+            listed.append(path)
+            self._progress("listing", len(listed))
         out = []
-        for path in sorted(self.root.rglob("*")):
+        for path in sorted(listed):
             if not path.is_file() or path.name.endswith(_SKIP_SUFFIXES):
                 continue
             rel = path.relative_to(self.root).as_posix()

@@ -674,3 +674,32 @@ def test_place_assigns_every_chunk_to_one_cluster(built, tmp_path) -> None:
     assert {r["chunk_id"] for r in rows} == chunk_ids
     assert sum(placement.row_counts) == len(rows)
     assert all(0 <= r["cluster_id"] < len(placement.row_counts) for r in rows)
+
+
+def test_the_layout_is_built_from_the_staged_vectors_before_they_are_dropped(
+    built, tmp_path
+) -> None:
+    """! `chunk_vectors` from `vectors_stage`, sorted by cluster, ✗ from `chunks.dense`, whose
+    TOAST is one random read per vector in cluster order: 7,017 s for fr_jorf's 2.58M
+    (2026-12-12). The staged vectors are inline so the sort carries them."""
+    from load import Placement
+
+    root, _ = built
+    dim = int(read_bundle(root)["dense"]["dim"])
+    placement = Placement(
+        assignments=tmp_path / "placement.parquet",
+        centroids=np.eye(3, dim, dtype=np.float32),
+        row_counts=(2, 1, 0),
+    )
+    plan = load_plan(read_bundle(root), root, placement=placement)
+    names = [s.name for s in plan]
+    assert names.index("verify counts") < names.index("layout") < names.index("drop staging")
+    layout = next(s for s in plan if s.name == "layout")
+    assert layout.transactional, "in the transaction: no corpus without its layout"
+    assert "FROM chunks c JOIN vectors_stage v" in layout.sql
+    assert "ORDER BY c.cluster_id, c.id" in layout.sql and "SET STORAGE PLAIN" in layout.sql
+    assert "(SELECT count(*) FROM corpus_meta) = 1" in layout.sql, "a shared schema: prepare"
+    stage = next(s for s in plan if s.name == "stage").sql
+    assert "ALTER TABLE vectors_stage ALTER COLUMN embedding SET STORAGE PLAIN" in stage
+    # Without a placement there is no cluster to sort by, and a delta syncs the layout.
+    assert "layout" not in [s.name for s in load_plan(read_bundle(root), root)]

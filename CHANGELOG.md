@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **`ravel db prepare`: the routed layout from the staged vectors.** `chunk_vectors` was
+  rebuilt after the load by reading `chunks.dense` in cluster order, and a 2 KB vector lives in
+  TOAST: one random read per vector, 7,017 s of fr_jorf's 5.6-hour load (2.58M chunks). The
+  load now stages vectors inline (`STORAGE PLAIN`) and builds the layout from them, sorted,
+  in its own transaction; `prepare` only checks it, and rebuilds from `chunks` when it is not
+  exact (a schema several corpora share). de_gii: 183 s to 168 s on an empty schema.
+- **`ravel bundle build --base-url`**, passed on by `ravel build` and `ravel update`: the
+  canary is embedded by the endpoint that embedded the corpus, ✗ a second in-process copy of
+  the model beside it on the one GPU.
+- **`ravel sources archive`** reports progress while it lists the sources, too.
+
 - **`ravel sources archive`: progress, an upload deadline, a stall dump.** fr_legi's
   backup looked hung twice on 2026-12-12; once it was packing at 2 MB a minute on a disk a
   database rewrite held. It now reports every 10,000 files hashed or packed, so starved
