@@ -26,8 +26,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -39,7 +37,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from bundle.writer import BundleLayoutError, read_bundle, sha256_file
+from bundle.writer import BundleLayoutError, link_or_copy, read_bundle, sha256_file
 from chunk.derive import embed_text
 from chunk.labels import ExplanationRule
 from spec import Profile
@@ -152,14 +150,6 @@ def _cos(a: np.ndarray[Any, Any], b: np.ndarray[Any, Any]) -> np.ndarray[Any, An
     return out
 
 
-def _link(src: Path, dst: Path) -> None:
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.link(src, dst)
-    except OSError:
-        shutil.copy2(src, dst)
-
-
 def _rewrite(src: Path, dst: Path, table: pa.Table) -> None:
     meta = pq.ParquetFile(src).metadata
     codec = meta.row_group(0).column(0).compression.lower() if meta.num_row_groups else "zstd"
@@ -268,7 +258,7 @@ def relabel_bundle(
         rewritten.add(rel)
     for rel in checksums:
         if rel not in rewritten:
-            _link(root / rel, out / rel)
+            link_or_copy(root / rel, out / rel)
     for rel in rewritten:
         checksums[rel] = sha256_file(out / rel)
     report.shards = sorted(rewritten)

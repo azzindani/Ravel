@@ -10,7 +10,6 @@ the time, as it is in a build. Nothing in the real workspace changes.
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import tempfile
 import time
@@ -18,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from bundle.writer import link_or_copy
 from runtime.ledger import Status
 from spec.corpus import CorpusSpec
 
@@ -40,14 +40,6 @@ def _scratch(workspace: Path) -> Path:
     return Path(tempfile.mkdtemp(dir=workspace / "bench"))
 
 
-def _link(src: Path, dst: Path) -> None:
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.link(src, dst)
-    except OSError:
-        shutil.copy2(src, dst)
-
-
 def bench_chunk(
     corpus: CorpusSpec, workspace: Path, n: int, workers: list[int]
 ) -> list[Timing]:
@@ -68,7 +60,7 @@ def bench_chunk(
             for shard in shards:
                 if held >= n:
                     break
-                _link(shard, scratch / "canon" / corpus.id / generation / shard.name)
+                link_or_copy(shard, scratch / "canon" / corpus.id / generation / shard.name)
                 held += pq.ParquetFile(shard).metadata.num_rows
             sized = corpus.model_copy(deep=True)
             sized.chunk.workers = count

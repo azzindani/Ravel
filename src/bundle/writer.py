@@ -39,6 +39,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -89,6 +91,22 @@ def sha256_file(path: Path, *, chunk: int = 1 << 20) -> str:
         while block := handle.read(chunk):
             digest.update(block)
     return digest.hexdigest()
+
+
+def link_or_copy(src: Path, dst: Path) -> None:
+    """Place `src` at `dst` as a hard link, or as a copy across volumes.
+
+    ! A bundle's shards are the workspace's shards, byte for byte: a copy on the same disk
+    is the corpus a second time (35 GB for `std`'s 17 corpora, 2026-12-12) for nothing a link
+    does not give. Safe because shards are never edited in place: a rebuilt shard is a new
+    file renamed over the old name, which leaves a linked copy holding the old bytes, and the
+    bundle's inventory checks every shard's hash before a load either way.
+    """
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
 
 
 # -- the tables that are not chunks -----------------------------------------------------

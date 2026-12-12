@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,6 +36,7 @@ import pyarrow.parquet as pq
 from bundle.manifest import BundleManifest
 from bundle.writer import (
     BundleWriter,
+    link_or_copy,
     write_doc_quality,
     write_doc_status,
     write_relations,
@@ -185,7 +185,7 @@ def build_bundle(
         documents=len(documents),
     )
 
-    # -- shards: copied, not re-encoded, so the bytes that were checked are the bytes shipped
+    # -- shards: linked, not re-encoded, so the bytes that were checked are the bytes shipped
     for kind, shards in (
         ("chunks", chunk_shards),
         ("vectors", vector_shards),
@@ -193,13 +193,13 @@ def build_bundle(
     ):
         for index, shard in enumerate(shards):
             target = writer.shard_path(kind, index)
-            shutil.copyfile(shard, target)
+            link_or_copy(shard, target)
             writer.record(
                 f"{kind}/{target.name}", int(pq.ParquetFile(str(target)).metadata.num_rows)
             )
 
     if vectorizer is not None and sparse_dir is not None:
-        shutil.copyfile(sparse_dir / VOCAB_NAME, writer.root / VOCAB_NAME)
+        link_or_copy(sparse_dir / VOCAB_NAME, writer.root / VOCAB_NAME)
         writer.record(VOCAB_NAME, vectorizer.dim)
 
     # -- sidecars, restricted to documents the corpus holds -----------------------------

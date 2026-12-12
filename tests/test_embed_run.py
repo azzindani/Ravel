@@ -505,6 +505,15 @@ def test_a_finished_run_becomes_a_sealed_bundle_that_passes_preflight(
     assert document["dense"]["dim"] == DIM
     result = preflight(report.root, target_dim=DIM, free_bytes=10**12)
     assert not result.failed, [c.detail for c in result.failed]
+    # ! Linked, ✗ copied: on one disk the bundle's shards are the workspace's files.
+    shipped = sorted((report.root / "vectors").glob("*.parquet"))
+    sources = {
+        p.stat().st_size: p for p in workspace.rglob("*.parquet") if "vectors" in p.parts
+    }
+    assert shipped and all(s.stat().st_nlink >= 2 for s in shipped)
+    assert any(
+        s.samefile(sources[s.stat().st_size]) for s in shipped if s.stat().st_size in sources
+    )
 
 
 def test_a_half_embedded_corpus_is_not_bundled(

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`ravel bundle build` links its shards instead of copying them.** A bundle's shards are
+  the workspace's, byte for byte; copying them put `std`'s 17 corpora on the disk twice
+  (about 35 GB). Hard links on one volume, a copy across volumes (`bundle.writer.link_or_copy`,
+  now shared with `relabel` and the bench, which each had their own).
+
 - **`ravel db prepare`: the routed layout from the staged vectors.** `chunk_vectors` was
   rebuilt after the load by reading `chunks.dense` in cluster order, and a 2 KB vector lives in
   TOAST: one random read per vector, 7,017 s of fr_jorf's 5.6-hour load (2.58M chunks). The
