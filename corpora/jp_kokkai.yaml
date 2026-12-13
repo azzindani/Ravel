@@ -47,7 +47,11 @@ provenance:
   note: >
     国会会議録検索システム, National Diet Library (国立国会図書館), API
     kokkai.ndl.go.jp/api: the official minutes of the National Diet. The minutes are
-    public records of the Diet's proceedings.
+    public records of the Diet's proceedings. Licence: free use of public political
+    speeches under the Copyright Act (著作権法, Act No. 48 of 1970) art. 40(1), which lets
+    anyone use speeches made in the Diet by any means, except compiling one speaker's
+    speeches (laws.e-gov.go.jp/law/345AC0000000048). The raw backup states it
+    (hf://datasets/Azzindani/RAW_JP_KOKKAI).
 
 extract:
   profile: jp_kokkai@1.0
