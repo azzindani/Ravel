@@ -1,0 +1,66 @@
+id: jp_kokkai
+version: "1.0"
+title: Minutes of the National Diet of Japan (国会会議録)
+description: >
+  One sitting of the National Diet per file, every sitting of both Houses since 1947,
+  plenaries and committees, from the National Diet Library's minutes API, read by the
+  `xml` extractor in the `kokkai` dialect and chunked by `markup` (corpora/jp_kokkai.yaml).
+  The sitting is the cited unit and its speeches are its paragraphs, each opening with its
+  speaker as the minutes print it: 11.3M speeches with a median of 222 characters would be
+  that many chunks, so a sitting is split into parts on speech boundaries over the budget
+  (the chunker never merges units: one per speech would be one per remark). Identity is
+  the sitting: House, meeting and issue as the minutes title it (`衆議院予算委員会第3号`),
+  the date, the session, and the NDL's `issueID`.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<meetingRecord>', '<speechRecord>', '<issueID>', '<nameOfHouse>']
+  min_hits: 3
+
+extract:
+  xml:
+    dialects: [kokkai@1.0]
+
+structure:
+  from_markup: true
+  units:
+    - {name: sitting, level: 1, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: sitting
+    facts:
+      regulation_type: "{sitting.kind}"
+      regulation_number: "{sitting.id}"
+      about: "{sitting.house}{sitting.meeting}{sitting.issue}"
+      year: "{sitting.year}"
+      effective_date: "{sitting.date}"
+      enacting_body: "{sitting.house}"
+    identifier:
+      sitting: "{sitting.house}{sitting.meeting}{sitting.issue}（{sitting.date}）"
+
+pipeline:
+  chunk:
+    chunker: markup
+    max_tokens: 4096
+    min_tokens: 8
+    # A speech over the budget is cut after a sentence's end (`chunk.base._fit_text`).
+    params: {long_blocks: sentences}
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # `昭和二十二年法律第六十七号`: the laws a sitting names by number, as jp_law cites them.
+    law_references:
+      - {pattern: '(?P<ref>(?:明治|大正|昭和|平成|令和)[元〇一二三四五六七八九十百]+年(?:法律|政令|勅令|[^\s　（）]{1,20}?省令|[^\s　（）]{1,20}?規則|[^\s　（）]{1,20}?告示)第[〇一二三四五六七八九十百千]+号)', format: '{ref}'}

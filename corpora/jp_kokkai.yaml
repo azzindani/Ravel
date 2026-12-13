@@ -1,0 +1,64 @@
+id: jp_kokkai
+title: Japan, minutes of the National Diet (国会会議録)
+description: >
+  The minutes of every sitting of the National Diet since 1947, both Houses, plenaries and
+  committees, as the National Diet Library serves them through its keyless API
+  (kokkai.ndl.go.jp/api): one document per sitting (`issueID`), each a sequence of
+  speeches with their speaker. 109,287 sittings and 11,268,901 speeches on 2026-12-10; a
+  speech is short (median 222 characters in a sample of 800), so a sitting, ✗ a speech,
+  is the document. Debate, ✗ regulation: it answers why a law says what it says, beside
+  `jp_egov`. Fetched one sitting at a time in the background, resumed by running the same
+  command again. Read by the `jp_kokkai` profile in the `kokkai` dialect.
+
+sources:
+  root: sources/JP_KOKKAI
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: json_api
+  # The sittings, newest first, 100 a page, numbered from 1 (`startRecord=0` is refused).
+  # `from` is required: the API refuses a search with no condition.
+  listing: "https://kokkai.ndl.go.jp/api/meeting_list?from=1947-01-01&recordPacking=json"
+  files: https://kokkai.ndl.go.jp/api/
+  items: meetingRecord
+  id_field: issueID
+  item_url: "https://kokkai.ndl.go.jp/api/meeting?issueID={id}&recordPacking=xml"
+  item_path: "{id}.xml"
+  limit_param: maximumRecords
+  offset_param: startRecord
+  offset_base: 1
+  page_size: 100
+  # ! Dated: the listing pages read are kept under `listing/20261210/`, so a rerun resumes
+  # the same snapshot. New sittings shift the newest-first pages; a later edition takes them.
+  edition: "20261210"
+  accept: application/xml
+  # The NDL publishes no rate; two at a time, each a second apart.
+  delay_s: 1.0
+  concurrency: 2
+  timeout_s: 120
+  retries: 5
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  # Each sitting is cited at its API record; its reading page is kokkai.ndl.go.jp/txt/<issueID>.
+  base_url: https://kokkai.ndl.go.jp/api/
+  url_map: url_map.jsonl
+  note: >
+    国会会議録検索システム, National Diet Library (国立国会図書館), API
+    kokkai.ndl.go.jp/api: the official minutes of the National Diet. The minutes are
+    public records of the Diet's proceedings.
+
+extract:
+  profile: jp_kokkai@1.0
+  extractors: [xml]
+  failure_tolerance: 0.001
+  workers: 8
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

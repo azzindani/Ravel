@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`jp_kokkai`, the minutes of the National Diet** (`kokkai@1.0` dialect, `jp_kokkai@1.0`
+  profile): one sitting per file from the NDL's minutes API, 109,287 sittings since 1947.
+  The sitting is the cited unit (`衆議院予算委員会第3号（1947-08-06）`, `issueID`, House,
+  date) and its speeches its paragraphs, each opening with its speaker: 11.3M speeches with
+  a median of 222 characters would otherwise be one chunk each. Trial on 40 sittings: 40
+  extracted, 0 warnings, 263 chunks, 100% identifiers, none over 4,096 tokens.
+
 - **`ravel db prepare --no-text-index`** skips the RUM index on `tsv`. Only Vera's text arm
   reads it, and that arm runs only at `TEXT_WEIGHT` > 0: 0 by default and on `std` since
   2026-11-14. RUM builds on one core and was most of us_fr's 403 s of indexes. On by default.

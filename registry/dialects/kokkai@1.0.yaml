@@ -1,0 +1,56 @@
+id: kokkai
+version: "1.0"
+title: National Diet Library minutes API (国会会議録検索システム, recordPacking=xml)
+description: >
+  One sitting of the National Diet per file, as kokkai.ndl.go.jp/api/meeting serves it
+  (corpora/jp_kokkai.yaml): `<data><records><record><recordData><meetingRecord>` holding
+  the sitting's identity (`issueID`, the House, the meeting's name, its issue number, the
+  session and the date) and one `<speechRecord>` per speech in the order spoken. Each
+  `<speech>` opens with its speaker as the minutes print it (`○北浦投票管理者　`), so the
+  speaker's metadata beside it (`speaker`, `speakerPosition`, ...) is read for nothing:
+  a speech is one paragraph of its sitting. Speech 0 (`会議録情報`) is the sitting's front
+  matter: members present, the agenda. Read by the `xml` extractor; an element not named
+  here is still read for its text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^data$'}
+  top: records/record/recordData/meetingRecord
+  ignore: [numberOfRecords, numberOfReturn, startRecord, nextRecordPosition]
+  date: ['records/record/recordData/meetingRecord/date~^(?P<value>\d{4}-\d{2}-\d{2})']
+  dated_unit: sitting
+
+units:
+  tags:
+    meetingRecord: sitting
+  attrs:
+    sitting:
+      # `100103822X00119470726`: what the API and the reading page name.
+      id: [issueID]
+      # 衆議院, 参議院, 両院 (joint), 両院協議会 ...
+      house: [nameOfHouse]
+      # 本会議, 予算委員会, 隠退蔵物資等に関する特別委員会 ...
+      meeting: [nameOfMeeting]
+      # 第1号: the sitting's number within its meeting and session.
+      issue: [issue]
+      # The Diet session, 1 (1947) onward.
+      session: [session]
+      # 会議録, or 目次 / 索引 / 附録 for the volumes printed beside the minutes.
+      kind: [imageKind]
+
+# A sitting is cited as the minutes title it: House, meeting, issue.
+headings:
+  default: {first: []}
+  sitting:
+    join: [[nameOfHouse], [nameOfMeeting], [issue]]
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'      # all name; the citation is stated (units.attrs)
+
+skip: [issueID, imageKind, searchObject, session, nameOfHouse, nameOfMeeting, issue, date,
+       closing, meetingURL, pdfURL, speechID, speechOrder, speaker, speakerYomi,
+       speakerGroup, speakerPosition, speakerRole, startPage, createTime, updateTime,
+       speechURL]
+leaves: [speech]
+containers:
+  speechRecord: ""
