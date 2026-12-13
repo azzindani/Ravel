@@ -23,6 +23,7 @@ from chunk.models import Chunk
 from chunk.store import write_chunks
 from embed import spec_for
 from load import Status, copy_from, load_plan, preflight, quote_literal
+from load.plan import _merge, _tsv_step
 
 DIM = 8
 
@@ -318,7 +319,9 @@ def test_indexes_are_built_after_the_commit(built) -> None:
     names = [s.name for s in load_plan(read_bundle(root), root)]
 
     assert names.index("indexes") > names.index("commit")
-    assert names.index("copy chunks") < names.index("merge") < names.index("verify counts")
+    assert (
+        names.index("copy chunks") < names.index("build chunks") < names.index("verify counts")
+    )
 
 
 def test_the_count_check_happens_before_the_commit(built) -> None:
@@ -337,10 +340,12 @@ def test_vectors_are_merged_by_insert_rather_than_update(built) -> None:
     """A documented divergence from §6. An UPDATE over 100M rows writes a second version
     of every row and leaves the first as a dead tuple."""
     root, _ = built
-    merge = next(s for s in load_plan(read_bundle(root), root) if s.name == "merge")
-
-    assert "\nINSERT INTO chunks (" in merge.sql and "ANALYZE chunks_stage;" in merge.sql
-    assert "UPDATE" not in merge.sql
+    build = next(s for s in load_plan(read_bundle(root), root) if s.name == "build chunks")
+    assert "CREATE TABLE chunks AS SELECT" in build.sql and "ANALYZE chunks_stage;" in build.sql
+    assert "UPDATE" not in build.sql
+    # A delta, or a bundle with an omni space, merges by INSERT as before.
+    merge = _merge("c", with_vectors=True)
+    assert "\nINSERT INTO chunks (" in merge and "UPDATE" not in merge
 
 
 def test_every_copy_names_its_columns() -> None:
@@ -634,9 +639,9 @@ def test_a_placement_is_written_with_the_row_and_the_centroids_come_with_it(
     )
     plan = load_plan(read_bundle(root), root, placement=placement)
     names = [s.name for s in plan]
-    assert names.index("copy placement") < names.index("merge") < names.index("clusters")
-    merge = next(s for s in plan if s.name == "merge").sql
-    assert "pl.cluster_id" in merge and "LEFT JOIN placement_stage" in merge
+    assert names.index("copy placement") < names.index("build chunks") < names.index("clusters")
+    build = next(s for s in plan if s.name == "build chunks").sql
+    assert "pl.cluster_id" in build and "LEFT JOIN placement_stage" in build
     clusters = next(s for s in plan if s.name == "clusters").sql
     assert "INSERT INTO clusters" in clusters and "(0, " in clusters and ", 4)" in clusters
     assert "DROP TABLE placement_stage" in next(s for s in plan if s.name == "drop staging").sql
@@ -713,13 +718,16 @@ def test_the_text_vectors_are_computed_in_parallel_before_the_merge(built) -> No
     document = read_bundle(root)
     plan = load_plan(document, root)
     names = [s.name for s in plan]
-    assert names.index("copy chunks") < names.index("text vectors") < names.index("merge")
-    step = next(s for s in plan if s.name == "text vectors").sql
-    assert "CREATE UNLOGGED TABLE tsv_stage AS" in step
-    assert "current_setting('max_parallel_workers')" in step, "the server's workers, not ours"
-    merge = next(s for s in plan if s.name == "merge").sql
+    # A full load computes `tsv` inside the one parallel build: no tsv_stage is written.
+    assert "text vectors" not in names and "merge" not in names
+    build = next(s for s in plan if s.name == "build chunks").sql
+    assert "to_tsvector(" in build and "c.body)" in build
+    assert "current_setting('max_parallel_workers')" in build, "the server's workers, not ours"
+    assert "tsv_stage" not in next(s for s in plan if s.name == "drop staging").sql
+    # The merge path (a delta, an omni space) keeps the parallel tsv_stage.
+    assert "CREATE UNLOGGED TABLE tsv_stage AS" in _tsv_step("simple").sql
+    merge = _merge("c", with_vectors=True)
     assert "JOIN tsv_stage t ON t.id = c.id" in merge and "t.tsv" in merge
-    assert "DROP TABLE tsv_stage" in next(s for s in plan if s.name == "drop staging").sql
 
 
 def test_the_schema_leaves_tsv_to_the_load_and_gin_to_a_server_without_rum() -> None:

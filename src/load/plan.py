@@ -398,6 +398,186 @@ def _merge(
     return f"{prelude}INSERT INTO chunks ({into})\nSELECT {select}\n{join};"
 
 
+#: The GUC the executor sets to the rows `copy chunks` wrote, for `build chunks` to check.
+COPIED_SETTING = "ravel.copied_chunks"
+
+
+def _build_step(
+    corpus_id: str,
+    config: str,
+    *,
+    with_sparse: bool,
+    with_placement: bool,
+) -> Step:
+    """`chunks` built by one parallel `CREATE TABLE AS`, `tsv` computed inside it.
+
+    ! Replaces `text vectors` + `merge` on a full load. Postgres 16 runs no `INSERT ...
+    SELECT` in parallel, so the merge wrote every row on one core (fr_jorf: 353 s) after
+    `tsv_stage` had been written and read back (319 s). A `CREATE TABLE AS` it runs on
+    every worker the server allows, `to_tsvector` included, and no `tsv_stage` is written.
+
+    ! The table `schema.sql` created is the definition, ✗ this statement. It is read from
+    the catalog, dropped, and rebuilt to match: each value cast to the declared type, a
+    column the bundle does not supply given its declared default, then the defaults, NOT
+    NULL, constraints and indexes put back. Then both definitions are compared, and any
+    difference fails the load, inside the transaction: a table that loads and is wrong in
+    a column is the failure `copy_from` warns about.
+
+    ! Only when `chunks` is empty: a schema that already holds another corpus is never
+    dropped. It gets the rows by `INSERT`, `tsv` computed in it, on one core, as before.
+
+    The rows built must equal the rows copied (`COPIED_SETTING`), and `id` is the primary
+    key: a chunk with no vector or with two fails here, as the merge's count settled it.
+    """
+    targets = ["corpus_id", *(target for _, _, target in _STAGED), "dense"]
+    sources = [quote_literal(corpus_id), *(f"c.{quote_ident(s)}" for s, _, _ in _STAGED)]
+    sources.append("v.embedding")
+    join = "FROM chunks_stage c JOIN vectors_stage v ON v.chunk_id = c.id"
+    staged = ["chunks_stage", "vectors_stage"]
+    if with_sparse:
+        targets.append("sparse")
+        sources.append("sp.sparse")
+        join += " LEFT JOIN sparse_stage sp ON sp.chunk_id = c.id"
+        staged.append("sparse_stage")
+    if with_placement:
+        targets.append("cluster_id")
+        sources.append("pl.cluster_id")
+        join += " LEFT JOIN placement_stage pl ON pl.chunk_id = c.id"
+        staged.append("placement_stage")
+    targets.append("tsv")
+    sources.append(f"to_tsvector({quote_literal(config)}::regconfig, c.body)")
+    columns = (
+        "{"
+        + ", ".join(f'"{t}": {_json_string(s)}' for t, s in zip(targets, sources, strict=True))
+        + "}"
+    )
+    into = ", ".join(quote_ident(t) for t in targets)
+    select = ", ".join(sources)
+    copied = quote_literal(COPIED_SETTING)
+    return Step(
+        name="build chunks",
+        sql=(
+            "SELECT set_config('max_parallel_workers_per_gather',"
+            " current_setting('max_parallel_workers'), true);\n"
+            "SET LOCAL parallel_setup_cost = 0;\n"
+            "SET LOCAL parallel_tuple_cost = 0;\n"
+            "SET LOCAL min_parallel_table_scan_size = 0;\n"
+            f"SET LOCAL work_mem = {quote_literal(MERGE_WORK_MEM)};\n"
+            "SET LOCAL default_toast_compression = 'lz4';\n"
+            + "".join(f"ANALYZE {t};\n" for t in staged)
+            + "DO $build$\n"
+            "DECLARE\n"
+            f"  src jsonb := {quote_literal(columns)}::jsonb;\n"
+            f"  want bigint := current_setting({copied})::bigint;\n"
+            "  sel text; n bigint; r record;\n"
+            "  ref_cols text[]; new_cols text[]; ref_cons text[]; new_cons text[];\n"
+            "  ref_idx text[]; new_idx text[];\n"
+            "BEGIN\n"
+            "  IF EXISTS (SELECT 1 FROM chunks) THEN\n"
+            f"    INSERT INTO chunks ({into})\n"
+            f"      SELECT {select} {join};\n"
+            "    GET DIAGNOSTICS n = ROW_COUNT;\n"
+            "  ELSE\n"
+            + _CATALOG_SNAPSHOT.format(cols="ref_cols", cons="ref_cons", idx="ref_idx")
+            + "    CREATE TEMP TABLE chunks_def ON COMMIT DROP AS\n"
+            "      SELECT a.attnum, a.attname, a.attnotnull, a.attstorage,\n"
+            "             pg_get_expr(d.adbin, d.adrelid) AS def\n"
+            "        FROM pg_attribute a LEFT JOIN pg_attrdef d\n"
+            "          ON d.adrelid = a.attrelid AND d.adnum = a.attnum\n"
+            "       WHERE a.attrelid = 'chunks'::regclass AND a.attnum > 0"
+            " AND NOT a.attisdropped;\n"
+            "    CREATE TEMP TABLE chunks_cons ON COMMIT DROP AS\n"
+            "      SELECT conname, contype, pg_get_constraintdef(oid) AS def\n"
+            "        FROM pg_constraint\n"
+            "       WHERE conrelid = 'chunks'::regclass AND contype <> 'n';\n"
+            "    CREATE TEMP TABLE chunks_idx ON COMMIT DROP AS\n"
+            "      SELECT pg_get_indexdef(i.indexrelid) AS def FROM pg_index i\n"
+            "       WHERE i.indrelid = 'chunks'::regclass AND NOT EXISTS\n"
+            "         (SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid);\n"
+            # ! User triggers only: a foreign key's own triggers (`tgisinternal`) come back
+            # with the constraint.
+            "    IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'chunks'::regclass\n"
+            "                AND NOT tgisinternal) THEN\n"
+            "      RAISE EXCEPTION 'ravel: chunks has triggers; build chunks rebuilds none';\n"
+            "    END IF;\n"
+            "    SELECT string_agg(format('(%s)::%s AS %I',\n"
+            "             coalesce(src->>cd.attname, cd.def, 'NULL'),\n"
+            "             format_type(t.atttypid, t.atttypmod), cd.attname), ', '"
+            " ORDER BY cd.attnum)\n"
+            "      INTO sel FROM chunks_def cd JOIN pg_attribute t\n"
+            "        ON t.attrelid = 'chunks'::regclass AND t.attname = cd.attname;\n"
+            "    DROP TABLE chunks;\n"
+            "    EXECUTE 'CREATE TABLE chunks AS SELECT ' || sel || ' '\n"
+            f"      || {quote_literal(join)};\n"
+            "    GET DIAGNOSTICS n = ROW_COUNT;\n"
+            "    FOR r IN SELECT * FROM chunks_def ORDER BY attnum LOOP\n"
+            "      IF r.def IS NOT NULL THEN\n"
+            "        EXECUTE format('ALTER TABLE chunks ALTER COLUMN %I SET DEFAULT %s',"
+            " r.attname, r.def);\n"
+            "      END IF;\n"
+            "      EXECUTE format('ALTER TABLE chunks ALTER COLUMN %I SET STORAGE %s',\n"
+            "        r.attname,\n"
+            "        CASE r.attstorage WHEN 'p' THEN 'PLAIN' WHEN 'e' THEN 'EXTERNAL'\n"
+            "                          WHEN 'm' THEN 'MAIN' ELSE 'EXTENDED' END);\n"
+            "    END LOOP;\n"
+            "    SELECT string_agg(format('ALTER COLUMN %I SET NOT NULL', attname), ', ')\n"
+            "      INTO sel FROM chunks_def WHERE attnotnull;\n"
+            "    IF sel IS NOT NULL THEN EXECUTE 'ALTER TABLE chunks ' || sel; END IF;\n"
+            "    FOR r IN SELECT * FROM chunks_cons ORDER BY contype <> 'p', conname LOOP\n"
+            "      EXECUTE format('ALTER TABLE chunks ADD CONSTRAINT %I %s',\n"
+            "        r.conname, r.def);\n"
+            "    END LOOP;\n"
+            "    FOR r IN SELECT * FROM chunks_idx LOOP EXECUTE r.def; END LOOP;\n"
+            + _CATALOG_SNAPSHOT.format(cols="new_cols", cons="new_cons", idx="new_idx")
+            + "    IF new_cols IS DISTINCT FROM ref_cols\n"
+            "       OR new_cons IS DISTINCT FROM ref_cons\n"
+            "       OR new_idx IS DISTINCT FROM ref_idx THEN\n"
+            "      RAISE EXCEPTION 'ravel: the rebuilt chunks differs from the schema:"
+            " columns % against %, constraints % against %, indexes % against %',\n"
+            "        new_cols, ref_cols, new_cons, ref_cons, new_idx, ref_idx;\n"
+            "    END IF;\n"
+            "  END IF;\n"
+            "  IF n <> want THEN\n"
+            "    RAISE EXCEPTION 'ravel: % rows built from % chunks copied: the join to the"
+            " vectors dropped or repeated some', n, want;\n"
+            "  END IF;\n"
+            "END $build$;"
+        ),
+        note=(
+            "Rows, vectors and `tsv` in one parallel pass; the schema's definition restored "
+            "and compared before anything commits."
+        ),
+    )
+
+
+#: The catalog facts `build chunks` restores and compares: every column's name, type, NOT
+#: NULL, default and storage; every constraint but NOT NULL (`contype 'n'` from PG 18,
+#: compared through the columns); every index no constraint owns.
+_CATALOG_SNAPSHOT = (
+    "    SELECT array_agg(format('%s %s %s %s %s', a.attname,"
+    " format_type(a.atttypid, a.atttypmod),\n"
+    "             a.attnotnull, coalesce(pg_get_expr(d.adbin, d.adrelid), ''), a.attstorage)\n"
+    "             ORDER BY a.attnum)\n"
+    "      INTO {cols} FROM pg_attribute a LEFT JOIN pg_attrdef d\n"
+    "        ON d.adrelid = a.attrelid AND d.adnum = a.attnum\n"
+    "     WHERE a.attrelid = 'chunks'::regclass AND a.attnum > 0 AND NOT a.attisdropped;\n"
+    "    SELECT array_agg(format('%s %s', conname, pg_get_constraintdef(oid))\n"
+    "             ORDER BY conname)\n"
+    "      INTO {cons} FROM pg_constraint WHERE conrelid = 'chunks'::regclass"
+    " AND contype <> 'n';\n"
+    "    SELECT array_agg(pg_get_indexdef(i.indexrelid)\n"
+    "             ORDER BY pg_get_indexdef(i.indexrelid))\n"
+    "      INTO {idx}\n"
+    "      FROM pg_index i WHERE i.indrelid = 'chunks'::regclass AND NOT EXISTS\n"
+    "        (SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid);\n"
+)
+
+
+def _json_string(value: str) -> str:
+    """A JSON string literal (the column map `build chunks` reads with `->>`)."""
+    return json.dumps(value)
+
+
 def load_plan(
     document: dict[str, Any],
     root: Path | str,
@@ -439,6 +619,9 @@ def load_plan(
             "from a column of NULLs"
         )
     signal_files = files("signals/")
+    # ! A full load of a text-and-vectors bundle builds `chunks` in one parallel pass
+    # (`_build_step`); a delta, or a bundle with an omni space, merges as before.
+    build = bool(vector_files) and delta is None and not omni
 
     steps: list[Step] = [
         Step(
@@ -585,7 +768,9 @@ def load_plan(
                 note="Each indexable chunk's cluster, fitted before the load (Placement).",
             )
         )
-    steps.append(_tsv_step(str(document.get("text_search_config") or "simple")))
+    config = str(document.get("text_search_config") or "simple")
+    if not build:
+        steps.append(_tsv_step(config))
     if vector_files:
         steps.append(
             Step(
@@ -641,6 +826,13 @@ def load_plan(
             )
         )
 
+    if build:
+        # ! The merge and its join check, replaced by one step that settles both.
+        at = next(i for i, s in enumerate(steps) if s.name == "merge")
+        steps[at] = _build_step(
+            corpus_id, config, with_sparse=bool(sparse), with_placement=placement is not None
+        )
+        steps = [s for s in steps if s.name != "verify join"]
     if omni_files:
         steps.append(
             Step(
@@ -840,7 +1032,8 @@ def load_plan(
         Step(
             name="drop staging",
             sql=(
-                "DROP TABLE chunks_stage; DROP TABLE vectors_stage; DROP TABLE tsv_stage;"
+                "DROP TABLE chunks_stage; DROP TABLE vectors_stage;"
+                + ("" if build else " DROP TABLE tsv_stage;")
                 + (" DROP TABLE vectors_omni_stage;" if omni else "")
                 + (" DROP TABLE sparse_stage;" if sparse else "")
                 + (" DROP TABLE placement_stage;" if placement is not None else "")

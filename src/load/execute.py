@@ -37,7 +37,7 @@ import numpy as np
 import pyarrow.parquet as pq
 
 from bundle.writer import read_bundle
-from load.plan import DeltaSpec, Placement, Step, load_plan, quote_ident
+from load.plan import COPIED_SETTING, DeltaSpec, Placement, Step, load_plan, quote_ident
 
 __all__ = ["ExecReport", "LoadError", "execute", "halfvec_text"]
 
@@ -341,6 +341,13 @@ def execute(
                 elif step.name == "commit":
                     conn.commit()
                     report.committed = True
+                elif step.name == "build chunks":
+                    # ! The rows it must build: every chunk copied, each joined to one vector.
+                    conn.execute(
+                        "SELECT set_config(%s, %s, true)",
+                        (COPIED_SETTING, str(report.rows.get("copy chunks", -1))),
+                    )
+                    conn.execute(step.sql)
                 elif step.name == "merge":
                     cur = conn.execute(step.sql)
                     merged = cur.rowcount
