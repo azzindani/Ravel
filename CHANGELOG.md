@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`ravel build --skip-verify`**: takes the endpoint check another corpus passed on the
+  same endpoint, server definition and model instead of rerunning it on the CPU, and records
+  it under the new corpus with its source (`from`), so the queue's own checks pass it. With
+  no matching check it checks as before. A rerun per corpus loaded the reference model on
+  the CPU each time; jp_kokkai's (2026-12-13) starved the search engine's embedder for
+  ~15 minutes.
+
 - **`at_judikatur`, Austrian court decisions** (`ris_judikatur@1.0` dialect,
   `at_judikatur@1.0` profile): the decisions and headnotes of the VfGH, VwGH, ordinary
   courts, BVwG and LVwG from RIS, cited as Austrian practice does (`BVwG 17.09.2015, W158

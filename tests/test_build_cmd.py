@@ -83,6 +83,69 @@ def test_an_endpoint_is_verified_before_anything_is_embedded_through_it(
     assert dict(ran)["bundle_build"]["base_url"] == "http://localhost:8000/v1"
 
 
+def _passed_check(ws: Path, corpus_id: str, **changes: Any) -> None:
+    import json
+
+    from spec import CorpusSpec
+
+    spec = CorpusSpec.find("ca_laws")
+    assert spec.embed is not None
+    note = {
+        "base_url": "http://localhost:8000/v1",
+        "server": cli._server_identity(),
+        "model": spec.embed.model,
+        "chunks": "abc",
+        "worst_cosine": 0.99999,
+        "at": 1796566203.0,
+        **changes,
+    }
+    (ws / "state" / corpus_id).mkdir(parents=True)
+    (ws / "state" / corpus_id / "verify-backend.json").write_text(json.dumps(note))
+
+
+def test_skip_verify_takes_another_corpus_check_on_the_same_endpoint_and_model(
+    ran: list[tuple[str, dict[str, Any]]], tmp_path: Path
+) -> None:
+    """! The check proves the endpoint, and a CPU-bound rerun per corpus starved the search
+    engine's embedder for ~15 minutes (2026-12-13). It is taken, recorded with its source."""
+    import json
+
+    ws = tmp_path / "ws"
+    _passed_check(ws, "de_gii")
+    cli.build_cmd(
+        "ca_laws",
+        tmp_path / "bundle",
+        workspace=ws,
+        fetch=False,
+        base_url="http://localhost:8000/v1",
+        skip_verify=True,
+    )
+    assert "verify_backend_apart" not in [name for name, _ in ran]
+    mine = json.loads((ws / "state" / "ca_laws" / "verify-backend.json").read_text())
+    assert mine["from"] == "de_gii"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"model": "another/model"}, {"base_url": "http://elsewhere/v1"}, {"server": "0" * 16}],
+)
+def test_skip_verify_checks_as_usual_when_no_check_matches(
+    ran: list[tuple[str, dict[str, Any]]], tmp_path: Path, changes: dict[str, str]
+) -> None:
+    ws = tmp_path / "ws"
+    _passed_check(ws, "de_gii", **changes)
+    cli.build_cmd(
+        "ca_laws",
+        tmp_path / "bundle",
+        workspace=ws,
+        fetch=False,
+        base_url="http://localhost:8000/v1",
+        skip_verify=True,
+    )
+    assert "verify_backend_apart" in [name for name, _ in ran]
+    assert not (ws / "state" / "ca_laws" / "verify-backend.json").exists()
+
+
 def test_a_corpus_with_no_signals_skips_the_stage_and_is_still_embedded(
     ran: list[tuple[str, dict[str, Any]]], tmp_path: Path
 ) -> None:

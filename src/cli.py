@@ -1781,6 +1781,15 @@ def build_cmd(
             "embed queue for `ravel queue run`. Safe to run for many corpora at once.",
         ),
     ] = False,
+    skip_verify: Annotated[
+        bool,
+        typer.Option(
+            "--skip-verify",
+            help="Take the endpoint check another corpus passed on the same endpoint, server "
+            "definition and model, instead of running it again on the CPU. With none, the "
+            "check runs as usual.",
+        ),
+    ] = False,
 ) -> None:
     """A corpus from nothing: every stage, from the publisher to a sealed bundle.
 
@@ -1847,6 +1856,8 @@ def build_cmd(
     }
     if not queue:
         prepare()
+        if skip_verify and base_url:
+            _inherit_verified(spec.id, Path(workspace), base_url, step)
         _embed_and_seal(spec.id, step=step, wait=True, **seal)
         return
 
@@ -1855,6 +1866,8 @@ def build_cmd(
     try:
         with Queue(workspace).prepare(spec.id, seal):
             prepare()
+            if skip_verify and base_url:
+                _inherit_verified(spec.id, Path(workspace), base_url, step)
             _verify_before_queue(spec.id, Path(workspace), base_url, step)
     except Busy as exc:
         err.print(f"[red]{spec.id} is already preparing or queued in {workspace} · {exc}[/red]")
@@ -2601,6 +2614,50 @@ def _already_verified(corpus_id: str, workspace: Path, base_url: str) -> dict[st
         and note.get("chunks") == _chunk_generation(corpus_id, workspace)
     )
     return note if same else None
+
+
+def _inherit_verified(
+    corpus_id: str, workspace: Path, base_url: str, step: Callable[[str], None]
+) -> None:
+    """`build --skip-verify`: this corpus's endpoint check, taken from another corpus's.
+
+    ! The check proves the *endpoint* serves the declared model, and every corpus on one
+    endpoint, one server definition and one model asks it the same question: rerunning it
+    per corpus cost a CPU-bound reference model each time, and on 2026-12-13 one starved the
+    search engine's embedder for ~15 minutes. Taken only on all three matching, recorded
+    under this corpus with where it came from (`from`), so the queue's own checks pass it.
+    Chunks are this corpus's: the record is stale, as any other, when they are rebuilt.
+    With no such check, nothing is recorded and the check runs as before.
+    """
+    if _already_verified(corpus_id, workspace, base_url) is not None:
+        return
+    spec = CorpusSpec.find(corpus_id)
+    model = spec.embed.model if spec.embed is not None else None
+    server = _server_identity()
+    for path in sorted(Path(workspace).glob("state/*/verify-backend.json")):
+        try:
+            note: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            continue
+        if (
+            path.parent.name != corpus_id
+            and note.get("base_url") == base_url
+            and note.get("server") == server
+            and model is not None
+            and note.get("model") == model
+        ):
+            mine = _verified_path(corpus_id, workspace)
+            mine.parent.mkdir(parents=True, exist_ok=True)
+            inherited = {
+                **note,
+                "chunks": _chunk_generation(corpus_id, workspace),
+                "from": path.parent.name,
+            }
+            mine.write_text(json.dumps(inherited, indent=2), encoding="utf-8")
+            when = time.strftime("%m-%d %H:%M", time.localtime(note["at"]))
+            step(f"endpoint check taken from {path.parent.name} ({when}), not rerun")
+            return
+    step("no passed check on this endpoint, server and model · checking as usual")
 
 
 def _verify_before_queue(
