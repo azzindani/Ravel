@@ -1,0 +1,79 @@
+id: at_judikatur
+title: Austrian case law (RIS Judikatur)
+description: >
+  The decisions and headnotes (Rechtssätze) of Austria's courts as the
+  Rechtsinformationssystem des Bundes (RIS) serves them through its open-data API: the
+  Verfassungsgerichtshof, the Verwaltungsgerichtshof, the ordinary courts (OGH, OLG, LG:
+  `Justiz`), the Bundesverwaltungsgericht and the nine Landesverwaltungsgerichte. One XML
+  per document, listed court by court by the API's `Judikatur` search. ! No bulk download:
+  about 895,000 documents on 2026-12-05, fetched one by one in the background and resumed
+  by running the same command again. Read by the `at_judikatur` profile in the
+  `ris_judikatur` dialect; a Verwaltungsgerichtshof headnote that only points to the
+  headnote it repeats (`Hinweis auf Stammrechtssatz`) holds no text of its own and is
+  left out as empty (33 of 300 sampled, 2026-12-13).
+
+sources:
+  root: sources/AT_JUDIKATUR
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: json_api
+  # One listing per court: the API takes one `Applikation` a search (2026-12-05: Vfgh
+  # 24,213, Vwgh 358,349, Justiz 138,558, Lvwg 79,061, Bvwg 293,380). Pages of 100,
+  # numbered from 1.
+  listing: "https://data.bka.gv.at/ris/api/v2.6/Judikatur?Applikation=Vfgh"
+  listings:
+    - "https://data.bka.gv.at/ris/api/v2.6/Judikatur?Applikation=Vwgh"
+    - "https://data.bka.gv.at/ris/api/v2.6/Judikatur?Applikation=Justiz"
+    - "https://data.bka.gv.at/ris/api/v2.6/Judikatur?Applikation=Lvwg"
+    - "https://data.bka.gv.at/ris/api/v2.6/Judikatur?Applikation=Bvwg"
+  files: https://ogd.ris.bka.gv.at/Dokumente/
+  items: OgdSearchResult.OgdDocumentResults.OgdDocumentReference
+  id_field: Data.Metadaten.Technisch.ID
+  edition_field: Data.Metadaten.Allgemein.Geaendert
+  # A document lives under its court (`Dokumente/Vwgh/<id>/<id>.xml`), which the item states.
+  item_fields:
+    court: Data.Metadaten.Technisch.Applikation
+  item_url: "https://ogd.ris.bka.gv.at/Dokumente/{court}/{id}/{id}.xml"
+  item_path: "{court}/{id}/{edition}.xml"
+  paging: page
+  limit_param: DokumenteProSeite
+  offset_param: Seitennummer
+  page_size: 100
+  page_size_value: OneHundred
+  # ! Dated: the fetch runs for days, and the listing pages read are kept under
+  # `listing/20261205/`, so a rerun resumes the same snapshot.
+  edition: "20261205"
+  accept: application/xml
+  # As at_ris: eight at a time, each pausing a second, 0 errors over 159k files. Raised
+  # 2026-12-12 to 16 at 0.5 s: 893k files at ~180/min was three days.
+  delay_s: 0.5
+  concurrency: 16
+  timeout_s: 120
+  retries: 5
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  # Each document is cited at its RIS XML; saved under its court, id and edition.
+  base_url: https://ogd.ris.bka.gv.at/Dokumente/
+  url_map: url_map.jsonl
+  note: >
+    Rechtsinformationssystem des Bundes (RIS), Bundeskanzleramt der Republik Österreich,
+    open-data API (data.bka.gv.at/ris/api/v2.6): court decisions and headnotes as
+    published, pseudonymised by the courts. Licence: CC BY 4.0.
+
+extract:
+  profile: at_judikatur@1.0
+  extractors: [xml]
+  failure_tolerance: 0.001
+  # 4, ✗ 8: built beside an embed with ~5 GB of RAM free (2026-12-13).
+  workers: 4
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

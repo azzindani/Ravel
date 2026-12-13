@@ -1,0 +1,64 @@
+id: at_judikatur
+version: "1.0"
+title: Austrian court decisions and headnotes (RIS Judikatur)
+description: >
+  One decision text or headnote of an Austrian court per file, from the RIS open-data API
+  (corpora/at_judikatur.yaml): the Verfassungsgerichtshof, the Verwaltungsgerichtshof, the
+  ordinary courts, the Bundesverwaltungsgericht and the Landesverwaltungsgerichte. Read by
+  the `xml` extractor in the `ris_judikatur` dialect and chunked by `markup`. A file is one
+  unit, split into parts on paragraph boundaries over the budget. Identity is the decision
+  as Austrian practice cites it: court, date and case number (`Verfassungsgerichtshof
+  02.04.2013, B201/13`); the court is `enacting_body` and the ECLI, where RIS states one,
+  `regulation_number`.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<risdok\b', 'ct="gericht"', 'ct="gz"', 'ct="entscheidungsdatum"']
+  min_hits: 3
+
+extract:
+  xml:
+    dialects: [ris_judikatur@1.0]
+
+structure:
+  from_markup: true
+  units:
+    - {name: decision, level: 1, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: decision
+    facts:
+      regulation_type: "{decision.court}"
+      regulation_number: "{decision.gz}"
+      about: "{decision.court} {decision.date}, {decision.gz}"
+      year: "{decision.year}"
+      enacting_body: "{decision.court}"
+    identifier:
+      decision: "{decision.court} {decision.date}, {decision.gz}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    max_tokens: 4096
+    min_tokens: 8
+    # A paragraph over the budget is cut after a sentence's end (`chunk.base._fit_text`).
+    params: {long_blocks: sentences, long_rows: sentences}
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # `BGBl. I Nr. 161/2015`: the gazette numbers a decision cites, as at_ris cites them.
+    gazette_references:
+      - {pattern: '\bBGBl\.?\s*(?P<part>I{1,3})?\s*Nr\.?\s*(?P<n>\d+)/(?P<y>\d{4})\b', format: 'BGBl. {part} Nr. {n}/{y}'}

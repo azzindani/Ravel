@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`at_judikatur`, Austrian court decisions** (`ris_judikatur@1.0` dialect,
+  `at_judikatur@1.0` profile): the decisions and headnotes of the VfGH, VwGH, ordinary
+  courts, BVwG and LVwG from RIS, cited as Austrian practice does (`BVwG 17.09.2015, W158
+  2104177-1`), the court as `enacting_body`. A headnote that only repeats its parent is left
+  out as empty. Trial on 300 fetched files: 267 extracted, 33 empty, 0 failed, 0 warnings,
+  859 chunks, 100% identifiers, none over 4,096 tokens.
+
 - **`jp_kokkai`, the minutes of the National Diet** (`kokkai@1.0` dialect, `jp_kokkai@1.0`
   profile): one sitting per file from the NDL's minutes API, 109,287 sittings since 1947.
   The sitting is the cited unit (`衆議院予算委員会第3号（1947-08-06）`, `issueID`, House,

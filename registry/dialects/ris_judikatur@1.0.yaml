@@ -1,0 +1,117 @@
+id: ris_judikatur
+version: "1.0"
+title: RIS risdok XML, Judikatur (Austrian court decisions and headnotes, one per file)
+description: >
+  One decision text (Entscheidungstext) or one headnote (Rechtssatz) of an Austrian court
+  per file, as the Rechtsinformationssystem des Bundes (RIS) serves it through its
+  open-data API (corpora/at_judikatur.yaml). The same `risdok` as the law (`ris@1.0`): a
+  flat `nutzdaten/abschnitt` of `<ueberschrift typ="titel">` labels (`Gericht`,
+  `Entscheidungsdatum`, `Geschäftszahl`, `European Case Law Identifier` …), each followed
+  by its `<absatz ct="…">` value, then the content: the headnote (`rechtssatz`), the
+  operative part (`spruch`) and the reasons (`text`). The page header and footer
+  (`kzinhalt`, `fzinhalt`) are print furniture. A decision is one unit, split into parts on
+  paragraph boundaries. Read by the `xml` extractor; an element not named here is still
+  read for its text and named in `extraction.warnings`.
+
+namespaces:
+  http://www.bka.gv.at: ""
+
+names:
+  attr: ct
+  keep: [table, tr, td, th]
+
+document:
+  detect: {root: '^\{http://www\.bka\.gv\.at\}risdok$'}
+  empty_when_no_leaf: true
+
+units:
+  tags:
+    risdok: decision
+  attrs:
+    decision:
+      # Verfassungsgerichtshof, Verwaltungsgerichtshof, OGH, OLG Wien, LVwG Tirol, BVwG ...
+      court: ['nutzdaten/abschnitt/absatz.gericht']
+      # `02.04.2013`, as RIS prints it.
+      date: ['nutzdaten/abschnitt/absatz.entscheidungsdatum']
+      year: ['nutzdaten/abschnitt/absatz.entscheidungsdatum~\d{1,2}\.\d{1,2}\.(?P<value>\d{4})']
+      # The case number (Geschäftszahl): `B201/13`, `5Ob123/19x`, `W123 2000677-1`.
+      gz: ['nutzdaten/abschnitt/absatz.gz']
+      ecli: ['nutzdaten/abschnitt/absatz.ecli']
+      # A headnote's own number, `RS0123456` (the ordinary courts number theirs).
+      rs: ['nutzdaten/abschnitt/absatz.rechtssatznummer']
+
+headings:
+  default:
+    first: []
+  decision:
+    join: [['nutzdaten/abschnitt/absatz.gericht'], ['nutzdaten/abschnitt/absatz.gz']]
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip:
+  - metadaten
+  - layoutdaten
+  - kzinhalt
+  - fzinhalt
+  - ueberschrift
+  - absatz
+  - absatz.gericht
+  - absatz.entscheidungsdatum
+  - absatz.gz
+  - absatz.ecli
+  - absatz.rechtssatznummer
+  - absatz.slgnr
+  - absatz.entscheidungstexte
+  - absatz.hinweisstrs
+  - absatz.strs
+  - abstand
+  - abstand.text
+  - abstand.spruch
+  - abstand.rechtssatz
+  - abstand.entscheidungstexte
+  - abstand.norm
+  - abstand.beachte
+  - abstand.leitsatz
+
+# The statutes a decision applies (`norm`) are part of what it is about; its notes
+# (`beachte`) state which decisions it follows or departs from.
+leaves:
+  - absatz.text
+  - absatz.spruch
+  - absatz.rechtssatz
+  - absatz.leitsatz
+  - absatz.norm
+  - absatz.beachte
+  - ueberschrift.text
+  - ueberschrift.spruch
+  - ueberschrift.rechtssatz
+  - schluss.text
+  - schluss.spruch
+
+containers:
+  nutzdaten: ""
+  abschnitt: ""
+  liste: ""
+  aufzaehlung: ""
+  literaliste: ""
+  subliteraliste: ""
+  ziffernliste: ""
+  erlliste: ""
+  strichliste: ""
+  listelem.text: ""
+  listelem.spruch: ""
+  listelem.rechtssatz: ""
+  td: ""
+
+inline: [b, i, u, super, sub, span, n, gs, gldsym, symbol, feld, tab, amp]
+
+text:
+  superscript: [super]
+  breaks: [symbol]
+  break_before_tail: true
+  mixed: true
+
+tables:
+  elements: {table: html}
