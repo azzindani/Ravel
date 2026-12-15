@@ -7,11 +7,13 @@ remote takes, with no network.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import fsspec
 import pytest
 
+import sources.archive as archive_module
 from sources.archive import Archiver, Entry, plan, shard_name
 from sources.scan import sha256_file
 
@@ -107,6 +109,42 @@ def test_the_fetch_manifest_digest_is_reused_and_the_manifest_is_archived(
     entries = {e.path: e for e in _archiver(root, remote, tmp_path).local()}
     assert entries["a.xml"].sha256 == "f" * 64, "same size: the recorded digest is trusted"
     assert entries["fetch.jsonl"].sha256 == sha256_file(root / "fetch.jsonl")
+
+
+def test_a_second_run_reads_digests_from_the_cache_and_hashes_only_what_changed(
+    tmp_path: Path, remote, monkeypatch
+) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a")
+    _write(root, "d/b.xml", b"bb")
+    first = {e.path: e for e in _archiver(root, remote, tmp_path).local()}
+    cache = root.with_name("SRC.digests.jsonl")
+    assert cache.is_file(), "beside the root, never inside it"
+    assert not (root / "SRC.digests.jsonl").exists()
+
+    hashed: list[str] = []
+    real = archive_module.sha256_file
+    monkeypatch.setattr(
+        archive_module, "sha256_file", lambda path: hashed.append(Path(path).name) or real(path)
+    )
+    again = {e.path: e for e in _archiver(root, remote, tmp_path).local()}
+    assert hashed == [], "nothing changed: every digest from the cache"
+    assert again == first
+
+    (root / "d/b.xml").write_bytes(b"cc")  # same size, new content and mtime
+    os.utime(root / "d/b.xml", ns=(1, 1))
+    changed = {e.path: e for e in _archiver(root, remote, tmp_path).local()}
+    assert hashed == ["b.xml"]
+    assert changed["d/b.xml"].sha256 == real(root / "d/b.xml")
+
+
+def test_a_cache_line_cut_off_by_a_stopped_run_is_skipped(tmp_path: Path, remote) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a")
+    cache = root.with_name("SRC.digests.jsonl")
+    cache.write_text('{"path": "a.xml", "bytes": 1, "mtime', encoding="utf-8")
+    entries = {e.path: e for e in _archiver(root, remote, tmp_path).local()}
+    assert entries["a.xml"].sha256 == sha256_file(root / "a.xml")
 
 
 def test_a_shard_whose_index_is_missing_is_not_counted_stored(tmp_path: Path, remote) -> None:

@@ -26,6 +26,13 @@ every `PROGRESS_FILES` files hashed or packed, so a run that is starved still mo
 `upload_timeout` bounds the one call that can wait forever: an upload whose connection the
 server has closed. It is retried `retries` times, then the run fails with the shard named.
 
+! Hashed once. Every file's digest, with the size and modification time it was taken at, is
+kept beside the sources root (`<root>.digests.jsonl`, ✗ inside it: sources are read-only),
+appended as it is computed. A run cut off and started again hashes only what is new or
+changed: fr_jorf's 6.36M files took about two hours to list and hash on every restart, with
+the whole list held in memory (~9 GB, 2026-12-14). Listing is `os.scandir`, whose entries
+carry size and mtime on Windows without a second call per file.
+
 ! Incremental. Files already in a remote shard (same path, same sha256) are not packed
 again; whatever is new or changed goes into new shards numbered after the last. A shard's
 name carries a digest of its file list, so a run cut off mid-upload plans the same shard
@@ -42,7 +49,7 @@ import shutil
 import tarfile
 import tempfile
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -53,6 +60,11 @@ from uris import resolve
 __all__ = ["Archiver", "Attribution", "Entry", "plan", "readme", "shard_name"]
 
 SHARDS = "shards"
+#: Beside the sources root, ✗ in it: `<root name>` + this.
+#: One line per hashed file: `path, bytes, mtime_ns, sha256`.
+DIGESTS_SUFFIX = ".digests.jsonl"
+#: Digests appended before the file is flushed, so a cut-off run loses at most these.
+DIGESTS_FLUSH = 1_000
 #: The fetch manifest (`sources.fetch.MANIFEST`): its digests are reused, not recomputed.
 FETCH_MANIFEST = "fetch.jsonl"
 #: Never archived: a download in flight, or a file being replaced.
@@ -220,6 +232,7 @@ class Archiver:
         min_bytes_s: int = UPLOAD_MIN_BYTES_S,
         retries: int = 2,
         on_progress: Callable[[str, int], None] | None = None,
+        digests: Path | str | None = None,
     ) -> None:
         if upload_timeout <= 0 or min_bytes_s <= 0 or retries < 0:
             raise ValueError(
@@ -232,6 +245,10 @@ class Archiver:
         #: `(stage, files)`: `hashing` or `packing <shard>`, every `PROGRESS_FILES` files.
         self.on_progress = on_progress
         self.root = Path(root)
+        #: The digest cache (`DIGESTS_SUFFIX`); `None` keeps the default beside the root.
+        self.digests = (
+            Path(digests) if digests else self.root.with_name(self.root.name + DIGESTS_SUFFIX)
+        )
         if fs is not None:  # the seam tests use: an in-memory filesystem
             self.fs, base = fs, remote
         else:
@@ -271,26 +288,74 @@ class Archiver:
                         known[row["path"]] = (int(row["bytes"]), row["sha256"])
         return known
 
+    def _cached_digests(self) -> dict[str, tuple[int, int, str]]:
+        """The digest cache's `path -> (bytes, mtime_ns, sha256)`, the latest line for a path.
+        A line cut off by a stopped run is skipped."""
+        cached: dict[str, tuple[int, int, str]] = {}
+        if self.digests.is_file():
+            with open(self.digests, encoding="utf-8") as handle:
+                for line in handle:
+                    try:
+                        row = json.loads(line)
+                        cached[row["path"]] = (
+                            int(row["bytes"]),
+                            int(row["mtime_ns"]),
+                            row["sha256"],
+                        )
+                    except ValueError, KeyError, TypeError:
+                        continue
+        return cached
+
+    def _walk(self) -> Iterator[tuple[str, int, int]]:
+        """`(relative posix path, bytes, mtime_ns)` of every file below the root."""
+        prefix = len(os.fspath(self.root)) + 1
+        stack = [os.fspath(self.root)]
+        while stack:
+            with os.scandir(stack.pop()) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(entry.path)
+                    elif entry.is_file(follow_symlinks=False):
+                        st = entry.stat(follow_symlinks=False)
+                        rel = entry.path[prefix:].replace(os.sep, "/")
+                        yield rel, st.st_size, st.st_mtime_ns
+
     def local(self) -> list[Entry]:
-        """Every file below the root, hashed. A digest the fetch manifest already holds for a
-        file of the same size is reused; the manifest itself is hashed like any file."""
+        """Every file below the root, hashed. A digest the cache holds for a file of the same
+        size and modification time is reused, and one the fetch manifest holds for a file of
+        the same size; the rest are hashed and appended to the cache. The manifest itself is
+        hashed like any file."""
         known = self._known_digests()
+        cached = self._cached_digests()
         # ! Listed with progress before the sort: walking fr_legi's ~2M files took longer than
         # the 15-minute stall dump on a busy disk (2026-12-12), with nothing to show for it.
-        listed: list[Path] = []
-        for path in self.root.rglob("*"):
-            listed.append(path)
+        listed: list[tuple[str, int, int]] = []
+        for item in self._walk():
+            if not item[0].endswith(_SKIP_SUFFIXES):
+                listed.append(item)
             self._progress("listing", len(listed))
+        listed.sort()
         out = []
-        for path in sorted(listed):
-            if not path.is_file() or path.name.endswith(_SKIP_SUFFIXES):
-                continue
-            rel = path.relative_to(self.root).as_posix()
-            size = path.stat().st_size
-            seen = known.get(rel)
-            digest = seen[1] if seen and seen[0] == size else sha256_file(path)
-            out.append(Entry(rel, size, digest))
-            self._progress("hashing", len(out))
+        self.digests.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.digests, "a", encoding="utf-8") as cache:
+            pending = 0
+            for rel, size, mtime in listed:
+                hit = cached.get(rel)
+                seen = known.get(rel)
+                if hit and hit[0] == size and hit[1] == mtime:
+                    digest = hit[2]
+                elif seen and seen[0] == size:
+                    digest = seen[1]
+                else:
+                    digest = sha256_file(self.root / rel)
+                    row = {"path": rel, "bytes": size, "mtime_ns": mtime, "sha256": digest}
+                    cache.write(json.dumps(row) + "\n")
+                    pending += 1
+                    if pending >= DIGESTS_FLUSH:
+                        cache.flush()
+                        pending = 0
+                out.append(Entry(rel, size, digest))
+                self._progress("hashing", len(out))
         return out
 
     def _progress(self, stage: str, done: int) -> None:
