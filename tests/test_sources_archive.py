@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 import fsspec
@@ -311,3 +312,17 @@ def test_hashing_and_packing_report_progress(tmp_path: Path, remote, monkeypatch
 def test_settings_that_cannot_work_are_refused(tmp_path: Path, remote, kw) -> None:
     with pytest.raises(ValueError, match="must be"):
         Archiver(tmp_path, "memory:///RAW_X", fs=remote, **kw)
+
+
+def test_the_card_licence_id_is_one_the_hub_accepts() -> None:
+    from sources.archive import Attribution, licence_id, readme
+
+    assert (
+        licence_id("Licence Ouverte / Open Licence 2.0") == "licence-ouverte-open-licence-2.0"
+    )
+    assert licence_id("nlod-2.0") == "nlod-2.0"
+    assert re.fullmatch(r"[a-z0-9-.]+", licence_id("  Ünïcode — Terms (v1)  "))
+    who = Attribution("Licence Ouverte / Open Licence 2.0", "https://x", "Légifrance")
+    text = readme("RAW_FR_JURI", "fr_juri", "French case law", who, 1, 10, 1, "hf://x")
+    assert "license_name: licence-ouverte-open-licence-2.0\n" in text
+    assert "Licence Ouverte / Open Licence 2.0" in text

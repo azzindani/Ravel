@@ -45,6 +45,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -119,6 +120,16 @@ def card_attribution(card: Path, source: str) -> Attribution:
     return Attribution(name, link, row("source") or source, row("licence"))
 
 
+def licence_id(name: str) -> str:
+    """The licence as the Hub's `license_name` accepts it: lowercase, `[a-z0-9-.]` only.
+
+    ! The Hub refuses the whole card otherwise (2026-12-19: `Licence Ouverte / Open Licence
+    2.0` failed fr_juri's after its 9 shards were stored). The name as written stays in the
+    card's text."""
+    slug = re.sub(r"[^a-z0-9.]+", "-", name.lower()).strip("-.")
+    return re.sub(r"-{2,}", "-", slug) or "other"
+
+
 def readme(
     repo_name: str,
     corpus_id: str,
@@ -136,7 +147,7 @@ def readme(
     front = [
         "---",
         "license: other",
-        f"license_name: {who.licence}",
+        f"license_name: {licence_id(who.licence)}",
         *([f"license_link: {who.licence_link}"] if who.licence_link else []),
         f"pretty_name: {repo_name}",
         "tags:",

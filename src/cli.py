@@ -330,6 +330,13 @@ def sources_archive(
             help="With no progress this long, every thread's stack goes to stderr (0: off).",
         ),
     ] = 900,
+    card_only: Annotated[
+        bool,
+        typer.Option(
+            "--card-only",
+            help="Rewrite the backup's README from what the remote holds; read no source.",
+        ),
+    ] = False,
 ) -> None:
     """Back up a corpus's raw sources as zstd tar shards (`sources/archive.py`).
 
@@ -382,6 +389,17 @@ def sources_archive(
         err.print(f"[dim]{name}[/dim] {files:,} files {size / 1e6:,.1f} MB")
         rearm()
 
+    if card_only:
+        # ! The card is written last, so a refused one leaves every shard stored: this
+        # rewrites it from the remote's manifests without hashing the sources again.
+        if who is None:
+            err.print("[red]--card-only needs a licence: --card, or --licence[/red]")
+            raise typer.Exit(1)
+        files, size, shards = archiver.totals()
+        name = to.rstrip("/").rsplit("/", 1)[-1]
+        archiver.write_readme(readme(name, spec.id, spec.title, who, files, size, shards, to))
+        out.print(f"README: {who.licence} · {files:,} files in {shards:,} shards · {to}")
+        return
     rearm()
     try:
         report = archiver.archive(
