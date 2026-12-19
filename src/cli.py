@@ -1518,7 +1518,7 @@ def references_cmd(
         err.print(f"[red]{corpus_id}: no references: in its corpus file[/red]")
         raise typer.Exit(1)
 
-    def rows(columns: list[str]):  # noqa: ANN202
+    def rows(columns: list[str]) -> Iterator[dict[str, Any]]:
         for part in sorted((bundle / "chunks").glob("*.parquet")):
             yield from pq.read_table(part, columns=columns).to_pylist()
 
