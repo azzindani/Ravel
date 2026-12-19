@@ -39,6 +39,22 @@ provenance:
     Reuse under the BOE's open-data conditions (Real Decreto 1495/2011); the consolidated
     text has no legal value, only the gazette as published does.
 
+# What ended or changed each law, as the BOE records it (`ravel currency`, CURRENCY.md):
+# every later act, by id, with the part it touched or none. Outside config_hash.
+currency:
+  url: https://www.boe.es/datosabiertos/api/legislacion-consolidada/id/{id}/analisis
+  id_pattern: '[A-Z]+-[A-Za-z]-\d{4}-\d+'
+  edge: posterior
+  target: id_norma
+  relation: relacion
+  text: texto
+  revokes: '^SE DEROGA$'
+  amends: '^SE MODIFICA$'
+  # `, por Real Decreto Legislativo 2/2015, de 23 de octubre`: no part named, the whole law.
+  whole: '^\s*,?\s*por\b'
+  delay_s: 0.5
+  concurrency: 2
+
 extract:
   profile: es_boe@1.0
   extractors: [xml]

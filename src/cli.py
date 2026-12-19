@@ -1327,6 +1327,74 @@ if __name__ == "__main__":
     app()
 
 
+@app.command(name="currency")
+def currency_cmd(
+    corpus_id: CorpusArg,
+    bundle: Annotated[
+        Path,
+        typer.Option("--bundle", exists=True, file_okay=False, help="The corpus's bundle."),
+    ],
+    out_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--out", help="Where the sidecars go (default: <bundle>/../../currency/<id>)."
+        ),
+    ] = None,
+    fetch_records: Annotated[
+        bool, typer.Option("--fetch/--no-fetch", help="Fetch records not yet cached.")
+    ] = True,
+    refetch: Annotated[
+        bool, typer.Option("--refetch", help="Fetch every record again.")
+    ] = False,
+) -> None:
+    """What ended or changed each document, from the publisher's record (`CURRENCY.md`).
+
+    Reads the bundle's documents, fetches each one's record named by the corpus's
+    `currency:` into a cache, and writes `relations.parquet` and `doc_status.parquet`, the
+    sidecars `bundle build --relations --status` and the load plan take.
+    """
+    import pyarrow.parquet as pq
+
+    from bundle import write_doc_status, write_relations
+    from enrich.currency import derive, fetch, publisher_ids
+
+    spec = CorpusSpec.find(corpus_id)
+    if spec.currency is None:
+        err.print(f"[red]{corpus_id}: no currency: in its corpus file[/red]")
+        raise typer.Exit(1)
+    target = out_dir or bundle.parent.parent / "currency" / spec.id
+    cache = target / "records"
+    docs: dict[str, str] = {}
+    for part in sorted((bundle / "chunks").glob("*.parquet")):
+        for row in pq.read_table(part, columns=["doc_id", "source_url"]).to_pylist():
+            docs.setdefault(row["doc_id"], row["source_url"] or "")
+    ids = publisher_ids(spec.currency, docs.items())
+    out.print(f"{len(docs):,} documents · {len(ids):,} with a publisher id")
+    if fetch_records:
+        agent = spec.fetch.user_agent if spec.fetch else "ravel-fetch/1.0"
+        got, failed = fetch(
+            spec.currency,
+            ids.values(),
+            cache,
+            refetch=refetch,
+            user_agent=agent,
+            on_progress=lambda n, total: err.print(f"[dim]records[/dim] {n:,}/{total:,}"),
+        )
+        out.print(f"fetched {got:,} records · {len(failed):,} failed")
+        if failed:
+            err.print(f"[yellow]failed, re-run to retry: {failed[:10]}[/yellow]")
+    relations, status, report = derive(spec.currency, ids, cache)
+    target.mkdir(parents=True, exist_ok=True)
+    write_relations(target / "relations.parquet", relations)
+    write_doc_status(target / "doc_status.parquet", status)
+    out.print(
+        f"{report.records:,} records · revoked {report.revoked:,} · partially revoked "
+        f"{report.partially_revoked:,} · amended {report.amended:,} · edges {report.edges:,}, "
+        f"resolved {report.resolved:,} · {len(report.unresolved_actors):,} acts outside the "
+        f"corpus · {target}"
+    )
+
+
 @app.command(name="signals")
 def signals_cmd(
     corpus_id: CorpusArg,

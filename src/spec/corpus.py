@@ -705,6 +705,49 @@ class EmbedSpec(Base):
         return self
 
 
+class CurrencySpec(Base):
+    """Where the publisher records what ended or changed each document (`CURRENCY.md`).
+
+    ! The publisher's own record, ✗ the verb parser of `enrich/relations.py`: the BOE keeps,
+    per consolidated law, every later act that repealed or amended it, by id. Read after
+    chunking and changing no chunk, so it is outside `config_hash` like a profile's
+    `relations:`. One XML document per corpus document, fetched once into a cache.
+    """
+
+    url: str
+    """The record of one document, `{id}` its publisher id
+    (`https://www.boe.es/datosabiertos/api/legislacion-consolidada/id/{id}/analisis`)."""
+    id_pattern: str
+    """Finds a document's publisher id in its `source_url` (`BOE-A-\\d{4}-\\d+`)."""
+    accept: str = "application/xml"
+    edge: str
+    """The element of one later act (`posterior`): every one in the record is read."""
+    target: str
+    """Child of `edge` holding the later act's publisher id (`id_norma`)."""
+    relation: str
+    """Child of `edge` naming what the act did (`relacion`: `SE DEROGA`, `SE MODIFICA`)."""
+    text: str = ""
+    """Child of `edge` saying to what part (`texto`), kept as the edge's quote."""
+    revokes: str
+    """Matches a `relation` that ends the document or part of it (`^SE DEROGA$`)."""
+    amends: str = ""
+    """Matches a `relation` that changes it (`^SE MODIFICA$`)."""
+    whole: str
+    """Matches a `text` that names no part, so the act ended the whole document
+    (`^\\s*,?\\s*por\\b`: `, por Real Decreto Legislativo 2/2015`). Anything else is a
+    partial repeal: `partially_revoked`, which the engine labels but never demotes."""
+    delay_s: float = Field(default=0.5, ge=0)
+    concurrency: int = Field(default=2, ge=1, le=8)
+
+    @model_validator(mode="after")
+    def _one_id(self) -> Self:
+        if "{id}" not in self.url:
+            raise ValueError("currency.url needs {id}, the document's publisher id")
+        for name in ("id_pattern", "revokes", "amends", "whole"):
+            re.compile(getattr(self, name))
+        return self
+
+
 class GateSpec(Base):
     """What the engine's domain gate needs to know about the corpus beyond its floors.
 
@@ -763,6 +806,7 @@ class CorpusSpec(Base):
     chunk: ChunkSpec = Field(default_factory=ChunkSpec)
     embed: EmbedSpec | None = None
     gate: GateSpec = Field(default_factory=GateSpec)
+    currency: CurrencySpec | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _fetch_is_provenance(self) -> Self:
@@ -890,8 +934,9 @@ class CorpusSpec(Base):
 
     @property
     def config_hash(self) -> str:
-        """Every field. Identifies the definition; goes in the manifest."""
-        return _digest(self.model_dump(mode="json"))
+        """Every field but `currency`, which no chunk depends on. Identifies the definition;
+        goes in the manifest."""
+        return _digest(self.model_dump(mode="json", exclude={"currency"}))
 
     @property
     def extraction_hash(self) -> str:
