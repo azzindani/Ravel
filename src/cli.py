@@ -3384,6 +3384,40 @@ def db_calibrate(
     )
 
 
+@db_app.command("currency")
+def db_currency(
+    corpus_id: CorpusArg,
+    sidecars: Annotated[
+        Path,
+        typer.Option(
+            "--from", exists=True, file_okay=False, help="Where `ravel currency` wrote them."
+        ),
+    ],
+    dsn: Annotated[
+        str,
+        typer.Option(
+            "--dsn", envvar="DATABASE_URL", help="The database. Falls back to $DATABASE_URL."
+        ),
+    ] = "",
+) -> None:
+    """Replace a loaded corpus's `doc_status` and `doc_relations`, nothing else
+    (`load/currency.py`). One transaction; refused if a row names a document not loaded."""
+    from load.currency import load_currency
+
+    if not dsn:
+        err.print("[red]no database: pass --dsn or set DATABASE_URL[/red]")
+        raise typer.Exit(2)
+    try:
+        r = load_currency(sidecars, dsn, CorpusSpec.find(corpus_id).id)
+    except ValueError as exc:
+        err.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    out.print(
+        f"{r.corpus_id}: doc_status {r.removed_status:,} → {r.status:,} · doc_relations "
+        f"{r.removed_relations:,} → {r.relations:,}"
+    )
+
+
 @db_app.command("apply")
 def db_apply(
     delta: Annotated[Path, typer.Argument(help="A delta written by `ravel bundle delta`.")],

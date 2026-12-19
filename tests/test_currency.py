@@ -116,3 +116,16 @@ def test_currency_is_outside_the_config_hash() -> None:
     assert spec.currency is not None
     bare = spec.model_copy(update={"currency": None})
     assert spec.config_hash == bare.config_hash
+
+
+def test_the_currency_load_checks_before_it_clears_and_touches_one_corpus(
+    tmp_path: Path,
+) -> None:
+    from load.currency import currency_steps
+
+    steps = currency_steps("es_boe", tmp_path)
+    names = [s.name for s in steps]
+    assert names.index("check documents") < names.index("clear doc_status")
+    sql = "\n".join(s.sql for s in steps if s.name.startswith("clear"))
+    assert sql.count("WHERE corpus_id = 'es_boe'") == 2 and "chunks" not in sql
+    assert {s.name for s in steps if s.inputs} == {"copy relations", "copy doc_status"}

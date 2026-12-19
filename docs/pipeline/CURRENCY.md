@@ -35,6 +35,16 @@ uv run ravel currency es_boe --bundle work/std/bundles/es_boe
 All of it is the corpus file's `currency:` block (`corpora/es_boe.yaml`); outside
 `config_hash`, since no chunk depends on it.
 
+Into a corpus already loaded, only the two tables change:
+
+```
+uv run ravel db currency es_boe --from work/std/currency/es_boe --dsn "..."
+```
+
+`load/currency.py` stages both files with the load plan's own COPY, refuses if any row names
+a document that is not loaded for the corpus, then deletes the corpus's old rows and inserts
+the new ones, all in one transaction. Chunks and vectors are untouched.
+
 ## 3. Limits
 
 * **An act outside the corpus is counted, ✗ linked.** The status still says `revoked`, but
