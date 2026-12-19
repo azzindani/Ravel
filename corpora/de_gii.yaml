@@ -61,3 +61,17 @@ pages:
     slug:
       column: source_url
       pattern: 'gesetze-im-internet\.de/([^/]+)/'
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  patterns:
+    - '§§?\s*(\d+[a-z]?(?:\s*(?:,|und|oder|bis|-)\s*(?:§\s*)?\d+[a-z]?)*)'
+  number: '\d+[a-z]?'
+  elsewhere: '^\s*(?:(?:Abs(?:atz|\.)|S(?:atz|\.)|Nr\.|Nummer)\s*\d+[a-z]?\s*)*(?:,\s*)?(?:(?:des|der)\s+(?!vorliegenden|dieses)[A-ZÄÖÜ]|(?!Abs|Satz|Nr)[A-ZÄÖÜ][A-Za-zÄÖÜäöü]{1,9}\b)'
+  own:
+    column: identifier
+    pattern: '([A-ZÄÖÜ][A-Za-zÄÖÜäöü]{1,9})$'
+  article:
+    column: article
+    pattern: '(\d+[a-z]?)'

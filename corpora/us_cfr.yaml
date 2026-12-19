@@ -46,3 +46,13 @@ pages:
     id:
       column: source_url
       pattern: '(CFR-\d{4}-title\d+-vol\d+)\.xml'
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  patterns:
+    - '§§?\s*(\d+\.\d+[a-z]?(?:\s*(?:,|and|or|through)\s*\d+\.\d+[a-z]?)*)'
+  number: '\d+\.\d+[a-z]?'
+  article:
+    column: article
+    pattern: '(\d+\.\d+[a-z]?)'

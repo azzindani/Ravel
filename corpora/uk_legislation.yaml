@@ -74,3 +74,14 @@ pages:
     path:
       column: source_url
       pattern: 'legislation\.gov\.uk/([a-z]+/(?:\d{4}|[A-Z][a-z]+\d?/\d+(?:-\d+)?)/\d+)'
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  patterns:
+    - '\b(?:[Ss]ections?|ss?\.)\s+(\d+[A-Z]{0,2}(?:\(\d+[A-Za-z]?\))*(?:\s*(?:,|and|or|to)\s*\d+[A-Z]{0,2}(?:\(\d+[A-Za-z]?\))*)*)'
+  number: '(?<![(\d.])\d+[A-Z]{0,2}(?![\d)])'
+  elsewhere: '^\s*(?:\(\d+[A-Za-z]?\)\s*)*(?:\([a-z]+\)\s*)*(?:,\s*)?of\s+(?!this\b)'
+  article:
+    column: article
+    pattern: '(\d+[A-Z]{0,2})'

@@ -749,6 +749,55 @@ class CurrencySpec(Base):
         return self
 
 
+class ColumnPattern(Base):
+    """A value read from one chunk column: group 1 of `pattern`, or the match."""
+
+    column: Literal["article", "identifier", "locator_section", "source_title", "heading_path"]
+    pattern: str
+
+    @model_validator(mode="after")
+    def _compiles(self) -> Self:
+        re.compile(self.pattern)
+        return self
+
+
+class ReferencesSpec(Base):
+    """How a chunk names other articles of its own law (`REFERENCES.md`).
+
+    ! Pointers, ✗ ranking: Vera lists them beside a result. Outside `config_hash`, like
+    `pages:`: no chunk depends on them.
+    """
+
+    patterns: list[str] = Field(min_length=1)
+    """A reference (`§§?\\s*(\\d+[a-z]?...)`): group 1, or the match, is the span of numbers."""
+    number: str = r"(?:[LRD]\.?\s?)?\d+(?:[.\-]\d+)*[A-Za-z]{0,2}"
+    """One number in a span; no capturing group (findall)."""
+    elsewhere: str = ""
+    """Matched at the text after a reference: if it does, the reference is another law's."""
+    before: str = ""
+    """Searched in the text just before one (`(?:法|令)$`): a language that names the law
+    first (`民法第七百九条`). A match is another law's."""
+    own: ColumnPattern | None = None
+    """The document's own abbreviation (`InsO` of `§ 15a InsO`), which `elsewhere` lets by."""
+    article: ColumnPattern
+    """Where a chunk's own article number is (`article`, `(\\d+[a-z]?)`)."""
+    per_chunk: int = Field(default=8, ge=1, le=50)
+    numerals: Literal["as_written", "chinese"] = "as_written"
+    """`chinese`: `四十九` is read as `49`. ! tw_law's bodies write `第四十九條` and its article
+    column `第 49 條`: as written, 48 of 170,329 chunks named one."""
+    document: Literal["doc_id", "regulation_number"] = "doc_id"
+    """What one law is. ! RIS publishes each paragraph as a document of its own, so at_ris
+    groups by its gazette number (`RGBl. Nr. 250/1853`): by `doc_id`, 0 of 226,993 resolved."""
+
+    @model_validator(mode="after")
+    def _compiles(self) -> Self:
+        for p in [*self.patterns, self.number, self.elsewhere, self.before]:
+            re.compile(p)
+        if re.compile(self.number).groups:
+            raise ValueError("references.number must have no capturing group")
+        return self
+
+
 class PageField(Base):
     """One field of a page template, read from a document's own column."""
 
@@ -852,6 +901,7 @@ class CorpusSpec(Base):
     gate: GateSpec = Field(default_factory=GateSpec)
     currency: CurrencySpec | None = Field(default=None, exclude_if=lambda v: v is None)
     pages: PagesSpec | None = Field(default=None, exclude_if=lambda v: v is None)
+    references: ReferencesSpec | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _fetch_is_provenance(self) -> Self:
@@ -979,9 +1029,11 @@ class CorpusSpec(Base):
 
     @property
     def config_hash(self) -> str:
-        """Every field but `currency` and `pages`, which no chunk depends on. Identifies the
-        definition; goes in the manifest."""
-        return _digest(self.model_dump(mode="json", exclude={"currency", "pages"}))
+        """Every field but `currency`, `pages`, `references`, which no chunk depends on.
+        Identifies the definition; goes in the manifest."""
+        return _digest(
+            self.model_dump(mode="json", exclude={"currency", "pages", "references"})
+        )
 
     @property
     def extraction_hash(self) -> str:

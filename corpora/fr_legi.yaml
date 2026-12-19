@@ -60,3 +60,14 @@ pages:
     id:
       column: source_url
       pattern: '(LEGITEXT\d+)\.xml'
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  patterns:
+    - '(?i:\barticles?)\s+((?:[LRD]\.?\s?)?\d+(?:-\d+)*(?:\s*(?:,|et|à)\s*(?:[LRD]\.?\s?)?\d+(?:-\d+)*)*)'
+  number: '(?:[LRD]\.?\s?)?\d+(?:-\d+)*'
+  elsewhere: '^\s*(?:,\s*)?(?:de\s+la\s+(?!présente)|du\s+(?!présent)|des\s+|de\s+l'')(?:loi|code|décret|ordonnance|arrêté|règlement|directive|convention|accord)'
+  article:
+    column: article
+    pattern: '((?:[LRD]\.?\s?)?\d+(?:-\d+)*)'

@@ -78,3 +78,15 @@ pages:
     page:
       column: source_url
       pattern: '^https://law\.moj\.gov\.tw/\S+$'
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  numerals: chinese
+  patterns:
+    - '第\s*([0-9零〇一二三四五六七八九十百千]+)\s*條'
+  number: '[0-9零〇一二三四五六七八九十百千]+'
+  before: '(?<!本)(?<!本.)(?<!本..)(?:法|條例|細則|規則|辦法|準則|通則)\s*$'
+  article:
+    column: article
+    pattern: '(\d+)'

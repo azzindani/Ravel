@@ -1,0 +1,163 @@
+"""Which articles of its own law each chunk names: `§ 17`, `section 13`, `第十七条`.
+
+Why this exists
+---------------
+A provision rarely stands alone. `§ 15a InsO` sets the duty to file; `§ 17` defines the
+insolvency it turns on, and says so by number. A search finds the first and misses the second
+(Vera `HUMAN.md` §7: 46 of 113 advisory misses are the wrong article of a law found). Ranked
+into the results, the references a chunk names are zero-sum (`studies/references_sim.py`): a
+chunk names about three and one in a hundred is a missing answer. So they are **pointers**: the
+engine lists them beside a result, and the agent reads the ones it needs.
+
+What is data and what is code
+-----------------------------
+How a reference is written, what makes it another law's, and where a chunk's own number is
+are the corpus file's `references:` (`docs/pipeline/REFERENCES.md`). This module applies them
+and resolves each reference to the first chunk of that article **in the same document**; one
+that does not resolve is dropped, never guessed.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Any
+
+from spec.corpus import ReferencesSpec
+
+__all__ = ["ReferencesReport", "article_key", "chinese", "named", "normalise", "resolve"]
+
+_AFTER = 40
+"""Characters after a reference read to decide whether it is another law's."""
+
+
+_DIGIT = {c: i for i, c in enumerate("零一二三四五六七八九")} | {"〇": 0}
+_UNIT = {"十": 10, "百": 100, "千": 1000}
+
+
+def chinese(text: str) -> str:
+    """Every run of Chinese numerals as Arabic digits: `第四十九條` → `第49條`."""
+
+    def value(run: str) -> str:
+        total, digit = 0, 0
+        for ch in run:
+            if ch in _DIGIT:
+                digit = _DIGIT[ch]
+            else:
+                total += (digit or 1) * _UNIT[ch]
+                digit = 0
+        return str(total + digit)
+
+    return re.sub(r"[零〇一二三四五六七八九十百千]+", lambda m: value(m.group(0)), text)
+
+
+def normalise(text: str, numerals: str = "as_written") -> str:
+    """One spelling of an article number: `l. 1234-5` → `L1234-5`, `15 a` → `15A`."""
+    if numerals == "chinese":
+        text = chinese(text)
+    k = re.sub(r"\s+", "", text).upper()
+    return re.sub(r"^([A-Z])\.", r"\1", k)
+
+
+def article_key(spec: ReferencesSpec, row: dict[str, Any]) -> str | None:
+    """The number of the article a chunk belongs to, or `None`."""
+    raw = row.get(spec.article.column)
+    if not raw:
+        return None
+    m = re.search(spec.article.pattern, str(raw))
+    if m is None:
+        return None
+    return normalise(m.group(1) if m.groups() else m.group(0), spec.numerals)
+
+
+def named(spec: ReferencesSpec, body: str, own: str | None = None) -> list[str]:
+    """The article numbers `body` names, in order, without another law's.
+
+    ! A reference followed by another instrument's name (`§ 17 InsO` in the AO, `section 5 of
+    the Companies Act`, `artículo 2 de la Ley 36/2011`) is that instrument's. `own`, the
+    document's own abbreviation, keeps `§ 17 InsO` inside the InsO.
+    """
+    out: list[str] = []
+    elsewhere = re.compile(spec.elsewhere) if spec.elsewhere else None
+    before = re.compile(spec.before) if spec.before else None
+    for pattern in spec.patterns:
+        for m in re.finditer(pattern, body):
+            if before is not None and before.search(body[max(0, m.start() - 12) : m.start()]):
+                continue
+            after = body[m.end() : m.end() + _AFTER]
+            if (
+                elsewhere is not None
+                and elsewhere.match(after)
+                and not (own and after.lstrip(" ,").startswith(own))
+            ):
+                continue
+            span = m.group(1) if m.groups() else m.group(0)
+            for n in re.findall(spec.number, span):
+                k = normalise(n, spec.numerals)
+                if k not in out:
+                    out.append(k)
+    return out
+
+
+@dataclass
+class ReferencesReport:
+    chunks: int = 0
+    named: int = 0
+    resolved: int = 0
+    kept: int = 0
+
+
+def resolve(
+    spec: ReferencesSpec, rows: Callable[[list[str]], Iterable[dict[str, Any]]]
+) -> tuple[list[tuple[str, str, int]], ReferencesReport]:
+    """`(chunk_id, target_id, order)` for every reference that resolves in its own document.
+
+    `rows(columns)` streams the corpus's chunks with those columns, and is called twice:
+    ! once for a small index (each document's articles, its abbreviation), then for the
+    bodies, so memory holds the index and never the corpus (`laptop stays usable`).
+    """
+    report = ReferencesReport()
+    law = spec.document
+    index_cols = sorted({"id", law, "seq", spec.article.column} | own_cols(spec))
+    first: dict[tuple[str, str], tuple[int, str]] = {}
+    mine: dict[str, str] = {}
+    own_of: dict[str, tuple[int, str]] = {}
+    own_re = re.compile(spec.own.pattern) if spec.own else None
+    for r in rows(index_cols):
+        if not r.get(law):
+            continue
+        k = article_key(spec, r)
+        if k:
+            mine[r["id"]] = k
+            at = (r[law], k)
+            if at not in first or r["seq"] < first[at][0]:
+                first[at] = (r["seq"], r["id"])
+        if own_re is not None and spec.own is not None:
+            prev = own_of.get(r[law])
+            if prev is None or r["seq"] < prev[0]:
+                m = own_re.search(str(r.get(spec.own.column) or ""))
+                if m:
+                    own_of[r[law]] = (r["seq"], m.group(1) if m.groups() else m.group(0))
+    out: list[tuple[str, str, int]] = []
+    for r in rows(sorted({"id", law, "body"})):
+        report.chunks += 1
+        if not r.get(law):
+            continue
+        own = own_of.get(r[law], (0, None))[1]
+        keys = [k for k in named(spec, r["body"] or "", own) if k != mine.get(r["id"])]
+        report.named += len(keys)
+        targets = []
+        for k in keys:
+            hit = first.get((r[law], k))
+            if hit is not None and hit[1] != r["id"]:
+                targets.append(hit[1])
+        report.resolved += len(targets)
+        for n, target in enumerate(targets[: spec.per_chunk]):
+            out.append((r["id"], target, n))
+            report.kept += 1
+    return out, report
+
+
+def own_cols(spec: ReferencesSpec) -> set[str]:
+    return {spec.own.column} if spec.own else set()

@@ -76,3 +76,14 @@ pages:
     id:
       column: source_url
       pattern: '[A-Z]+-[A-Za-z]-\d{4}-\d+'
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  patterns:
+    - '(?i:\bart(?:ículos?|s?\.))\s+(\d+)'
+  number: '\d+'
+  elsewhere: '^[\d.]*\s*(?:,\s*)?(?:apartado\s+\S+\s+)?(?:de\s+la\s+(?!presente)|del\s+(?!presente)|de\s+(?:los|las)\s+)(?:Ley|Real|Código|Decreto|Reglamento|Directiva|Constitución|Estatuto|Orden|[A-Z])'
+  article:
+    column: identifier
+    pattern: 'Art[íi]culo\s+(\d+)'

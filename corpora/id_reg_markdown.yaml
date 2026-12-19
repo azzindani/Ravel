@@ -43,3 +43,14 @@ gate:
     france, italia, spanyol, swedia, sweden, norwegia, denmark, finlandia, swiss,
     rusia, russia, uni eropa, european union, eu, gdpr, pdpa
   ]
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  patterns:
+    - '\bPasal\s+(\d+[A-Z]?(?:\s*(?:,|dan|atau|sampai dengan)\s*\d+[A-Z]?)*)'
+  number: '\d+[A-Z]?'
+  elsewhere: '^\s*(?:ayat\s*\(\d+\)\s*)?(?:huruf\s+\w\s*)?(?:,\s*)?(?:Undang|Peraturan|UU\b|PP\b|Keputusan|Perpres|Permen)'
+  article:
+    column: article
+    pattern: '(\d+[A-Z]?)'

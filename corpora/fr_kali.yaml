@@ -52,3 +52,14 @@ pages:
     id:
       column: source_title
       pattern: '^(KALITEXT\d+)$'
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  patterns:
+    - '(?i:\barticles?)\s+(\d+(?:\.\d+)*(?:\s*(?:,|et|à)\s*\d+(?:\.\d+)*)*)'
+  number: '\d+(?:\.\d+)*'
+  elsewhere: '^\s*(?:,\s*)?(?:de\s+la\s+(?!présente)|du\s+(?!présent)|des\s+|de\s+l'')(?:loi|code|décret|ordonnance|arrêté|règlement|directive|convention|accord)'
+  article:
+    column: article
+    pattern: '(\d+(?:\.\d+)*)'

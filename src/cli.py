@@ -1488,6 +1488,58 @@ def pages_cmd(
     out.print(f"{target / 'doc_pages.parquet'}")
 
 
+@app.command(name="references")
+def references_cmd(
+    corpus_id: CorpusArg,
+    bundle: Annotated[
+        Path,
+        typer.Option("--bundle", exists=True, file_okay=False, help="The corpus's bundle."),
+    ],
+    out_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="Where chunk_refs.parquet goes (default: <bundle>/../../references/<id>).",
+        ),
+    ] = None,
+) -> None:
+    """Which articles of its own law each chunk names, from `references:` (`REFERENCES.md`).
+
+    Resolves each to the first chunk of that article in the same document; writes
+    `chunk_refs.parquet` (chunk_id, target_id, ord).
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from enrich.references import resolve
+
+    spec = CorpusSpec.find(corpus_id)
+    if spec.references is None:
+        err.print(f"[red]{corpus_id}: no references: in its corpus file[/red]")
+        raise typer.Exit(1)
+
+    def rows(columns: list[str]):  # noqa: ANN202
+        for part in sorted((bundle / "chunks").glob("*.parquet")):
+            yield from pq.read_table(part, columns=columns).to_pylist()
+
+    found, report = resolve(spec.references, rows)
+    out.print(
+        f"{report.chunks:,} chunks · {report.named:,} references named · "
+        f"{report.resolved:,} resolved in their document · {report.kept:,} kept"
+    )
+    target = out_dir or bundle.parent.parent / "references" / spec.id
+    target.mkdir(parents=True, exist_ok=True)
+    table = pa.table(
+        {
+            "chunk_id": [f[0] for f in found],
+            "target_id": [f[1] for f in found],
+            "ord": pa.array([f[2] for f in found], pa.int16()),
+        }
+    )
+    pq.write_table(table, str(target / "chunk_refs.parquet"), compression="zstd")
+    out.print(f"{target / 'chunk_refs.parquet'}")
+
+
 @app.command(name="signals")
 def signals_cmd(
     corpus_id: CorpusArg,
@@ -3536,6 +3588,33 @@ def db_pages(
         err.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from exc
     out.print(f"{corpus_id}: doc_pages {removed:,} → {loaded:,}")
+
+
+@db_app.command("references")
+def db_references(
+    corpus_id: CorpusArg,
+    parquet: Annotated[
+        Path, typer.Option("--from", exists=True, dir_okay=False, help="chunk_refs.parquet")
+    ],
+    dsn: Annotated[
+        str,
+        typer.Option(
+            "--dsn", envvar="DATABASE_URL", help="The database. Falls back to $DATABASE_URL."
+        ),
+    ] = "",
+) -> None:
+    """Replace a loaded corpus's `chunk_refs`, nothing else (`load/references.py`)."""
+    from load.references import load_references
+
+    if not dsn:
+        err.print("[red]no database: pass --dsn or set DATABASE_URL[/red]")
+        raise typer.Exit(2)
+    try:
+        removed, loaded = load_references(parquet, dsn, CorpusSpec.find(corpus_id).id)
+    except ValueError as exc:
+        err.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    out.print(f"{corpus_id}: chunk_refs {removed:,} → {loaded:,}")
 
 
 @db_app.command("apply")
