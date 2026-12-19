@@ -64,3 +64,13 @@ chunk:
 embed:
   # The one vector space every regulation corpus shares (registry/embedders/).
   use: qwen3-embedding-0.6b@1.0
+
+# The publisher's own page for each document, where a person reads it (`ravel pages`,
+# PAGES.md): filled from the document's columns and checked on a sample at build time.
+pages:
+  template: 'https://www.legislation.gov.uk/{path}'
+  pause_s: 3
+  fields:
+    path:
+      column: source_url
+      pattern: 'legislation\.gov\.uk/([a-z]+/(?:\d{4}|[A-Z][a-z]+\d?/\d+(?:-\d+)?)/\d+)'

@@ -57,3 +57,16 @@ embed:
   # The one vector space every regulation corpus shares, declared once
   # (registry/embedders/): one Vera build and one index serve them all.
   use: qwen3-embedding-0.6b@1.0
+
+# The publisher's own page for each document, where a person reads it (`ravel pages`,
+# PAGES.md): filled from the document's columns and checked on a sample at build time.
+pages:
+  template: 'https://lovdata.no/{kind}/{id}'
+  fields:
+    kind:
+      column: regulation_number
+      pattern: '^(LOV|FOR)-'
+      map: {'LOV': 'lov', 'FOR': 'forskrift'}
+    id:
+      column: regulation_number
+      pattern: '^(?:LOV|FOR)-(.+)$'

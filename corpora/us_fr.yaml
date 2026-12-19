@@ -49,3 +49,12 @@ chunk:
 
 embed:
   use: qwen3-embedding-0.6b@1.0
+
+# The publisher's own page for each document, where a person reads it (`ravel pages`,
+# PAGES.md): filled from the document's columns and checked on a sample at build time.
+pages:
+  template: 'https://www.govinfo.gov/app/details/{id}'
+  fields:
+    id:
+      column: source_url
+      pattern: '(FR-\d{4}-\d{2}-\d{2})\.xml'

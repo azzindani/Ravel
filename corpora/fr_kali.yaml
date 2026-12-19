@@ -43,3 +43,12 @@ chunk:
 
 embed:
   use: qwen3-embedding-0.6b@1.0
+
+# The publisher's own page for each document, where a person reads it (`ravel pages`,
+# PAGES.md): filled from the document's columns and checked on a sample at build time.
+pages:
+  template: 'https://www.legifrance.gouv.fr/conv_coll/id/{id}'
+  fields:
+    id:
+      column: source_title
+      pattern: '^(KALITEXT\d+)$'

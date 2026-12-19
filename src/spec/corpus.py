@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import string
 from pathlib import Path
 from typing import Any, Literal, Self
 
@@ -748,6 +749,49 @@ class CurrencySpec(Base):
         return self
 
 
+class PageField(Base):
+    """One field of a page template, read from a document's own column."""
+
+    column: Literal[
+        "source_url", "regulation_type", "regulation_number", "year", "doc_id", "source_title"
+    ]
+    pattern: str = ""
+    """Applied to the column: group 1 if it has one, else the whole match."""
+    map: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    """Translates the value (`Directive` → `dir`); a value it does not name gives no page."""
+
+    @model_validator(mode="after")
+    def _compiles(self) -> Self:
+        if self.pattern:
+            re.compile(self.pattern)
+        return self
+
+
+class PagesSpec(Base):
+    """The publisher's own page for each document, where a person reads it (`PAGES.md`).
+
+    ! ✗ provenance: `source_url` stays where the bytes came from. Outside `config_hash`:
+    no chunk depends on it.
+    """
+
+    template: str
+    """`https://www.boe.es/buscar/act.php?id={id}`: every `{name}` is a `fields` entry."""
+    fields: dict[str, PageField]
+    verify: int = Field(default=20, ge=1, le=200)
+    """Pages fetched at build time, at random; one that does not answer refuses the template."""
+    pause_s: float = Field(default=1.0, ge=0.0, le=30.0)
+    """Between two checked pages: the publisher's rate limit, ✗ ours."""
+
+    @model_validator(mode="after")
+    def _names_match(self) -> Self:
+        named = {f for _, f, _, _ in string.Formatter().parse(self.template) if f}
+        if named != set(self.fields):
+            raise ValueError(
+                f"pages.template names {sorted(named)}, pages.fields {sorted(self.fields)}"
+            )
+        return self
+
+
 class GateSpec(Base):
     """What the engine's domain gate needs to know about the corpus beyond its floors.
 
@@ -807,6 +851,7 @@ class CorpusSpec(Base):
     embed: EmbedSpec | None = None
     gate: GateSpec = Field(default_factory=GateSpec)
     currency: CurrencySpec | None = Field(default=None, exclude_if=lambda v: v is None)
+    pages: PagesSpec | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _fetch_is_provenance(self) -> Self:
@@ -934,9 +979,9 @@ class CorpusSpec(Base):
 
     @property
     def config_hash(self) -> str:
-        """Every field but `currency`, which no chunk depends on. Identifies the definition;
-        goes in the manifest."""
-        return _digest(self.model_dump(mode="json", exclude={"currency"}))
+        """Every field but `currency` and `pages`, which no chunk depends on. Identifies the
+        definition; goes in the manifest."""
+        return _digest(self.model_dump(mode="json", exclude={"currency", "pages"}))
 
     @property
     def extraction_hash(self) -> str:

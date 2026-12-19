@@ -1416,6 +1416,78 @@ def currency_cmd(
     )
 
 
+@app.command(name="pages")
+def pages_cmd(
+    corpus_id: CorpusArg,
+    bundle: Annotated[
+        Path,
+        typer.Option("--bundle", exists=True, file_okay=False, help="The corpus's bundle."),
+    ],
+    out_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--out", help="Where doc_pages.parquet goes (default: <bundle>/../../pages/<id>)."
+        ),
+    ] = None,
+    check: Annotated[
+        bool, typer.Option("--verify/--no-verify", help="Fetch a sample of the pages first.")
+    ] = True,
+) -> None:
+    """The publisher's own page for each document, from the corpus's `pages:` (`PAGES.md`).
+
+    Fills the template from each document's columns, fetches a random sample, and refuses
+    the template if any of the sample does not answer. Writes `doc_pages.parquet`.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from enrich.pages import BLOCKED, pages, verify
+
+    spec = CorpusSpec.find(corpus_id)
+    if spec.pages is None:
+        err.print(f"[red]{corpus_id}: no pages: in its corpus file[/red]")
+        raise typer.Exit(1)
+    columns = [
+        "doc_id",
+        "source_url",
+        "regulation_type",
+        "regulation_number",
+        "year",
+        "source_title",
+    ]
+    docs: dict[str, dict[str, object]] = {}
+    for part in sorted((bundle / "chunks").glob("*.parquet")):
+        for row in pq.read_table(part, columns=columns).to_pylist():
+            docs.setdefault(row["doc_id"], row)
+    found, report = pages(spec.pages, docs.values())
+    out.print(
+        f"{report.documents:,} documents · {report.pages:,} pages · "
+        f"{report.missing_field:,} without a field the template needs"
+    )
+    if check:
+        agent = spec.fetch.user_agent if spec.fetch else "ravel-fetch/1.0"
+        checked = verify(spec.pages, found, user_agent=agent)
+        blocked = [u for u, s in checked if s == BLOCKED]
+        bad = [(u, s) for u, s in checked if s != BLOCKED and not 0 < s < 400]
+        for u, s in checked[:3]:
+            out.print(f"[dim]{s}[/dim] {u}")
+        if blocked:
+            err.print(
+                f"[red]{len(blocked)} of {len(checked)} pages are behind a bot check: "
+                f"unverifiable, refused ({blocked[0]})[/red]"
+            )
+        if bad:
+            err.print(f"[red]{len(bad)} of {len(checked)} pages do not answer: {bad[:3]}[/red]")
+        if blocked or bad:
+            raise typer.Exit(1)
+        out.print(f"{len(checked)} of {len(checked)} sampled pages answer")
+    target = out_dir or bundle.parent.parent / "pages" / spec.id
+    target.mkdir(parents=True, exist_ok=True)
+    table = pa.table({"doc_id": list(found), "page_url": list(found.values())})
+    pq.write_table(table, str(target / "doc_pages.parquet"), compression="zstd")
+    out.print(f"{target / 'doc_pages.parquet'}")
+
+
 @app.command(name="signals")
 def signals_cmd(
     corpus_id: CorpusArg,
@@ -3437,6 +3509,33 @@ def db_currency(
         f"{r.corpus_id}: doc_status {r.removed_status:,} → {r.status:,} · doc_relations "
         f"{r.removed_relations:,} → {r.relations:,}"
     )
+
+
+@db_app.command("pages")
+def db_pages(
+    corpus_id: CorpusArg,
+    parquet: Annotated[
+        Path, typer.Option("--from", exists=True, dir_okay=False, help="doc_pages.parquet")
+    ],
+    dsn: Annotated[
+        str,
+        typer.Option(
+            "--dsn", envvar="DATABASE_URL", help="The database. Falls back to $DATABASE_URL."
+        ),
+    ] = "",
+) -> None:
+    """Replace a loaded corpus's `doc_pages`, nothing else (`load/pages.py`)."""
+    from load.pages import load_pages
+
+    if not dsn:
+        err.print("[red]no database: pass --dsn or set DATABASE_URL[/red]")
+        raise typer.Exit(2)
+    try:
+        removed, loaded = load_pages(parquet, dsn, CorpusSpec.find(corpus_id).id)
+    except ValueError as exc:
+        err.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    out.print(f"{corpus_id}: doc_pages {removed:,} → {loaded:,}")
 
 
 @db_app.command("apply")
