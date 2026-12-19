@@ -80,6 +80,7 @@ pages:
 # How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
 # pointers Vera lists beside a result, resolved in the same document, never guessed.
 references:
+  amending: '\b(?:wird|werden) wie folgt geändert\b'
   document: regulation_number
   patterns:
     - '§§?\s*(\d+[a-z]?(?:\s*(?:,|und|oder|bis|-)\s*(?:§\s*)?\d+[a-z]?)*)'

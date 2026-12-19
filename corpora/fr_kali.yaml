@@ -56,6 +56,7 @@ pages:
 # How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
 # pointers Vera lists beside a result, resolved in the same document, never guessed.
 references:
+  amending: '\b(?:est|sont) (?:ainsi )?(?:modifiée?s?|remplacée?s?|complétée?s?)\b'
   patterns:
     - '(?i:\barticles?)\s+(\d+(?:\.\d+)*(?:\s*(?:,|et|à)\s*\d+(?:\.\d+)*)*)'
   number: '\d+(?:\.\d+)*'

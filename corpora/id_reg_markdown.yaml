@@ -47,6 +47,12 @@ gate:
 # How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
 # pointers Vera lists beside a result, resolved in the same document, never guessed.
 references:
+  this_law: '^[^.;]{0,40}\b(?:Undang-Undang|Peraturan \S+) ini\b'
+  amending: '\bdiubah sebagai berikut\b|\bdiubah sehingga\b|\bdisisipkan\b'
+  instrument: '\b(?:Undang-Undang|Peraturan Pemerintah|Peraturan Presiden|UU|PP|Perpres)\s+(?:Nomor\s+)?\d+\s+Tahun\s+\d{4}'
+  own:
+    column: identifier
+    pattern: '^(\S+ \d+/\d{4})'
   patterns:
     - '\bPasal\s+(\d+[A-Z]?(?:\s*(?:,|dan|atau|sampai dengan)\s*\d+[A-Z]?)*)'
   number: '\d+[A-Z]?'

@@ -26,7 +26,15 @@ from typing import Any
 
 from spec.corpus import ReferencesSpec
 
-__all__ = ["ReferencesReport", "article_key", "chinese", "named", "normalise", "resolve"]
+__all__ = [
+    "ReferencesReport",
+    "article_key",
+    "chinese",
+    "is_own",
+    "named",
+    "normalise",
+    "resolve",
+]
 
 _AFTER = 40
 """Characters after a reference read to decide whether it is another law's."""
@@ -71,25 +79,63 @@ def article_key(spec: ReferencesSpec, row: dict[str, Any]) -> str | None:
     return normalise(m.group(1) if m.groups() else m.group(0), spec.numerals)
 
 
+def is_own(own: str | None, mention: str) -> bool:
+    """Whether `mention` names the document's own instrument.
+
+    By name (`Housing Act 1988` in `the Housing Act 1988`), or by its numbers when there are
+    two or more (`PP 62/2009` and `Peraturan Pemerintah Nomor 62 Tahun 2009`). ! One number
+    alone is a year, and `Finance Act 1988` is not the `Housing Act 1988`.
+    """
+    if not own:
+        return False
+    if own.lower() in mention.lower():
+        return True
+    digits = re.findall(r"\d+", own)
+    return len(digits) >= 2 and set(digits) <= set(re.findall(r"\d+", mention))
+
+
+def _foreign_spans(spec: ReferencesSpec, body: str, own: str | None) -> list[tuple[int, int]]:
+    """The sentences of `body` that name another instrument: their references are its."""
+    if not spec.instrument:
+        return []
+    spans = []
+    start = 0
+    for end in [m.start() for m in re.finditer(spec.sentence, body)] + [len(body)]:
+        text = body[start:end]
+        if any(not is_own(own, m.group(0)) for m in re.finditer(spec.instrument, text)):
+            spans.append((start, end))
+        start = end
+    return spans
+
+
 def named(spec: ReferencesSpec, body: str, own: str | None = None) -> list[str]:
     """The article numbers `body` names, in order, without another law's.
 
     ! A reference followed by another instrument's name (`§ 17 InsO` in the AO, `section 5 of
-    the Companies Act`, `artículo 2 de la Ley 36/2011`) is that instrument's. `own`, the
-    document's own abbreviation, keeps `§ 17 InsO` inside the InsO.
+    the Companies Act`, `artículo 2 de la Ley 36/2011`) is that instrument's, and so is one in
+    a sentence naming another instrument (`section 21(1)(b) or (4)(a) of the Housing Act
+    1988`). `own`, the document's own name, keeps `§ 17 InsO` inside the InsO. A chunk that
+    amends another law (`The Housing Act 2004 is amended as follows. In section 213 …`)
+    names no article of its own: Localism Act 2011 s. 184 pointed at its own s. 213.
     """
+    if spec.amending and re.search(spec.amending, body):
+        return []
     out: list[str] = []
     elsewhere = re.compile(spec.elsewhere) if spec.elsewhere else None
     before = re.compile(spec.before) if spec.before else None
+    foreign = _foreign_spans(spec, body, own)
     for pattern in spec.patterns:
         for m in re.finditer(pattern, body):
+            after = body[m.end() : m.end() + _AFTER]
+            mine = bool(spec.this_law) and re.match(spec.this_law, after) is not None
+            if not mine and any(a <= m.start() < b for a, b in foreign):
+                continue
             if before is not None and before.search(body[max(0, m.start() - 12) : m.start()]):
                 continue
-            after = body[m.end() : m.end() + _AFTER]
             if (
                 elsewhere is not None
                 and elsewhere.match(after)
-                and not (own and after.lstrip(" ,").startswith(own))
+                and not (own and own in after[: len(own) + 12])
             ):
                 continue
             span = m.group(1) if m.groups() else m.group(0)

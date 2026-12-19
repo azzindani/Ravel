@@ -78,10 +78,16 @@ pages:
 # How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
 # pointers Vera lists beside a result, resolved in the same document, never guessed.
 references:
+  this_law: '^[^.;]{0,40}\bof this (?:Act|Part|Schedule)\b'
+  amending: '\b(?:is|are) (?:hereby )?amended\b|\bfor [“\"][^”\"]{1,120}[”\"] substitute\b|\b(?:after|before) (?:section|subsection|paragraph|Article|Schedule) [^ ]+ insert\b|\bshall be (?:replaced|inserted|deleted)\b'
+  instrument: '\b(?:[A-Z][A-Za-z’'']+ )+(?:Act|Order|Regulations|Rules|Measure) \d{4}\b'
+  own:
+    column: identifier
+    pattern: '^(.+? (?:Act|Order|Measure) \d{4})'
   patterns:
     - '\b(?:[Ss]ections?|ss?\.)\s+(\d+[A-Z]{0,2}(?:\(\d+[A-Za-z]?\))*(?:\s*(?:,|and|or|to)\s*\d+[A-Z]{0,2}(?:\(\d+[A-Za-z]?\))*)*)'
   number: '(?<![(\d.])\d+[A-Z]{0,2}(?![\d)])'
-  elsewhere: '^\s*(?:\(\d+[A-Za-z]?\)\s*)*(?:\([a-z]+\)\s*)*(?:,\s*)?of\s+(?!this\b)'
+  elsewhere: '^\s*(?:\(\d+[A-Za-z]?\)\s*)*(?:\([a-z]+\)\s*)*(?:,\s*)?of\s+(?!this\b)|^\s*notices?\b'
   article:
     column: article
     pattern: '(\d+[A-Z]{0,2})'

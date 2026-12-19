@@ -774,6 +774,17 @@ class ReferencesSpec(Base):
     """One number in a span; no capturing group (findall)."""
     elsewhere: str = ""
     """Matched at the text after a reference: if it does, the reference is another law's."""
+    amending: str = ""
+    """A chunk this matches amends another law (`is amended as follows`, `wird wie folgt
+    geändert`) and keeps no references: they are the amended law's."""
+    instrument: str = ""
+    """Another instrument named in a sentence (`Housing Act 1988`): the sentence's references
+    are its, unless it is the document's own (`own`)."""
+    this_law: str = ""
+    """Matched at the text after a reference (`de esta ley`, `of this Act`): the law's own,
+    kept even in a sentence that names another instrument."""
+    sentence: str = r"(?<=[.;:])\s+|\n+"
+    """Where one sentence ends, for `instrument`."""
     before: str = ""
     """Searched in the text just before one (`(?:法|令)$`): a language that names the law
     first (`民法第七百九条`). A match is another law's."""
@@ -791,7 +802,15 @@ class ReferencesSpec(Base):
 
     @model_validator(mode="after")
     def _compiles(self) -> Self:
-        for p in [*self.patterns, self.number, self.elsewhere, self.before]:
+        for p in [
+            *self.patterns,
+            self.number,
+            self.elsewhere,
+            self.before,
+            self.amending,
+            self.instrument,
+            self.sentence,
+        ]:
             re.compile(p)
         if re.compile(self.number).groups:
             raise ValueError("references.number must have no capturing group")

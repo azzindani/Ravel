@@ -80,6 +80,12 @@ pages:
 # How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
 # pointers Vera lists beside a result, resolved in the same document, never guessed.
 references:
+  this_law: '^[\d.]*\s*(?:,\s*)?(?:apartado\s+\S+\s+)?de (?:esta|la presente) (?:ley|norma|disposición)'
+  amending: '\bqueda(?:n)? redactad[oa]s?\b|\bse (?:modifica|añade|suprime)n?\b'
+  instrument: '\b(?:Ley(?: Orgánica)?|Real Decreto(?:-ley| Legislativo)?|Decreto|Orden)\s+\d+/\d{4}'
+  own:
+    column: identifier
+    pattern: '^(.+?\d+/\d{4})'
   patterns:
     - '(?i:\bart(?:ículos?|s?\.))\s+(\d+)'
   number: '\d+'

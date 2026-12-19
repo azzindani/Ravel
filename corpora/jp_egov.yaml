@@ -67,6 +67,7 @@ pages:
 # How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
 # pointers Vera lists beside a result, resolved in the same document, never guessed.
 references:
+  amending: '一部を次のように改正する|次のように改める'
   patterns:
     - '第[一二三四五六七八九十百千〇]+条(?:の[一二三四五六七八九十]+)?'
   number: '第[一二三四五六七八九十百千〇]+条(?:の[一二三四五六七八九十]+)?'

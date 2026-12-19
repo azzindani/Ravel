@@ -32,6 +32,14 @@ PGPASSWORD=... uv run ravel db references de_gii \
    One followed by another instrument (`elsewhere`: `§ 17 InsO` in the AO, `section 5 of
    the Companies Act`, `artículo 2 de la Ley 36/2011`) or preceded by one (`before`:
    `民法第七百九条`) is that instrument's and dropped, unless it is the law's own (`own`).
+   Two wider scopes (2026-12-19, after an agent saw Localism Act 2011 s. 184, which amends
+   the Housing Act 2004, point at the Localism Act's own s. 213):
+   - `amending`: a chunk that amends another law (`is amended as follows`, `wird wie folgt
+     geändert`, `queda redactado`) keeps no references at all.
+   - `instrument`: in a sentence that names another instrument (`… under section 21(1)(b)
+     of the Housing Act 1988`), every reference is that instrument's, unless it is the
+     document's own (`own`, by name or by its numbers) or marked as the law's own right
+     after it (`this_law`: `de esta ley`, `of this Act`).
 3. Each number resolves to the **first chunk of that article in the same law** (`document`:
    `doc_id`, or `regulation_number` where the publisher makes each paragraph a document of
    its own, RIS). A number that does not resolve is dropped, never guessed; a chunk's own
@@ -41,24 +49,24 @@ PGPASSWORD=... uv run ravel db references de_gii \
 
 All of it is the corpus file's `references:` block; outside `config_hash`.
 
-## 3. Measured (2026-12-19, `ravel references <id>`)
+## 3. Measured (2026-12-19, `ravel references <id>`, with `amending` and `instrument`)
 
 | corpus | chunks | named | resolved in their law |
 |---|---|---|---|
-| de_gii | 126,041 | 149,388 | 134,034 |
-| at_ris | 173,875 | 226,991 | 192,859 (by `doc_id`: 0; RIS makes each § a document) |
-| no_lovdata | 116,807 | 88,962 | 56,725 |
+| de_gii | 126,041 | 148,735 | 133,813 |
+| at_ris | 173,875 | 226,200 | 192,582 (by `doc_id`: 0; RIS makes each § a document) |
+| no_lovdata | 116,807 | 88,292 | 56,613 |
 | fi_finlex | 47,244 | 30,533 | 23,144 |
-| uk_legislation | 250,244 | 301,899 | 221,506 |
-| ca_laws | 154,094 | 178,552 | 129,159 |
-| hk_elegislation | 93,523 | 87,277 | 74,312 |
-| eu_lex | 290,367 | 211,614 | 131,590 |
-| us_cfr | 275,628 | 239,434 | 210,099 |
-| fr_legi | 787,485 | 485,840 | 335,987 |
-| fr_kali | 216,697 | 97,780 | 32,918 |
-| es_boe | 525,866 | 238,977 | 167,345 |
-| id_reg_markdown | 1,286,238 | 377,300 | 314,155 |
-| jp_egov | 519,066 | 640,437 | 462,286 |
+| uk_legislation | 250,244 | 234,125 | 187,051 |
+| ca_laws | 154,094 | 172,616 | 125,367 |
+| hk_elegislation | 93,523 | 86,303 | 73,569 |
+| eu_lex | 290,367 | 166,784 | 117,687 |
+| us_cfr | 275,628 | 239,331 | 210,017 |
+| fr_legi | 787,485 | 439,095 | 310,980 |
+| fr_kali | 216,697 | 80,038 | 29,324 |
+| es_boe | 525,866 | 152,809 | 123,945 |
+| id_reg_markdown | 1,286,238 | 351,055 | 298,832 |
+| jp_egov | 519,066 | 639,814 | 461,868 |
 | tw_law | 170,329 | 64,569 | 51,248 (as written: 48 named; `numerals: chinese`) |
 
 Not built: fr_jorf, fr_cnil, fr_juri, us_fr (decisions and gazette issues: a reference there

@@ -33,7 +33,11 @@ def test_another_laws_reference_is_dropped_and_the_own_abbreviation_kept() -> No
         ("es_boe", "el artículo 53.4 de esta ley y el artículo 2 de la Ley 36/2011", ["53"]),
         ("jp_egov", "第三十九条の規定により、民法第七百九条", ["第三十九条"]),
         ("tw_law", "依本憲法第四十九條、第 5 條規定，勞動基準法第三十八條", ["49", "5"]),
-        ("eu_lex", "Article 13 and Article 3 of Regulation (EC) No 593/2008", ["13"]),
+        (
+            "eu_lex",
+            "Article 13 of this Regulation and Article 3 of Regulation (EC) No 593/2008",
+            ["13"],
+        ),
         ("id_reg_markdown", "Pasal 5 ayat (2) dan Pasal 9 Undang-Undang", ["5"]),
     ],
 )
@@ -108,3 +112,36 @@ def test_chinese_numerals_read_as_arabic() -> None:
     assert chinese("第四十九條") == "第49條"
     assert chinese("第十條") == "第10條"
     assert chinese("第一百零五條") == "第105條"
+
+
+def test_an_amending_chunk_names_no_article_of_its_own_law() -> None:
+    # ! Localism Act 2011 s. 184 pointed at its own s. 213 (Vera agent run, 2026-12-19).
+    uk = CorpusSpec.find("uk_legislation").references
+    assert uk is not None
+    body = "(1) The Housing Act 2004 is amended as follows. (2) In section 213 for 14 put 30."
+    assert named(uk, body, "Localism Act 2011") == []
+
+
+def test_a_sentence_naming_another_instrument_keeps_its_references_out() -> None:
+    uk = CorpusSpec.find("uk_legislation").references
+    assert uk is not None
+    body = (
+        "(1) No section 21 notice may be given while the house is unlicensed. "
+        "(2) It means a notice under section 21(1)(b) or (4)(a) of the Housing Act 1988. "
+        "(3) The authority acts under section 96."
+    )
+    assert named(uk, body, "Housing Act 2004") == ["96"]
+
+
+def test_the_documents_own_name_is_not_another_instrument() -> None:
+    from enrich.references import is_own
+
+    assert is_own("Housing Act 1988", "the Housing Act 1988")
+    assert not is_own("Housing Act 1988", "the Finance Act 1988")
+    assert is_own("PP 62/2009", "Peraturan Pemerintah Nomor 62 Tahun 2009")
+    es = CorpusSpec.find("es_boe").references
+    assert es is not None
+    body = (
+        "según el artículo 49 de esta ley y el artículo 2 del Real Decreto Legislativo 2/2015"
+    )
+    assert named(es, body, "Real Decreto Legislativo 2/2015") == ["49", "2"]
