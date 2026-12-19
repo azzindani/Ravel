@@ -37,7 +37,15 @@ from typing import Any
 
 from spec.corpus import CurrencySpec
 
-__all__ = ["CurrencyReport", "Edge", "derive", "fetch", "publisher_ids", "read_record"]
+__all__ = [
+    "CurrencyReport",
+    "DocMeta",
+    "Edge",
+    "derive",
+    "fetch",
+    "publisher_ids",
+    "read_record",
+]
 
 
 @dataclass(frozen=True)
@@ -149,15 +157,29 @@ def read_record(spec: CurrencySpec, body: bytes) -> list[Edge]:
     return edges
 
 
+@dataclass(frozen=True)
+class DocMeta:
+    """What `doc_relations` requires of an edge's target: the document's own citation and
+    the chunk the edge is anchored to (its first: the record is about the whole law)."""
+
+    type: str
+    number: str
+    year: int
+    chunk_id: str
+
+
 def derive(
     spec: CurrencySpec,
     docs: dict[str, str],
     cache: Path,
+    meta: dict[str, DocMeta] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], CurrencyReport]:
     """`relations.parquet` and `doc_status.parquet` rows from the cached records.
 
-    `docs` is `doc_id → publisher id`. A later act is resolved to a document when exactly
-    one document carries its id; the status counts every edge, resolved or not.
+    `docs` is `doc_id → publisher id`; `meta` the target's citation and anchor chunk, which
+    `doc_relations` holds NOT NULL (a document without one gets status but no edge row).
+    A later act is resolved to a document when exactly one document carries its id; the
+    status counts every edge, resolved or not.
     """
     by_pid: dict[str, list[str]] = {}
     for doc_id, pid in docs.items():
@@ -187,24 +209,27 @@ def derive(
                 report.unresolved_actors.add(e.actor)
                 continue
             report.resolved += 1
+            target = (meta or {}).get(doc_id)
             # A whole repeal names a revoker; a partial one or an amendment, an amender.
             named = revoked_by if e.kind == "revokes" and not e.partial else amended_by
             if actor_doc not in named:
                 named.append(actor_doc)
+            if target is None:
+                continue
             relations.append(
                 {
                     "source_doc_id": actor_doc,
                     "relation": e.kind,
                     "target_text": pid,
-                    "target_type": None,
-                    "target_number": None,
-                    "target_year": None,
+                    "target_type": target.type,
+                    "target_number": target.number,
+                    "target_year": target.year,
                     "target_doc_id": doc_id,
                     "resolution": "resolved",
                     "confidence": 1.0,
                     "partial": e.partial,
                     "mentions": 1,
-                    "evidence_chunk_id": None,
+                    "evidence_chunk_id": target.chunk_id,
                     "quote": e.quote,
                 }
             )

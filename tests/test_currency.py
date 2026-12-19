@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from enrich.currency import derive, fetch, publisher_ids, read_record
+from enrich.currency import DocMeta, derive, fetch, publisher_ids, read_record
+from load.plan import RELATION_COLUMNS
 from spec.corpus import CorpusSpec, CurrencySpec
 
 SPEC = CurrencySpec(
@@ -62,7 +63,11 @@ def test_status_names_only_repealers_in_the_corpus(tmp_path: Path) -> None:
         _record(("BOE-A-2015-11430", "SE DEROGA", "los arts. 3 y 4, por RDL 2/2015"))
     )
     docs = {"et95": "BOE-A-1995-7730", "et15": "BOE-A-2015-11430", "p": "BOE-A-2000-1"}
-    relations, status, report = derive(SPEC, docs, tmp_path)
+    meta = {d: DocMeta("Ley", "1/2000", 2000, f"{d}-0") for d in docs}
+    relations, status, report = derive(SPEC, docs, tmp_path, meta)
+    # `doc_relations` holds every column but target_doc_id NOT NULL (load fails otherwise).
+    required = set(RELATION_COLUMNS) - {"target_doc_id"}
+    assert all(r[c] is not None for r in relations for c in required)
     by_doc = {s["doc_id"]: s for s in status}
     assert by_doc["et95"] == {
         "doc_id": "et95",

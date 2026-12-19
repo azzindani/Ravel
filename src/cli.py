@@ -1356,7 +1356,7 @@ def currency_cmd(
     import pyarrow.parquet as pq
 
     from bundle import write_doc_status, write_relations
-    from enrich.currency import derive, fetch, publisher_ids
+    from enrich.currency import DocMeta, derive, fetch, publisher_ids
 
     spec = CorpusSpec.find(corpus_id)
     if spec.currency is None:
@@ -1365,9 +1365,30 @@ def currency_cmd(
     target = out_dir or bundle.parent.parent / "currency" / spec.id
     cache = target / "records"
     docs: dict[str, str] = {}
+    meta: dict[str, DocMeta] = {}
+    first: dict[str, int] = {}
+    columns = [
+        "id",
+        "doc_id",
+        "seq",
+        "source_url",
+        "regulation_type",
+        "regulation_number",
+        "year",
+    ]
     for part in sorted((bundle / "chunks").glob("*.parquet")):
-        for row in pq.read_table(part, columns=["doc_id", "source_url"]).to_pylist():
-            docs.setdefault(row["doc_id"], row["source_url"] or "")
+        for row in pq.read_table(part, columns=columns).to_pylist():
+            doc = row["doc_id"]
+            docs.setdefault(doc, row["source_url"] or "")
+            seq = row["seq"] if row["seq"] is not None else 1 << 30
+            if doc not in first or seq < first[doc]:
+                first[doc] = seq
+                meta[doc] = DocMeta(
+                    str(row["regulation_type"] or ""),
+                    str(row["regulation_number"] or ""),
+                    int(row["year"] or 0),
+                    row["id"],
+                )
     ids = publisher_ids(spec.currency, docs.items())
     out.print(f"{len(docs):,} documents · {len(ids):,} with a publisher id")
     if fetch_records:
@@ -1383,7 +1404,7 @@ def currency_cmd(
         out.print(f"fetched {got:,} records · {len(failed):,} failed")
         if failed:
             err.print(f"[yellow]failed, re-run to retry: {failed[:10]}[/yellow]")
-    relations, status, report = derive(spec.currency, ids, cache)
+    relations, status, report = derive(spec.currency, ids, cache, meta)
     target.mkdir(parents=True, exist_ok=True)
     write_relations(target / "relations.parquet", relations)
     write_doc_status(target / "doc_status.parquet", status)
