@@ -57,3 +57,11 @@ references:
   article:
     column: article
     pattern: '(\d+\.\d+[a-z]?)'
+changes:
+  # The Federal Register's final rules after each part's edition (CHANGES.md): an agent read
+  # 29 CFR 531.56(f) as in force, which 89 FR 101884 had removed (2026-12-19).
+  source: us_fr
+  unit: regulation_number
+  names: '^(?P<title>\d+)\s+CFR\s+Parts?\s+(?P<parts>[^\n;]+)$'
+  key: '{title} CFR Part {part}'
+  counts: '(?:interim )?final rule'

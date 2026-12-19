@@ -817,6 +817,53 @@ class ReferencesSpec(Base):
         return self
 
 
+class ChangesSpec(Base):
+    """Later documents of another corpus that changed this one's parts (`CHANGES.md`).
+
+    ! A label, ✗ ranking, and ✗ the change itself: Vera tells the reader that a later rule
+    changed the part a result is from, and names it. Outside `config_hash`: no chunk depends
+    on it. A part is this corpus's `regulation_number` (`29 CFR Part 531`).
+    """
+
+    source: str
+    """The corpus whose documents record the changes (`us_fr`)."""
+    unit: Literal["regulation_number", "doc_id"] = "regulation_number"
+    """What one change document is in the source: the Federal Register's `FR Doc.` number,
+    ✗ its `doc_id`, which is a whole daily issue."""
+    head_chars: int = Field(default=1500, ge=200, le=20000)
+    """How much of a change document's first chunk is read for `names` and `action`."""
+    names: str
+    """A part the change document names: named groups fill `key` (`(?P<title>\\d+) CFR
+    Parts? (?P<parts>[^\\n;]+)`); `parts` is a span of `number`s."""
+    number: str = r"\d+[a-z]?"
+    """One part in the `parts` span; no capturing group (findall)."""
+    key: str
+    """The target part, from `names`'s groups and `{part}` (`{title} CFR Part {part}`)."""
+    action: str = r"ACTION:\s*([^\n]+)"
+    """Where the document says what it does: group 1 is the action."""
+    counts: str
+    """Matched at the action's start: the actions that change a part (`(?:interim )?final
+    rule`). A proposed rule or a notice changes nothing."""
+
+    @model_validator(mode="after")
+    def _compiles(self) -> Self:
+        names = re.compile(self.names)
+        for p in [self.number, self.action, self.counts]:
+            re.compile(p)
+        if re.compile(self.number).groups:
+            raise ValueError("changes.number must have no capturing group")
+        if "parts" not in names.groupindex:
+            raise ValueError("changes.names needs a group named `parts`")
+        fields = {*names.groupindex, "part"} - {"parts"}
+        try:
+            self.key.format(**{f: "x" for f in fields})
+        except KeyError as exc:
+            raise ValueError(
+                f"changes.key names {exc}, which `names` does not capture"
+            ) from exc
+        return self
+
+
 class PageField(Base):
     """One field of a page template, read from a document's own column."""
 
@@ -921,6 +968,7 @@ class CorpusSpec(Base):
     currency: CurrencySpec | None = Field(default=None, exclude_if=lambda v: v is None)
     pages: PagesSpec | None = Field(default=None, exclude_if=lambda v: v is None)
     references: ReferencesSpec | None = Field(default=None, exclude_if=lambda v: v is None)
+    changes: ChangesSpec | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _fetch_is_provenance(self) -> Self:

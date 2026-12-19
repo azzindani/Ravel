@@ -1540,6 +1540,69 @@ def references_cmd(
     out.print(f"{target / 'chunk_refs.parquet'}")
 
 
+@app.command(name="changes")
+def changes_cmd(
+    corpus_id: CorpusArg,
+    bundle: Annotated[
+        Path,
+        typer.Option("--bundle", exists=True, file_okay=False, help="The corpus's bundle."),
+    ],
+    source_bundle: Annotated[
+        Path | None,
+        typer.Option(
+            "--source-bundle",
+            help="The bundle of `changes.source` (default: beside --bundle).",
+        ),
+    ] = None,
+    out_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="Where later_changes.parquet goes (default: <bundle>/../../changes/<id>).",
+        ),
+    ] = None,
+) -> None:
+    """Which later documents of another corpus changed each part (`changes:`, `CHANGES.md`).
+
+    Keeps only changes dated after the part's own text; writes `later_changes.parquet`.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from enrich.changes import later_changes
+
+    spec = CorpusSpec.find(corpus_id)
+    if spec.changes is None:
+        err.print(f"[red]{corpus_id}: no changes: in its corpus file[/red]")
+        raise typer.Exit(1)
+    src = source_bundle or bundle.parent / spec.changes.source
+    if not (src / "chunks").is_dir():
+        err.print(f"[red]{src}: no chunks/ (the bundle of {spec.changes.source})[/red]")
+        raise typer.Exit(1)
+
+    def rows(where: Path, columns: list[str]) -> Iterator[dict[str, Any]]:
+        for part in sorted((where / "chunks").glob("*.parquet")):
+            yield from pq.read_table(part, columns=columns).to_pylist()
+
+    unit = spec.changes.unit
+    found, report = later_changes(
+        spec.changes,
+        rows(src, ["id", "seq", "body", "identifier", "effective_date", "about", unit]),
+        rows(bundle, ["regulation_number", "effective_date"]),
+    )
+    out.print(
+        f"{report.documents:,} {spec.changes.source} documents · {report.counted:,} change "
+        f"one · {report.named:,} parts named · {report.kept:,} later than the part's text, "
+        f"on {report.parts:,} parts"
+    )
+    target = out_dir or bundle.parent.parent / "changes" / spec.id
+    target.mkdir(parents=True, exist_ok=True)
+    cols = ["key", "date", "citation", "title", "action", "source_id"]
+    table = pa.table({c: [getattr(f, c) for f in found] for c in cols})
+    pq.write_table(table, str(target / "later_changes.parquet"), compression="zstd")
+    out.print(f"{target / 'later_changes.parquet'}")
+
+
 @app.command(name="signals")
 def signals_cmd(
     corpus_id: CorpusArg,
@@ -3615,6 +3678,33 @@ def db_references(
         err.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from exc
     out.print(f"{corpus_id}: chunk_refs {removed:,} → {loaded:,}")
+
+
+@db_app.command("changes")
+def db_changes(
+    corpus_id: CorpusArg,
+    parquet: Annotated[
+        Path, typer.Option("--from", exists=True, dir_okay=False, help="later_changes.parquet")
+    ],
+    dsn: Annotated[
+        str,
+        typer.Option(
+            "--dsn", envvar="DATABASE_URL", help="The database. Falls back to $DATABASE_URL."
+        ),
+    ] = "",
+) -> None:
+    """Replace a loaded corpus's `later_changes`, nothing else (`load/changes.py`)."""
+    from load.changes import load_changes
+
+    if not dsn:
+        err.print("[red]no database: pass --dsn or set DATABASE_URL[/red]")
+        raise typer.Exit(2)
+    try:
+        removed, loaded = load_changes(parquet, dsn, CorpusSpec.find(corpus_id).id)
+    except ValueError as exc:
+        err.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    out.print(f"{corpus_id}: later_changes {removed:,} → {loaded:,}")
 
 
 @db_app.command("apply")

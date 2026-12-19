@@ -46,6 +46,7 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`CURRENCY.md`](pipeline/CURRENCY.md) | repeals and amendments from the publisher's own record (BOE); same sidecars |
 | [`PAGES.md`](pipeline/PAGES.md) | the publisher's own page for each document, checked on a sample: the link in an answer |
 | [`REFERENCES.md`](pipeline/REFERENCES.md) | which articles of its own law each chunk names: pointers beside a result |
+| [`CHANGES.md`](pipeline/CHANGES.md) | which later rules of another corpus changed each part: the CFR's Federal Register record |
 | [`EMBEDDING.md`](pipeline/EMBEDDING.md) | pluggable embedders, the manifest, consistency |
 | [`EMBED_VERIFICATION.md`](pipeline/EMBED_VERIFICATION.md) | how embedding was tested: reference checks, speed, vLLM |
 | [`EXECUTION.md`](pipeline/EXECUTION.md) | ledger, checkpoints, resume, portability |
