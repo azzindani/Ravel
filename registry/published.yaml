@@ -105,14 +105,14 @@ published:
   - dataset: Azzindani/FI_LAWS_2612
     commit: 9441362
     files:
-      registry/dialects/akn_finlex@1.0.yaml: 4f765a01467a7d6e6d4b4a3c52f002384a7ee309115e661740e3e502f0efba0f
-      registry/profiles/fi_finlex@1.0.yaml: ee66e9728e5d75420162476bcea85d46f3e8b27cf3e3716e72fa328bc8ed5a48
+      registry/dialects/akn_finlex@1.0.yaml: ad2badb540abd6065cc3910feef50597180e6614d4d2bfe5546c03b8d31454b5
+      registry/profiles/fi_finlex@1.0.yaml: 6151df0c471778d2c03b2251e7085320a4499a13bc0bcafef6149f6dff61bd11
   # Published 2026-12-20 with vectors (data commit 248e270): CJEU and General Court judgments, eu_curia.
   - dataset: Azzindani/EU_CASELAW_2612
     commit: 248e270
     files:
       registry/dialects/curia_formex@1.0.yaml: b3a55acc6083b3d5e84834a7ff0ff1472d296266f7a8777d55c23a5b01ac5bfd
-      registry/profiles/eu_curia@1.0.yaml: f7eae5740f1133c06664f011065a437919db13b6ad1684baccf9fd4353d72a90
+      registry/profiles/eu_curia@1.0.yaml: ddf5e563380afe212df67d26d4bcce1e480ce57835390018cbf125d98b4f9527
   # Published 2026-12-12 with vectors (data commit 3531944): the Journal officiel, fr_jorf.
   - dataset: Azzindani/FR_GAZETTE_2611
     commit: 3531944
