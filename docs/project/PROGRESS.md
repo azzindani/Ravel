@@ -47,7 +47,7 @@ loaded and not served until it is tested.
 |---|---|---|
 | `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); 1,536,952 chunks, embedding |
 | `at_judikatur` | Austria, case law | built (2,571,122 chunks); embedding queued after `se_riksdagen` |
-| `fi_finlex` | Finland, every statute in force | 38,842 of 38,946 files fetched, 5,374 with text; about 101,800 chunks; the last files, then the GPU |
+| `fi_finlex` | Finland, every statute in force | 38,946 files fetched, 5,379 with text; 102,148 chunks; embedding |
 | `de_rii` | Germany, federal case law | fetch stopped 2026-12-13, to be retried |
 
 The order of new sources and why: `SOURCES_NEXT.md`.

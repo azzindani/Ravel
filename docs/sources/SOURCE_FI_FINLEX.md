@@ -38,7 +38,7 @@ them in the built bundle (2026-12-06), ✗ by any count: 47,244 chunks looked li
 list costs about an hour (3,184 pages), so a rerun for a few files takes as long.
 2026-12-25, every statute in force: 38,946 listed, 38,842 on the first run and 104 refused
 (`429`). The index took five hours, so the snapshot is dated (`edition`) and its pages are kept;
-a refusal is now waited out as long as its `Retry-After` asks.
+a refusal is now waited out as long as its `Retry-After` asks. The 104 came on a rerun, none refused (2026-12-26).
 2026-12-05/06: 31,833 on the first run, the last 4 (`2006/17`, `170`, `171`, `172`) after a
 `429`, on a rerun.
 
@@ -79,6 +79,10 @@ consolidated text), 0 failed, 498 chunks. Of statutes with text (`--grep
 and 805 chunks, 100% with an identifier, none over 4,096 tokens, no unknown element.
 
 ## 6. Build
+
+2026-12-26, every statute in force (`fi_finlex@1.1`): 5,379 documents with text, 33,567 without, 0 failed; **102,148 chunks**, 28.3M tokens,
+every one with a citation, `regulation_type` 100%, `enacting_body` 99.8%; 78 citations stand over several places. Read back by name:
+55/2001, 39/1889, 434/2003, 38/1978, 624/2006, 731/1999. Dataset `FI_STATUTES_2612`, beside the older `FI_LAWS_2612`.
 
 2026-12-06, the never-amended statutes only (§2): 3,927 documents, 47,244 chunks, 27,910
 empty, 0 failed; loaded in Vera `std` (24 clusters) and replaced when the full corpus is
