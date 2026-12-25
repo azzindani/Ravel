@@ -139,6 +139,21 @@ def test_a_manual_section_is_cited_and_names_its_manual(tmp_path: Path) -> None:
     [
         "\n",
         "<p>Page archived as content is out of date</p>\n",
+        "<p>This page has been archived.</p>",
+        "<p>(This\xa0content has been withheld because of exemptions in the Freedom of "
+        "Information Act 2000)</p>\n\n<p>\xa0</p>\n",
+        "<p>This guidance has been removed following a review of its content revealed it is "
+        "now obsolete.</p>",
+        "<p>Archived 22/11/2017 as obsolete</p>",
+        '<p class="call-to-action">Some content of this manual is being considered for '
+        "archiving. Please email us to let us know as soon as possible.</p>"
+        "<p>This page is now obsolete</p>",
+        "<p>Text to be added later.</p>",
+        '<p class="call-to-action">Some content of this manual is being considered for '
+        "archiving.</p>",
+        "<p>Page archived. Guidance now in the Investment Funds Manual.</p>",
+        "<p>This content has been moved to VATSC02110.</p>",
+        "<p>This manual has been withdrawn temporarily to enable a major update.</p>",
         "<p>(This content has been withheld because of exemptions in the Freedom of "
         "Information Act 2000)</p>\n",
     ],
@@ -154,6 +169,25 @@ def test_a_section_withheld_in_part_stays(tmp_path: Path) -> None:
         "in the Freedom of Information Act 2000)</p>"
     )
     assert len(_chunks(tmp_path / "s.json", _section(body), "uk_hmrc@1.0")[1]) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<p class="call-to-action">Some content of this manual is being considered for '
+        "archiving.</p><p>Keep a record of all penalties collected.</p>",
+        "<p>Archived accounts are records for six years.</p>",
+    ],
+)
+def test_short_guidance_that_speaks_of_archives_stays(tmp_path: Path, body: str) -> None:
+    assert len(_chunks(tmp_path / "s.json", _section(body), "uk_hmrc@1.0")[1]) == 1
+
+
+def test_guidance_standing_under_a_notice_stays(tmp_path: Path) -> None:
+    text = "The return is due by 31 January. " * 12
+    body = _section(f"<p>Page archived.</p><p>{text}</p>")
+    chunks = _chunks(tmp_path / "s.json", body, "uk_hmrc@1.0")[1]
+    assert len(chunks) == 1 and "31 January" in chunks[0].body
 
 
 def test_a_json_export_is_cut_into_a_file_per_record(tmp_path: Path) -> None:

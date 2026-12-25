@@ -51,7 +51,7 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 |---|---|---|
 | `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); 1,536,952 chunks, embedding |
 | `at_judikatur` | Austria, case law | built (2,571,122 chunks); embedding queued after `se_riksdagen` |
-| `uk_hmrc` | United Kingdom, HMRC's tax manuals | fetching, 86,130 sections |
+| `uk_hmrc` | United Kingdom, HMRC's tax manuals | fetched and chunked, 70,802 chunks from 62,216 sections; embedding waits for the GPU |
 | `fi_finlex` | Finland, every statute in force | fetching, to replace the never-amended set |
 | `de_rii` | Germany, federal case law | fetch stopped 2026-12-13, to be retried |
 

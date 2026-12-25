@@ -25,9 +25,12 @@ document:
   blank_lines: false
   # HMRC's note to its staff that a manual may be archived, above the text.
   drop: ['details/body/div/p[@class="call-to-action"]', 'details/body/div/div[@class="call-to-action"]']
-  # ! A section whose whole text is a notice that there is none.
+  # ! A section whose whole text is a notice that there is none: withheld (once or more), or
+  # archived, moved or withdrawn with a line on where to look; one page in five. ! At most 300
+  # characters after the notice: guidance standing under one is guidance. ! Not the banner that
+  # a manual is being considered for archiving: `drop` takes it, and the guidance below it holds.
   exclude:
-    details/body: '(?s)\s*\(?\s*(?:(?:This|The) (?:content|text|page|section|guidance)[^.]{0,60} withheld because of exemptions in the Freedom of Information Act(?: 2000)?|Page archived[^.]*)\.?\s*\)?\.?\s*'
+    details/body: '(?si)\s*(?:some\s+content\s+of\s+this\s+manual\s+is\s+being\s+considered\s+for\s+archiving\..{0,160}?as\s+soon\s+as\s+possible\.\s*)?(?:(?:\(?\s*(?:This|The)\s+(?:content|text|page|section|guidance)[^.]{0,60}\s+withheld\s+because\s+of\s+exemptions\s+in\s+the\s+Freedom\s+of\s+Information\s+Act(?:\s+2000)?\.?\s*\)?\.?\s*)+|[^\w(]*(?:(?:(?:this|the)\s+)?(?:page|section|guidance|content|manual)(?:\s+content)?\s+(?:(?:has|is|now|been|being)\s+)*(?:archived?|(?:re)?moved|withdrawn|replaced|no\s+longer\s+(?:relevant|applicable|in\s+use|extant)|obsolete)|(?:this\s+is\s+)?the\s+archival\s+message|the\s+DM\s+guidance\s+team\s+are\s+continuing\s+work\s+on\s+this|text\s+to\s+be\s+added\s+later|page\s+to\s+be\s+removed|the\s+content\s+on\s+this\s+page\s+has\s+been\s+classed\s+as\s+out\s+of\s+date|previous\s+versions\s+of\s+this\s+page\s+contained\s+guidance\s+for\s+HMRC\s+staff|archived(?=\s*(?:$|[-–.,]|as\b|page\b|now\b|no\b|\d)))\b.{0,300})'
   # A contents page: a title over the list of its sections, each a file of its own.
   empty_when_bare: [details/body]
 

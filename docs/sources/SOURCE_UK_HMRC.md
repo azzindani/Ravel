@@ -26,8 +26,12 @@ to test its publishing system (77 sections) is skipped.
 ## 3. Extract (`xml`, dialect `hmrc_manual`)
 
 - **A section is one chunk**: it is short and has a reference of its own.
-- **Left out**: contents pages, `Page archived as content is out of date`, and sections whose
-  whole text is withheld under the Freedom of Information Act. One withheld in part stays.
+- **Left out**: contents pages, and sections whose whole text is a notice that there is none:
+  archived, moved, withdrawn or replaced (some forty wordings, with at most 300 characters on
+  where to look), or withheld under the Freedom of Information Act. 23,914 of 86,130 files.
+  One withheld in part stays, and so does guidance standing under a notice.
+- The banner `Some content of this manual is being considered for archiving` is taken off the
+  2,754 debt-management sections that carry it; their guidance holds and stays.
 - A section names its manual only by address, and many a title is `Introduction` without it:
   the heading is composed of both (`capital-gains—Introduction`).
 
