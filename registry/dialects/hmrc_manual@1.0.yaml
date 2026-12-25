@@ -1,0 +1,73 @@
+id: hmrc_manual
+version: "1.0"
+title: A section of an HMRC internal manual (GOV.UK content API, JSON with the text as HTML)
+description: >
+  One section per file (docs/sources/SOURCE_UK_HMRC.md): a JSON object read as elements,
+  whose `details/section_id` is the reference it is cited by (`CG64200`) and whose
+  `details/body` holds the text as HTML. Read by the `xml` extractor; an element not named
+  here is still read for its text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^json$'}
+  top: details/body
+  ignore: [analytics_identifier, base_path, content_id, description, details, document_type,
+           first_published_at, links, locale, phase, public_updated_at, publishing_app,
+           publishing_request_id, publishing_scheduled_at, rendering_app,
+           scheduled_publishing_delay_seconds, schema_name, title, updated_at, withdrawn_notice]
+  date: ['public_updated_at~^(?P<value>\d{4}-\d{2}-\d{2})']
+  dated_unit: section
+  # `capital-gains—Private residence relief: introduction: scheme of relief`. ! The section
+  # names its manual only by address, and many a title is `Introduction` without it.
+  compose:
+    - 'details/manual/base_path~^/hmrc-internal-manuals/(?P<value>.+?)(?:-manual)?$'
+    - title
+  embedded_html: [details/body]
+  blank_lines: false
+  # HMRC's note to its staff that a manual may be archived, above the text.
+  drop: ['details/body/div/p[@class="call-to-action"]', 'details/body/div/div[@class="call-to-action"]']
+  # ! A section whose whole text is a notice that there is none.
+  exclude:
+    details/body: '(?s)\s*\(?\s*(?:(?:This|The) (?:content|text|page|section|guidance)[^.]{0,60} withheld because of exemptions in the Freedom of Information Act(?: 2000)?|Page archived[^.]*)\.?\s*\)?\.?\s*'
+  # A contents page: a title over the list of its sections, each a file of its own.
+  empty_when_bare: [details/body]
+
+units:
+  tags:
+    body: section
+  attrs:
+    section:
+      number: ['/details/section_id']
+
+headings:
+  section: {first: []}
+  default: {path: ['.']}
+
+labels:
+  section:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [script, style, head, hr]
+graphics: [img, svg]
+leaves: [p, h1, h2, h3, h4, h5, h6]
+containers:
+  div: ""
+  section: ""
+  article: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+  dl: ""
+  dt: ""
+  dd: ""
+  pre: ""
+  address: ""
+inline: [a, b, i, u, s, em, strong, span, sup, sub, br, abbr, small, font, cite, q, code, ins, del]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: html}

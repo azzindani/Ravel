@@ -69,6 +69,8 @@ class Wanted:
     size: int | None = None
     group: str = ""
     """What the file belongs to (`title-2`), for the report."""
+    page: str = ""
+    """The page it is cited at, when `url` answers data (`fetch.item_page`)."""
 
 
 @dataclass
@@ -510,7 +512,13 @@ class Fetcher:
             path = spec.item_path.format(
                 id=ident, edition=edition or "current", **fields[ident]
             )
-            wanted.append(Wanted(path=path, url=url, group=ident))
+            page = ""
+            if spec.item_page is not None:
+                page = spec.item_page.format(
+                    id=urllib.parse.quote(ident, safe="/"), edition=edition, **quoted
+                )
+                self._relative(page)  # under the provenance root, or refused
+            wanted.append(Wanted(path=path, url=url, group=ident, page=page))
         return wanted, {"listing": f"{len(wanted):,} documents"}
 
     def _json_rows(self, listing: str, edition_dir: str) -> Iterator[Any]:
@@ -796,7 +804,12 @@ class Fetcher:
 
     def _members(self, path: Path) -> Iterator[tuple[str, int, IO[bytes]]]:
         """`(name, size, stream)` of every regular file in a tar or zip archive. A stream
-        is valid until the next member is asked for."""
+        is valid until the next member is asked for. A `.json` file the publisher serves
+        whole (one export of a collection) is its own only member."""
+        if path.suffix.lower() == ".json":
+            with open(path, "rb") as plain:
+                yield path.name, path.stat().st_size, plain
+            return
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as zipped:
                 for info in zipped.infolist():
@@ -866,20 +879,17 @@ class Fetcher:
                 continue
             written: dict[str, str] = {}
             entries: list[dict[str, Any]] = []
-            for _, element in ET.iterparse(self.root / member, events=("end",)):
-                if element.tag != spec.element:
-                    continue
-                text = {k: _child_text(element, k) for k in (*spec.where, spec.url)}
+            suffix = Path(member).suffix.lower()
+            for text, serialise in self._records(self.root / member):
                 if all(text[k] == v for k, v in spec.where.items()):
                     url = text[spec.url] or ""
                     match = pattern.search(url)
                     if match is None:
                         raise ValueError(f"{member}: record URL {url!r} ✗ matches {spec.id}")
-                    relative = f"{folder}/{match['id']}.xml"
+                    relative = f"{folder}/{match['id']}{suffix}"
                     if relative in written:
                         raise ValueError(f"{member}: two records are {match['id']}")
-                    body = ET.tostring(element, encoding="unicode")
-                    data = f'<?xml version="1.0" encoding="utf-8"?>{NL}{body}{NL}'.encode()
+                    data = serialise()
                     target = self.root / relative
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
@@ -894,7 +904,6 @@ class Fetcher:
                             "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
                         }
                     )
-                element.clear()
             if not written:
                 raise ValueError(f"{member}: no {spec.element} record passes {spec.where}")
             with open(self.manifest_path, "a", encoding="utf-8", newline=NL) as manifest:
@@ -909,6 +918,37 @@ class Fetcher:
         if cited:  # ✗ on a rerun: the url map was written when the members were split
             self._cite(cited)
         return sorted(listed)
+
+    def _records(
+        self, member: Path
+    ) -> Iterator[tuple[dict[str, str | None], Callable[[], bytes]]]:
+        """Each record of a member: the values `fetch.records` reads, and its bytes as a file
+        of its own (asked for before the next record)."""
+        spec = self.spec.records
+        assert spec is not None
+        names = (*spec.where, spec.url)
+        if member.suffix.lower() == ".json":
+            held: Any = json.loads(member.read_text(encoding="utf-8"))
+            for record in held if spec.element == "." else _dotted(held, spec.element):
+                text = json.dumps(record, ensure_ascii=False, indent=1) + NL
+                yield (
+                    {
+                        k: None if k not in record else str(record[k] or "").strip()
+                        for k in names
+                    },
+                    text.encode,
+                )
+            return
+        for _, element in ET.iterparse(member, events=("end",)):
+            if element.tag != spec.element:
+                continue
+
+            def serialise(e: ET.Element = element) -> bytes:
+                body = ET.tostring(e, encoding="unicode")
+                return f'<?xml version="1.0" encoding="utf-8"?>{NL}{body}{NL}'.encode()
+
+            yield {k: _child_text(element, k) for k in names}, serialise
+            element.clear()
 
     def _unpack(self, item: Wanted) -> list[str]:
         """The archive's wanted members, unpacked beside it into a folder of its name.
@@ -1026,7 +1066,7 @@ class Fetcher:
         )
         cited = self.spec.kind in ("listing", "json_api")
         if cited and not archived and report.complete and not dry_run:
-            self._cite({w.path: w.url for w in wanted})
+            self._cite({w.path: w.page or w.url for w in wanted})
         if archived and report.complete and not dry_run and self.spec.index:
             folders = [(w, self._unpack(w)) for w in wanted]
             report.unpacked = sum(len(m) for _, m in folders)

@@ -1,0 +1,59 @@
+id: uk_hmrc
+version: "1.0"
+title: HMRC's internal manuals (GOV.UK)
+description: >
+  Sections of HM Revenue and Customs' manuals, read by the `xml` extractor in the
+  `hmrc_manual` dialect and chunked by `markup` (docs/sources/SOURCE_UK_HMRC.md). Each section
+  is a chunk, cited as British tax practice cites it: `HMRC CG64200`.
+
+match:
+  mime: [application/json, text/plain]
+  content: ['"hmrc_manual_section"', '"section_id"', '/hmrc-internal-manuals/']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [hmrc_manual@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: section, level: 1, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: section
+    facts:
+      # Guidance on the law, ✗ the law: an answer cites both.
+      regulation_type: "HMRC manual"
+      regulation_number: "{section.number}"
+      about: "{section.name}"
+      enacting_body: "HM Revenue and Customs"
+      year: "{section.year}"
+      # The day the section was last changed.
+      effective_date: "{section.date}"
+    identifier:
+      section: "HMRC {section.number}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per section; a longer one splits into `part n of m`. The budget is
+    # the standard's, in the embedder's own tokens (docs/pipeline/STANDARD.md §2); a profile
+    # states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001

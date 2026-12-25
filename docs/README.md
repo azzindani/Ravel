@@ -78,6 +78,8 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`SOURCE_SE_SFS.md`](sources/SOURCE_SE_SFS.md) | `se_sfs`: Sweden's statutes and ordinances in force, Riksdagen open data, repealed ones and scans left out | building |
 | [`SOURCE_US_CONSTITUTION.md`](sources/SOURCE_US_CONSTITUTION.md) | `us_constitution`: the Constitution and its amendments, the National Archives' pages | building |
 | [`SOURCE_EU_TREATIES.md`](sources/SOURCE_EU_TREATIES.md) | `eu_treaties`: TEU, TFEU, protocols and Charter, Formex via the Cellar | building |
+| [`SOURCE_FR_BOFIP.md`](sources/SOURCE_FR_BOFIP.md) | `fr_bofip`: France's official tax commentary, one JSON export, withdrawn pages left out | building |
+| [`SOURCE_UK_HMRC.md`](sources/SOURCE_UK_HMRC.md) | `uk_hmrc`: HMRC's internal manuals, GOV.UK content API | fetching |
 | [`SOURCE_HK_ELEGISLATION.md`](sources/SOURCE_HK_ELEGISLATION.md) | `hk_elegislation`: Hong Kong's legislation in force, in English, e-Legislation HKLM XML in four ZIPs | `HK_LAWS_2612` |
 | [`SOURCE_UK_LEGISLATION.md`](sources/SOURCE_UK_LEGISLATION.md) | `uk_legislation`: UK Public General Acts, revised, legislation.gov.uk API at `Crawl-delay: 5` | `UK_LAWS_2612` |
 | [`SOURCE_ID_REG_MARKDOWN.md`](sources/SOURCE_ID_REG_MARKDOWN.md) | `id_reg_markdown`: Indonesian regulations, Markdown | `ID_REG_RAG_2611` |

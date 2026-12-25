@@ -48,6 +48,10 @@ class ByAttribute(_Base):
     `<norm>`s whose depth is the length of `metadaten/gliederungseinheit/gliederungskennzahl`
     (`010` > `010010`). With `match: regex` the `values` keys are patterns, tried in order and
     matched in full (`'^\\d{6}$': heading2`).
+
+    `attr: '#element'` reads the element itself, its tag, a space and its text (`h2 A. Champ`,
+    `p 10`): a page that prints its headings at several levels and its paragraph numbers in
+    a `<p>` of their own names each by both.
     """
 
     tag: str = Field(description="regex every such element's tag matches, e.g. '^DIV\\d+$'")
@@ -85,6 +89,9 @@ class ByAttribute(_Base):
         if self.path:
             found = element.find(self.path)
             value = "".join(found.itertext()).strip() if found is not None else ""
+        elif self.attr == "#element":
+            text = "".join(element.itertext()).strip()
+            value = f"{element.tag} {text}" if text else ""
         else:
             value = element.get(self.attr, "")
         if not value:
@@ -274,6 +281,9 @@ class Document(_Base):
     #: sections were cited without it (`SFS 1962:700 1 §`, 160 of 2,126 blocks, 2026-12-25).
     #: ! Left out of the dump while `true`.
     blank_lines: bool = Field(default=True, exclude_if=lambda v: v)
+    #: The embedded HTML prints each quote of an attribute twice (`<td colspan=""2"">`), the
+    #: escape of the CSV it passed through: read as one. France's BOFiP export (2026-12-25).
+    doubled_quotes: bool = Field(default=False, exclude_if=lambda v: not v)
 
     @field_validator("in_force", "exclude")
     @classmethod

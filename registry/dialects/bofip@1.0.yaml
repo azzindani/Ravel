@@ -1,0 +1,92 @@
+id: bofip
+version: "1.0"
+title: BOFiP-Impôts, France's official tax commentary (open data, JSON with the text as HTML)
+description: >
+  One publication per file, as the Ministry of the Economy's open data exports it
+  (docs/sources/SOURCE_FR_BOFIP.md): a JSON object read as elements, whose
+  `identifiant_juridique` is the reference it is cited by (`BOI-IS-BASE-35`), and whose
+  `contenu_html` holds the text. The HTML is flat: `<h1>` to `<h6>` its headings (`I.`,
+  `A.`, `1.`, `a.`), and each paragraph's official number in a `<p>` of its own (`10`)
+  before the text it numbers. Read by the `xml` extractor; an element not named here is
+  still read for its text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^json$'}
+  top: contenu_html
+  ignore: [type, titre, debut_de_validite, serie, division, identifiant_juridique, permalien,
+           contenu]
+  date: [debut_de_validite]
+  dated_unit: publication
+  # `IS - Base d'imposition - Charges financières`: the publication's heading is its title.
+  compose: [titre]
+  embedded_html: [contenu_html]
+  blank_lines: false
+  doubled_quotes: true
+  # ! The export of publications in force keeps those whose commentary the administration has
+  # withdrawn: a page that says so (`Les commentaires contenus dans le présent BOI sont
+  # retirés`), sometimes beside the publication that replaced it under the same reference.
+  # Only a page withdrawn whole: one that withdraws `le présent I § 30 à 70` stays.
+  exclude:
+    contenu: '(?s).*\b[Cc]ommentaires\s+(?:contenus|exprimés|figurant)\s+(?:dans\s+(?:le\s+présent|ce)|au\s+présent)\s+(?:BOI|document)\s+sont\s+(?:retirés|rapportés)\b.*'
+  empty_when_bare: [contenu_html]
+
+units:
+  tags:
+    contenu_html: publication
+  flat:
+    tag: '^(?:h[1-6]|p)$'
+    attr: '#element'
+    match: regex
+    values:
+      '(?s)h1 .*': division1
+      '(?s)h2 .*': division2
+      '(?s)h3 .*': division3
+      '(?s)h4 .*': division4
+      '(?s)h5 .*': division5
+      '(?s)h6 .*': division6
+      # `10`, and `(10)` or `(20 à 40)`, a number kept for a paragraph no longer there.
+      '(?s)p \(?\s*\d{1,4}(?:\s*(?:à|et|-)\s*\d{1,4})?\s*\)?': paragraph
+  attrs:
+    publication:
+      number: ['/identifiant_juridique']
+      series: ['/serie']
+
+headings:
+  publication: {first: []}
+  default: {path: ['.']}
+
+labels:
+  publication:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  paragraph:
+    pattern: '^(?P<marker>.*)(?P<name>)$'
+    number: '^\(?\s*(?P<number>\d.*?)\s*\)?$'
+  default:
+    # `I. Documents à produire`, `1° Principe`.
+    pattern: '^(?P<marker>(?:[IVXLC]+|[A-Z]{1,2}|\d{1,2}|[a-z]{1,2})(?:\.|°|\)))\s*(?P<name>.*)$'
+
+skip: [script, style, head, hr]
+graphics: [img]
+leaves: [p]
+containers:
+  div: ""
+  article: ""
+  section: ""
+  body: ""
+  html: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+  dl: ""
+  dt: ""
+  dd: ""
+inline: [a, b, i, u, em, strong, span, sup, sub, br, font, small, abbr, cite, q, strike, s, del, ins]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: html}

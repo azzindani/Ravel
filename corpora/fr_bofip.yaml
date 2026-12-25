@@ -1,0 +1,57 @@
+id: fr_bofip
+title: France's official tax commentary in force (BOFiP-Impôts, DGFiP)
+description: >
+  Every publication in force of the Bulletin officiel des finances publiques - Impôts, the
+  French tax administration's own commentary on tax law, which it is bound by (article L. 80
+  A du livre des procédures fiscales), in French (docs/sources/SOURCE_FR_BOFIP.md). One JSON
+  export of the Ministry of the Economy's open-data portal, each publication written as a
+  file of its own (`fetch.records`) and cited at its page on bofip.impots.gouv.fr. Fetched by
+  `ravel sources fetch fr_bofip`; sources are read-only and not in git.
+
+sources:
+  root: sources/FR_BOFIP
+  include: ["**/*.json"]
+  snapshot: current.txt
+
+fetch:
+  kind: archive_url
+  # ! The one file data.gouv.fr names as the dataset's download, fetched once: the portal's
+  # robots.txt keeps crawlers out of `/api/`, so no page is asked for one by one.
+  listing: https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/bofip-vigueur/exports/json
+  files: https://data.economie.gouv.fr/
+  archive: bofip-vigueur
+  paths: ["*.json"]
+  records:
+    member: "*.json"
+    element: "."
+    url: permalien
+    id: '/bofip/(?P<id>\d+-PGP)'
+    # ✗ the 2,819 `Actualité`: announcements since 2012 of what a publication changed, whose
+    # text the publications in force already state.
+    where: {type: Contenu}
+  delay_s: 1.0
+  concurrency: 1
+  timeout_s: 1800
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://data.economie.gouv.fr/
+  archive_suffix: .json
+  url_map: url_map.jsonl
+  note: >
+    Direction générale des Finances publiques, BOFiP-Impôts, publications en vigueur, through
+    the open data of the Ministère de l'Économie (data.economie.gouv.fr). Licence Ouverte 2.0
+    (Etalab). Each publication is cited at its page on bofip.impots.gouv.fr.
+
+extract:
+  profile: fr_bofip@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

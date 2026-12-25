@@ -1,0 +1,74 @@
+id: fr_bofip
+version: "1.0"
+title: France's official tax commentary in force (BOFiP-Impôts)
+description: >
+  Publications of the Bulletin officiel des finances publiques - Impôts, read by the `xml`
+  extractor in the `bofip` dialect and chunked by `markup`
+  (docs/sources/SOURCE_FR_BOFIP.md). Each numbered paragraph is a chunk, cited as French tax
+  practice cites it: `BOI-IS-BASE-35, § 10`.
+
+match:
+  mime: [application/json, text/plain]
+  content: ['"identifiant_juridique"', '"contenu_html"', 'bofip.impots.gouv.fr']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [bofip@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: publication, level: 1, pattern: '^.'}
+    - {name: division1, level: 2, pattern: '^.', role: chapter}
+    - {name: division2, level: 3, pattern: '^.'}
+    - {name: division3, level: 4, pattern: '^.'}
+    - {name: division4, level: 5, pattern: '^.'}
+    - {name: division5, level: 6, pattern: '^.'}
+    - {name: division6, level: 7, pattern: '^.'}
+    - {name: paragraph, level: 8, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: publication
+    facts:
+      # Commentary on the law, ✗ the law: an answer cites both.
+      regulation_type: "BOFiP"
+      regulation_number: "{publication.number}"
+      about: "{publication.name}"
+      enacting_body: "Direction générale des Finances publiques"
+      year: "{publication.year}"
+      # The day this version was published.
+      effective_date: "{publication.date}"
+    identifier:
+      paragraph: "{publication.number}, § {paragraph.number}"
+      division1: "{publication.number}"
+      division2: "{publication.number}"
+      division3: "{publication.number}"
+      division4: "{publication.number}"
+      division5: "{publication.number}"
+      division6: "{publication.number}"
+      publication: "{publication.number}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per numbered paragraph; a longer one splits into `part n of m`. The budget is
+    # the standard's, in the embedder's own tokens (docs/pipeline/STANDARD.md §2); a profile
+    # states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001

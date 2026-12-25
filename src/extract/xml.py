@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -41,6 +42,7 @@ from typing import TYPE_CHECKING
 from canon import BlockType, CanonicalDoc, Cell, Extraction, Source, Table
 from extract.base import BlockBuilder, ExtractionEmpty, ExtractionFailed, Probe, registry
 from extract.html_tree import graft_html, parse_html
+from extract.json_tree import json_element
 from sources import guess_mime, sha256_file
 from spec.xml_dialect import LabelRule, XmlDialect, XmlOptions
 
@@ -228,7 +230,7 @@ class XmlExtractor:
     version = VERSION
 
     def supports(self, path: Path, probe: Probe) -> bool:
-        return path.suffix.lower() in (".xml", *HTML_SUFFIXES) or probe.mime in (
+        return path.suffix.lower() in (".xml", ".json", *HTML_SUFFIXES) or probe.mime in (
             "text/xml",
             "application/xml",
         )
@@ -253,6 +255,11 @@ class XmlExtractor:
             root = parse_html(
                 path.read_text(encoding="utf-8", errors="replace"), blank_lines=False
             )
+        elif path.suffix.lower() == ".json":
+            try:
+                root = json_element(json.loads(path.read_text(encoding="utf-8")))
+            except ValueError as exc:
+                raise ExtractionFailed(f"{path.name}: not JSON: {exc}") from exc
         else:
             try:
                 root = ET.parse(path).getroot()
@@ -288,6 +295,7 @@ class XmlExtractor:
                     found,
                     preformatted=frozenset(dialect.document.preformatted),
                     blank_lines=dialect.document.blank_lines,
+                    doubled_quotes=dialect.document.doubled_quotes,
                 )
         # After the HTML is read, so a rule can name what the text itself states.
         for where, pattern in dialect.document.exclude.items():

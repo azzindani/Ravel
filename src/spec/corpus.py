@@ -123,6 +123,10 @@ class RecordsSpec(Base):
     the text is the publisher's, ✗ its byte layout. The member stays on disk, recorded in
     `fetch.jsonl`. Two kept records with one id, or one with no URL or id, stop the fetch:
     the snapshot would quietly lose a document.
+
+    A `.json` member holds its records in a list: `element` is the list's key, or `.` when
+    the member is the list itself; `url` and `where` name a record's keys, and each record is
+    written as `{id}.json` (France's BOFiP, one file of 9,196 documents).
     """
 
     member: str
@@ -264,6 +268,11 @@ class FetchSpec(Base):
     item_path: str | None = None
     """`json_api`: where the document is saved below `sources.root`, a template on `{id}` and
     `{edition}` (`{id}/{edition}.xml`). Its URL is kept in `provenance.url_map`."""
+    item_page: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    """`json_api`: the page the publisher shows a reader for the document, a template like
+    `item_url` and under `files`, cited in its place when `item_url` answers data: GOV.UK
+    serves `/api/content/<path>` as JSON and the same text at `/<path>`. `fetch.jsonl` keeps
+    the address the bytes came from. ! Left out of the dump while unset."""
     limit_param: str = "limit"
     offset_param: str = "offset"
     """`json_api`: the listing's paging parameters; `page_size` items a page."""

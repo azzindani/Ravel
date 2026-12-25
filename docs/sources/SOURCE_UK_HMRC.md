@@ -1,0 +1,36 @@
+# SOURCE_UK_HMRC.md — Ravel
+
+HMRC's internal manuals: corpus `uk_hmrc`, profile `uk_hmrc@1.0`, dialect `hmrc_manual@1.0`.
+How HM Revenue and Customs tells its own staff to apply tax law, published on GOV.UK. Guidance
+on the law, ✗ the law: the Acts are in `uk_legislation`.
+
+## 1. The source
+
+| | |
+|---|---|
+| publisher | HM Revenue and Customs, www.gov.uk |
+| format | JSON per section from the content API, the text as HTML in `details.body` |
+| size | 86,207 sections in 254 manuals (2026-12-25) |
+| licence | Open Government Licence v3.0 |
+| limit | GOV.UK allows 10 requests a second; the fetch asks for about half |
+
+## 2. Fetch (`kind: json_api`)
+
+    ravel sources fetch uk_hmrc
+
+The search API lists every section, 1,500 a page. Each is fetched from
+`/api/content/hmrc-internal-manuals/…` and cited at the page a reader opens
+(`fetch.item_page`); `fetch.jsonl` keeps the address the bytes came from. A manual HMRC made
+to test its publishing system (77 sections) is skipped.
+
+## 3. Extract (`xml`, dialect `hmrc_manual`)
+
+- **A section is one chunk**: it is short and has a reference of its own.
+- **Left out**: contents pages, `Page archived as content is out of date`, and sections whose
+  whole text is withheld under the Freedom of Information Act. One withheld in part stays.
+- A section names its manual only by address, and many a title is `Introduction` without it:
+  the heading is composed of both (`capital-gains—Introduction`).
+
+## 4. Identity
+
+`HMRC CG64200`.

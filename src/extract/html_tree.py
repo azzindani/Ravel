@@ -23,6 +23,8 @@ from html.parser import HTMLParser
 
 __all__ = ["graft_html", "parse_html"]
 
+_DOUBLED = re.compile(r'=""([^"<>]*)""')
+
 _TAG = re.compile(r"<[A-Za-z!/][^>]*>")
 
 VOID = frozenset(
@@ -270,14 +272,19 @@ def graft_html(
     *,
     preformatted: frozenset[str] = frozenset(),
     blank_lines: bool = True,
+    doubled_quotes: bool = False,
 ) -> None:
     """Replace `element`'s text with the elements its text is, as HTML, inside one `<div>`.
 
     The `<div>` holds text the HTML prints outside any element (`Socialutskottets yttrande
     <br><br>2001/02:SoU1y …`), which a dialect reads only inside a container. Its attributes
-    and tail stay; any children it had are replaced."""
+    and tail stay; any children it had are replaced. `doubled_quotes` reads `class=""x""`
+    as `class="x"`."""
+    text = "".join(element.itertext())
+    if doubled_quotes:
+        text = _DOUBLED.sub(r'="\1"', text)
     parsed = parse_html(
-        "".join(element.itertext()),
+        text,
         "div",
         preformatted=preformatted,
         blank_lines=blank_lines,
