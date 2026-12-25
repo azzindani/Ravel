@@ -74,11 +74,11 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`SOURCE_SE_RIKSDAGEN.md`](sources/SOURCE_SE_RIKSDAGEN.md) | `se_riksdagen`: Sweden's parliamentary record (bills, committee reports, motions, chamber records, inquiries), Riksdagen open data, scans left out | building |
 | [`SOURCE_FI_FINLEX.md`](sources/SOURCE_FI_FINLEX.md) | `fi_finlex`: Finland's consolidated statutes in force, Finlex open-data API, Akoma Ntoso | refetching every amended statute (the first build held the never-amended only) |
 | [`SOURCE_TW_LAW.md`](sources/SOURCE_TW_LAW.md) | `tw_law`: Taiwan's laws and orders in force, 全國法規資料庫 OpenAPI, one file per text cut from two archives | `TW_LAWS_2612` |
-| [`SOURCE_US_CODE.md`](sources/SOURCE_US_CODE.md) | `us_code`: the United States Code, USLM XML at one release point, notes and repealed sections left out | building |
-| [`SOURCE_SE_SFS.md`](sources/SOURCE_SE_SFS.md) | `se_sfs`: Sweden's statutes and ordinances in force, Riksdagen open data, repealed ones and scans left out | building |
-| [`SOURCE_US_CONSTITUTION.md`](sources/SOURCE_US_CONSTITUTION.md) | `us_constitution`: the Constitution and its amendments, the National Archives' pages | building |
-| [`SOURCE_EU_TREATIES.md`](sources/SOURCE_EU_TREATIES.md) | `eu_treaties`: TEU, TFEU, protocols and Charter, Formex via the Cellar | building |
-| [`SOURCE_FR_BOFIP.md`](sources/SOURCE_FR_BOFIP.md) | `fr_bofip`: France's official tax commentary, one JSON export, withdrawn pages left out | building |
+| [`SOURCE_US_CODE.md`](sources/SOURCE_US_CODE.md) | `us_code`: the United States Code, USLM XML at one release point, notes and repealed sections left out | `US_CODE_2612` |
+| [`SOURCE_SE_SFS.md`](sources/SOURCE_SE_SFS.md) | `se_sfs`: Sweden's statutes and ordinances in force, Riksdagen open data, repealed ones and scans left out | `SE_LAWS_2612` |
+| [`SOURCE_US_CONSTITUTION.md`](sources/SOURCE_US_CONSTITUTION.md) | `us_constitution`: the Constitution and its amendments, the National Archives' pages | `US_CONSTITUTION_2612` |
+| [`SOURCE_EU_TREATIES.md`](sources/SOURCE_EU_TREATIES.md) | `eu_treaties`: TEU, TFEU, protocols and Charter, Formex via the Cellar | `EU_TREATIES_2612` |
+| [`SOURCE_FR_BOFIP.md`](sources/SOURCE_FR_BOFIP.md) | `fr_bofip`: France's official tax commentary, one JSON export, withdrawn pages left out | `FR_TAX_2612` |
 | [`SOURCE_UK_HMRC.md`](sources/SOURCE_UK_HMRC.md) | `uk_hmrc`: HMRC's internal manuals, GOV.UK content API | fetching |
 | [`SOURCE_HK_ELEGISLATION.md`](sources/SOURCE_HK_ELEGISLATION.md) | `hk_elegislation`: Hong Kong's legislation in force, in English, e-Legislation HKLM XML in four ZIPs | `HK_LAWS_2612` |
 | [`SOURCE_UK_LEGISLATION.md`](sources/SOURCE_UK_LEGISLATION.md) | `uk_legislation`: UK Public General Acts, revised, legislation.gov.uk API at `Crawl-delay: 5` | `UK_LAWS_2612` |
@@ -99,7 +99,7 @@ Retrieval quality through the engine is measured in Vera: its `docs/eval/EVAL.md
 
 | doc | |
 |---|---|
-| [`PROGRESS.md`](project/PROGRESS.md) | 21 corpora loaded and published, 3 in progress; the pipeline's checklist |
+| [`PROGRESS.md`](project/PROGRESS.md) | 21 corpora loaded and published, 5 published and not loaded, 5 in progress; the pipeline's checklist |
 | [`OPEN_QUESTIONS.md`](project/OPEN_QUESTIONS.md) | decisions not yet made, each with a leaning |
 | [`ABSORPTION.md`](project/ABSORPTION.md) | what the corpus Ravel replaced taught, as rules |
 | [`MIGRATION.md`](project/MIGRATION.md) | what was ported from where, and the porting rules |

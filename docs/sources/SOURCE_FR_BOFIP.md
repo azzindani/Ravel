@@ -60,3 +60,6 @@ chunks, all cited, the largest 2,868 tokens. 8 citations named two places.
 element; 95,092 chunks, 18,842,183 tokens, the largest 4,060; every chunk cited. Embedded in
 28 min. 1,616 citations name more than one chunk: a paragraph split into parts, its tables,
 and text under a heading before its first number.
+
+Published 2026-12-25 as `Azzindani/FR_TAX_2612`, with vectors; the raw files are in
+`Azzindani/RAW_FR_BOFIP`. Both were read back: every file at its size and hash.

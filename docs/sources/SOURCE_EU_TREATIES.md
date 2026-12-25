@@ -39,3 +39,13 @@ to be named here by hand.
 the Journal says whose it is: `Protocol (No 3), Annex I, Article 1`, `TFEU, Annex I`.
 
 A protocol's `Sole Article` is cited as the protocol.
+
+## 5. Build
+
+2026-12-25: 46 texts, 7 files left out (§3), 0 failed; 809 chunks, 133,403 tokens, the largest
+4,023; every chunk cited. Signals: `regulation_references`, `paragraph_first` and
+`paragraph_last` (10.9%). ✗ defined terms: the treaties define almost none, and the EU acts'
+pattern found only `DESIRING to contribute, by …`.
+
+Published 2026-12-25 as `Azzindani/EU_TREATIES_2612`, with vectors; the raw files are in
+`Azzindani/RAW_EU_TREATIES`. Both were read back: every file at its size and hash.

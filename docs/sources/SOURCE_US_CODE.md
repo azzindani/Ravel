@@ -45,3 +45,6 @@ extractor; one generic rule was added, `names.by_tag` (§3). Built by the proces
   Rules of Civil Procedure.
 - `effective_date` is the day the Office made the title's file, ✗ the day a section came into
   force.
+
+Published 2026-12-25 as `Azzindani/US_CODE_2612`, with vectors; the raw files are in
+`Azzindani/RAW_US_CODE`. Both were read back: every file at its size and hash.

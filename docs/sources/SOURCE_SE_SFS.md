@@ -61,3 +61,6 @@ rule was added, `document.blank_lines` (§3). Built by the process in `ADDING_A_
 2026-12-25: 11,458 files; 5,376 statutes in force, 6,082 left out (repealed or no text), 0
 failed, no unknown element; 125,171 chunks, 21,470,721 tokens, the largest 4,092; every chunk
 cited.
+
+Embedded in 25 min. References: 96,559 named, 85,248 resolved. Published 2026-12-25 as `Azzindani/SE_LAWS_2612`, with vectors; the raw files are in
+`Azzindani/RAW_SE_SFS`. Both were read back: every file at its size and hash.

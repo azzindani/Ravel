@@ -76,6 +76,7 @@ All of it is the corpus file's `references:` block; outside `config_hash`.
 | us_constitution | 102 | 12 | 12 (`within`: sections restart in each article) |
 | eu_treaties | 809 | 508 | 444 |
 | fr_bofip | 95,092 | 8,181 | 7,664 (a publication's own paragraphs) |
+| se_sfs | 125,171 | 96,559 | 85,248 (`within`: `5 kap. 3 §`) |
 
 Not built: fr_jorf, fr_cnil, fr_juri, us_fr (decisions and gazette issues: a reference there
 is to another instrument). Kept is resolved capped at 8 a chunk.

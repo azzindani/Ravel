@@ -44,3 +44,6 @@ suffix, so `fetch.suffix: .html` names the saved file; each page is cited at its
 
 `constitution_references`: the provision an amendment changed, from the Archives' note (`U.S.
 Const. art. III, § 2`), 8 chunks. References resolve by article or amendment (`references.within`).
+
+Published 2026-12-25 as `Azzindani/US_CONSTITUTION_2612`, with vectors; the raw files are in
+`Azzindani/RAW_US_CONSTITUTION`. Both were read back: every file at its size and hash.

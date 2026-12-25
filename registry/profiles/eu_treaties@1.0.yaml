@@ -72,10 +72,6 @@ signals:
     # Acts cited in the text, in the forms the Official Journal prints.
     regulation_references:
       - {pattern: '\b(?P<kind>Regulation|Directive|Decision)\s+(?P<n>(?:\([A-Z][A-Za-z]*(?:,\s*[A-Z][A-Za-z]*)*\)\s+)?(?:No\s+)?\d+/\d+(?:/[A-Z]+)?)', format: '{kind} {n}'}
-  definitions:
-    # `'personal data' means ...`, as EU acts print a definition.
-    pattern: '^(?:\(\s?(?:[a-z]{1,3}|\d{1,3})\s?\)\s*)*[‘''"“]?(?P<term>[A-Za-z][^.;:’''"”]{0,80}?)[’''"”]?\s+(?:means|has the (?:same )?meaning|includes|refers to|shall mean)\b'
-    emphasised: false
   outline:
     # 6(1)(a)(i): paragraph, point, sub-point.
     marker: '^((?:\d{1,3}\.\s|\((?:[a-z]{1,3}|\d{1,3}|[ivxlcdm]+)\)\s?)+)'

@@ -44,6 +44,11 @@ reads it back; the data is not re-exported.
 | `FI_LAWS_2612` | `fi_finlex` | published, with embeddings; a partial set, statutes never amended (2026-12-20, data commit 9441362) |
 | `EU_CASELAW_2612` | `eu_curia` | published, with embeddings (2026-12-20, data commit 248e270) |
 | `JP_PARLIAMENT_2612` | `jp_kokkai` | published, with embeddings (2026-12-25, data commit 606ea49) |
+| `US_CODE_2612` | `us_code` | published, with embeddings (2026-12-25, data commit 51030c0) |
+| `US_CONSTITUTION_2612` | `us_constitution` | published, with embeddings (2026-12-25, data commit 2c5ee5c) |
+| `EU_TREATIES_2612` | `eu_treaties` | published, with embeddings (2026-12-25, data commit 370b316) |
+| `FR_TAX_2612` | `fr_bofip` | published, with embeddings (2026-12-25, data commit cbab3a0) |
+| `SE_LAWS_2612` | `se_sfs` | published, with embeddings (2026-12-25, data commit af1f2bf) |
 
 On publishing, add the registry files the dataset was built with to
 `registry/published.yaml`: they are frozen from then on (`docs/pipeline/PROFILES.md` §7).

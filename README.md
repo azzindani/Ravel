@@ -27,7 +27,10 @@ with embeddings and loaded in one Vera database:
 | French official journal · 2,578,614 | French case law · 1,444,545 | Minutes of Japan's Diet · 787,121 | EU case law · 210,871 |
 | French CNIL decisions · 14,675 | | | |
 
-In progress: Sweden's Riksdag and Austrian case law ([docs/project/PROGRESS.md](docs/project/PROGRESS.md)).
+Published and not loaded yet, 274,448 chunks: the United States Code (53,274) and Constitution (102),
+the EU treaties and Charter (809), Sweden's statutes (125,171) and France's official tax commentary (95,092).
+
+In progress: Sweden's Riksdag, Austrian case law, HMRC's tax manuals and all of Finland's statutes ([docs/project/PROGRESS.md](docs/project/PROGRESS.md)).
 What each release holds: [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does

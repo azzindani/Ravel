@@ -113,6 +113,36 @@ published:
     files:
       registry/dialects/curia_formex@1.0.yaml: b3a55acc6083b3d5e84834a7ff0ff1472d296266f7a8777d55c23a5b01ac5bfd
       registry/profiles/eu_curia@1.0.yaml: ddf5e563380afe212df67d26d4bcce1e480ce57835390018cbf125d98b4f9527
+  # Published 2026-12-25 with vectors (data commit 51030c0): the United States Code, us_code.
+  - dataset: Azzindani/US_CODE_2612
+    commit: 51030c0
+    files:
+      registry/dialects/usc_uslm@1.0.yaml: 52231c54da18d364fb43960a1235879332aa8ef0a97beb32cc5e24db4cf04cd7
+      registry/profiles/us_code@1.0.yaml: fa0d4d5ac0cf3b26e6dcd15efab4f75f4ab763f318071adc44ddca581f5a04ef
+  # Published 2026-12-25 with vectors (data commit 2c5ee5c): the US Constitution, us_constitution.
+  - dataset: Azzindani/US_CONSTITUTION_2612
+    commit: 2c5ee5c
+    files:
+      registry/dialects/nara_page@1.0.yaml: 9bc086ebeb7351e6921ee9598961c8633522c451ff6444ccdb0dc3956d463d73
+      registry/profiles/us_constitution@1.0.yaml: 48d48c7edce190a943cc06d0a1c9976db74de74061e1643fb9cf85e40ea64850
+  # Published 2026-12-25 with vectors (data commit 370b316): the EU's treaties and Charter, eu_treaties.
+  - dataset: Azzindani/EU_TREATIES_2612
+    commit: 370b316
+    files:
+      registry/dialects/eu_treaty@1.0.yaml: cecda7ccf08ad3a4c5eeba79dc36a6011e6cdcb3c12a0f9cef2d7ae9d3474d32
+      registry/profiles/eu_treaties@1.0.yaml: af73f3844bd574909156d560da3fad0e30cc3d5977bdb479da9fa73f29f79435
+  # Published 2026-12-25 with vectors (data commit cbab3a0): France's official tax commentary, fr_bofip.
+  - dataset: Azzindani/FR_TAX_2612
+    commit: cbab3a0
+    files:
+      registry/dialects/bofip@1.0.yaml: 22cefcf53ff851a9f8f6717340f58a09f93efc447bbcc29faa96adb3e6255c1b
+      registry/profiles/fr_bofip@1.0.yaml: 6e5bb9542b064567c3a4121a88931e3e53538bf94cb08fb5cb0a3b2ad78752e0
+  # Published 2026-12-25 with vectors (data commit af1f2bf): Sweden's statutes, se_sfs.
+  - dataset: Azzindani/SE_LAWS_2612
+    commit: af1f2bf
+    files:
+      registry/dialects/sfs@1.0.yaml: 25b001eb2daffb850e7d467734c625e5ed91673c3d2ad19104351fe234713277
+      registry/profiles/se_sfs@1.0.yaml: 94f6cebc5a79c000e2cef1333feb50384bace40c5718ffae717a02481aebb6b7
   # Published 2026-12-25 with vectors (data commit 606ea49): the minutes of Japan's Diet, jp_kokkai.
   - dataset: Azzindani/JP_PARLIAMENT_2612
     commit: 606ea49

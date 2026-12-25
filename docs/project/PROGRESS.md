@@ -34,12 +34,25 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 
 `jp_kokkai` is loaded and not served yet; `fi_finlex` holds only the statutes never amended.
 
+**Published, not loaded in Vera yet** (2026-12-25), with embeddings:
+
+| corpus | dataset | chunks |
+|---|---|---|
+| `us_code` | `US_CODE_2612` | 53,274 |
+| `us_constitution` | `US_CONSTITUTION_2612` | 102 |
+| `eu_treaties` | `EU_TREATIES_2612` | 809 |
+| `fr_bofip` | `FR_TAX_2612` | 95,092 |
+| `se_sfs` | `SE_LAWS_2612` | 125,171 |
+| **5** | | **274,448** |
+
 **In progress**:
 
 | corpus | what | stage |
 |---|---|---|
 | `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); 1,536,952 chunks, embedding |
 | `at_judikatur` | Austria, case law | built (2,571,122 chunks); embedding queued after `se_riksdagen` |
+| `uk_hmrc` | United Kingdom, HMRC's tax manuals | fetching, 86,130 sections |
+| `fi_finlex` | Finland, every statute in force | fetching, to replace the never-amended set |
 | `de_rii` | Germany, federal case law | fetch stopped 2026-12-13, to be retried |
 
 The order of new sources and why: `SOURCES_NEXT.md`.
