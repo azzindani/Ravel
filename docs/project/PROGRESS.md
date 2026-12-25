@@ -1,10 +1,10 @@
 # PROGRESS.md — Ravel
 
-What is built, what is not, and where every corpus stands. As of 2026-12-06 (v0.1.0).
+What is built, what is not, and where every corpus stands. As of 2026-12-25 (v0.1.0).
 
 ## Corpora
 
-**Served by Vera** (database `std`, one schema each) **and published** as `Azzindani/<NAME>`
+**Loaded in Vera's database** (`std`, one schema each) **and published** as `Azzindani/<NAME>`
 with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 
 | corpus | dataset | chunks |
@@ -24,19 +24,23 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `fr_kali` | `FR_AGREEMENTS_2611` | 216,697 |
 | `at_ris` | `AT_LAWS_2612` | 173,875 |
 | `hk_elegislation` | `HK_LAWS_2612` | 93,523 |
-| **15** | | **5,518,277** |
+| `fr_jorf` | `FR_GAZETTE_2611` | 2,578,614 |
+| `fr_juri` | `FR_CASELAW_2611` | 1,444,545 |
+| `jp_kokkai` | `JP_PARLIAMENT_2612` | 787,121 |
+| `eu_curia` | `EU_CASELAW_2612` | 210,871 |
+| `fi_finlex` | `FI_LAWS_2612` | 47,244 |
+| `fr_cnil` | `FR_CNIL_2611` | 14,675 |
+| **21** | | **10,601,347** |
 
-**In progress**, toward 10M chunks of legal and government records:
+`jp_kokkai` is loaded and not served yet; `fi_finlex` holds only the statutes never amended.
+
+**In progress**:
 
 | corpus | what | stage |
 |---|---|---|
-| `fr_juri` | France, case law (JADE, CASS, CAPP, INCA, CONSTIT) | embedding (1.44M chunks), first in the queue |
-| `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); embedding queued after `fr_juri` |
-| `fr_jorf` | France, the Journal officiel | published as `FR_GAZETTE_2611`, with embeddings (2026-12-12) |
-| `fi_finlex` | Finland, statutes (Akoma Ntoso) | served with the never-amended statutes only; every version refetched, rebuild next |
-| `fr_cnil` | France, the CNIL's deliberations | built (9,937 deliberations, 14,675 chunks); embedding queued |
-| `eu_curia` | EU case law (Court of Justice, General Court) | building (18,620 documents) |
-| `at_judikatur` · `jp_kokkai` · `de_rii` | Austrian case law, the Diet's record, German federal case law | fetching; profiles next |
+| `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); 1,536,952 chunks, embedding |
+| `at_judikatur` | Austria, case law | built (2,571,122 chunks); embedding queued after `se_riksdagen` |
+| `de_rii` | Germany, federal case law | fetch stopped 2026-12-13, to be retried |
 
 The order of new sources and why: `SOURCES_NEXT.md`.
 

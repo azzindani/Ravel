@@ -43,6 +43,7 @@ reads it back; the data is not re-exported.
 | `FR_CNIL_2611` | `fr_cnil` | published, with embeddings (2026-12-20, data commit 4e5782e) |
 | `FI_LAWS_2612` | `fi_finlex` | published, with embeddings; a partial set, statutes never amended (2026-12-20, data commit 9441362) |
 | `EU_CASELAW_2612` | `eu_curia` | published, with embeddings (2026-12-20, data commit 248e270) |
+| `JP_PARLIAMENT_2612` | `jp_kokkai` | published, with embeddings (2026-12-25, data commit 606ea49) |
 
 On publishing, add the registry files the dataset was built with to
 `registry/published.yaml`: they are frozen from then on (`docs/pipeline/PROFILES.md` §7).

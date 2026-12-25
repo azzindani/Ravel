@@ -113,6 +113,12 @@ published:
     files:
       registry/dialects/curia_formex@1.0.yaml: b3a55acc6083b3d5e84834a7ff0ff1472d296266f7a8777d55c23a5b01ac5bfd
       registry/profiles/eu_curia@1.0.yaml: ddf5e563380afe212df67d26d4bcce1e480ce57835390018cbf125d98b4f9527
+  # Published 2026-12-25 with vectors (data commit 606ea49): the minutes of Japan's Diet, jp_kokkai.
+  - dataset: Azzindani/JP_PARLIAMENT_2612
+    commit: 606ea49
+    files:
+      registry/dialects/kokkai@1.0.yaml: d2eee4564037b7638dd3790617e0dc9fc777c0b693f6db86257bd3dcf22d699e
+      registry/profiles/jp_kokkai@1.0.yaml: a9cac5a8ec233fd39d98a9c59d9cf3fc4bd2eb734531f3f2d754c165090f27be
   # Published 2026-12-12 with vectors (data commit 3531944): the Journal officiel, fr_jorf.
   - dataset: Azzindani/FR_GAZETTE_2611
     commit: 3531944
