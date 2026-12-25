@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import io
 import json
+import urllib.error
 import urllib.parse
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -167,3 +169,23 @@ def test_an_id_may_hold_one_space_inside_and_nothing_a_path_forbids() -> None:
         assert _SAFE_ID.fullmatch(good)
     for bad in (" a", "a ", "a  b", "../a", "a/b", "a:b"):
         assert not _SAFE_ID.fullmatch(bad)
+
+
+@pytest.mark.parametrize(("stated", "waited"), [("90", 90.0), ("86400", 600.0), (None, 2.0)])
+def test_a_refusal_is_waited_out_as_long_as_it_asks(
+    tmp_path: Path, stated: str | None, waited: float
+) -> None:
+    left = [1]
+    slept: list[float] = []
+
+    def opener(url: str, headers: dict[str, str], timeout: float) -> io.BytesIO:
+        if left.pop() if left else 0:
+            told = Message()
+            if stated:
+                told["Retry-After"] = stated
+            raise urllib.error.HTTPError(url, 429, "", told, None)
+        return io.BytesIO(b"{}")
+
+    fetcher = Fetcher(_corpus(tmp_path / "src", delay_s=1.0), opener=opener, sleep=slept.append)
+    assert fetcher.get_json(f"{API}/list") == {}
+    assert slept == [waited]

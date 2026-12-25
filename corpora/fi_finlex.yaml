@@ -33,6 +33,9 @@ fetch:
   cursor_param: lastSeen
   cursor_pattern: '(?P<cursor>/akn/fi/.*)$'
   page_size: 10
+  # Dated, so its index is kept: reading it takes five hours, and a rerun for a few refused
+  # files must not ask for it again. Move it on for a new snapshot.
+  edition: "20261225"
   item_url: "https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute-consolidated/{id}/fin@{edition}"
   item_path: "{id}/{edition}.xml"
   accept: application/xml
