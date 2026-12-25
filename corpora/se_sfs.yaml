@@ -26,7 +26,9 @@ fetch:
   id_field: dok_id
   # ! The list also holds printed statutes of 1867-1970 as scans read by OCR, under ids of
   # their own (`c0s0riksb`): ✗ the consolidated law, and not its quality.
-  item_skip: '^(?!sfs-)'
+  # ! And six resolutions of 1878-1901 the list names but serves as no XML (`404` at every
+  # address, 2026-12-25): `sfs-1878-bih. 56 s. 1`.
+  item_skip: '^(?!sfs-)|^sfs-\d{4}-bih\. \d+ s\. '
   item_url: "https://data.riksdagen.se/dokument/{id}.xml"
   item_path: "20261225/{id}.xml"
   limit_param: sz

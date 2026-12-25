@@ -28,6 +28,11 @@ document:
   embedded_html: [dokument/html]
   # A blank line stands before each chapter: ✗ the start of a paragraph that holds it.
   blank_lines: false
+  # ! A statute to be reprinted holds its whole future wording after the current one, behind
+  # one bare line (`/Omtryck träder i kraft I:2027-04-01`): the Instrument of Government, the
+  # Freedom of the Press Act and the Freedom of Expression Act on 2026-12-25.
+  marked_lines:
+    '/\s*Omtryck träder i kraft I:\s*[^<\n]+': h1
   # ! The Riksdag keeps repealed statutes beside those in force, each stating the day its
   # repeal took effect (`<kod>upphavd</kod>`). Left out from that day; one repealed as of a
   # day still to come is law until then.
@@ -43,14 +48,15 @@ units:
   tags:
     html: law
   flat:
-    tag: '^(?:h2|h3|h4|a\.paragraf)$'
+    tag: '^(?:h1|h2|h3|h4|a\.paragraf)$'
     path: '.'
     match: regex
     values:
+      '(?s)/\s*Omtryck träder i kraft.*': reprint
       # `1 §`, `18 a §`, `1-3 §§`.
       '(?s)\s*\d+\s*[a-zåäö]?\s*(?:[-–]\s*\d+\s*[a-zåäö]?\s*)?§+.*': section
-      # `1 kap. Miljöbalkens mål`, `2 a kap.`.
-      '(?s)\s*\d+\s*[a-z]?\s*kap\b.*': chapter
+      # `1 kap. Miljöbalkens mål`, `2 a kap.`, `1 KAP. INLEDANDE BESTÄMMELSER`.
+      '(?s)\s*\d+\s*[a-z]?\s*(?i:kap)\b.*': chapter
       '(?s)\s*Övergångsbestämmelser.*': transitional
       '(?s)\s*(?:Bilaga|BILAGA)\b.*': annex
       '(?s)\s*(?:[A-ZÅÄÖ]+\s+AVDELNINGEN|AVD\.?\s*\S+|(?i:avdelning)\s+\S+).*': division
@@ -69,6 +75,7 @@ headings:
     join: [[a, b]]
   division: &bare
     path: ['.']
+  reprint: *bare
 
 labels:
   law:
@@ -77,8 +84,11 @@ labels:
     pattern: '^(?P<marker>.*§+)\s*(?P<name>.*)$'
     number: '^\s*(?P<number>.*?)\s*§+$'
   chapter:
-    pattern: '^(?P<marker>\d+\s*[a-z]?\s*kap\.?)\s*(?P<name>.*)$'
-    number: '^(?P<number>\d+\s*[a-z]?)\s*kap\.?$'
+    pattern: '^(?P<marker>\d+\s*[a-z]?\s*(?i:kap)\.?)\s*(?P<name>.*)$'
+    number: '^(?P<number>\d+\s*[a-z]?)\s*(?i:kap)\.?$'
+  reprint:
+    pattern: '^(?P<marker>/\s*Omtryck träder i kraft I:\s*[^/]+)/?(?P<name>)$'
+    number: 'I:\s*(?P<number>.+?)\s*$'
   annex:
     pattern: '^(?P<marker>(?i:bilaga)(?:\s+\d+\s*[a-z]?)?)\s*(?P<name>.*)$'
     number: '\s(?P<number>\d+\s*[a-z]?)$'
@@ -95,7 +105,8 @@ containers:
   ul: ""
   ol: ""
   li: ""
-inline: [a, b, i, u, em, strong, span, sup, sub, br]
+# `ber` and `r`: `<br>` mistyped, once each.
+inline: [a, b, i, u, em, strong, span, sup, sub, br, ber, r]
 
 text:
   superscript: [sup]

@@ -296,6 +296,7 @@ class XmlExtractor:
                     preformatted=frozenset(dialect.document.preformatted),
                     blank_lines=dialect.document.blank_lines,
                     doubled_quotes=dialect.document.doubled_quotes,
+                    marked_lines=dialect.document.marked_lines,
                 )
         # After the HTML is read, so a rule can name what the text itself states.
         for where, pattern in dialect.document.exclude.items():

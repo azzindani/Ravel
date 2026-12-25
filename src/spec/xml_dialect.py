@@ -284,8 +284,13 @@ class Document(_Base):
     #: The embedded HTML prints each quote of an attribute twice (`<td colspan=""2"">`), the
     #: escape of the CSV it passed through: read as one. France's BOFiP export (2026-12-25).
     doubled_quotes: bool = Field(default=False, exclude_if=lambda v: not v)
+    #: Pattern -> tag: text the embedded HTML prints with no markup of its own, read as that
+    #: element, so `units.flat` can open a unit at it. Sweden's constitution prints its whole
+    #: future wording after the current one, behind a bare `/Omtryck träder i kraft
+    #: I:2027-04-01` (`<h1>`): read on, it was cited as the law in force (2026-12-25).
+    marked_lines: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
-    @field_validator("in_force", "exclude")
+    @field_validator("in_force", "exclude", "marked_lines")
     @classmethod
     def _in_force_compiles(cls, value: dict[str, str]) -> dict[str, str]:
         for where, pattern in value.items():

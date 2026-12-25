@@ -22,13 +22,15 @@ structure:
   from_markup: true
   units:
     - {name: law, level: 1, pattern: '^.'}
-    - {name: division, level: 2, pattern: '^.'}
-    - {name: chapter, level: 3, pattern: '^.', role: chapter}
+    # The statute's whole wording from a day to come, after the one in force.
+    - {name: reprint, level: 2, pattern: '^.'}
+    - {name: division, level: 3, pattern: '^.'}
+    - {name: chapter, level: 4, pattern: '^.', role: chapter}
     # Both close the chapters before them: neither belongs to the last one.
-    - {name: transitional, level: 2, pattern: '^.', role: chapter}
-    - {name: annex, level: 2, pattern: '^.', role: article}
-    - {name: crossheading, level: 4, pattern: '^.'}
-    - {name: section, level: 5, pattern: '^.', role: article}
+    - {name: transitional, level: 3, pattern: '^.', role: chapter}
+    - {name: annex, level: 3, pattern: '^.', role: article}
+    - {name: crossheading, level: 5, pattern: '^.'}
+    - {name: section, level: 6, pattern: '^.', role: article}
 
 identity:
   markup:
@@ -43,10 +45,23 @@ identity:
       # The day it was issued (utfärdad), ✗ the day it came into force.
       effective_date: "{law.date}"
     identifier:
-      section: ["SFS {law.number} {chapter.number} kap. {section.number} §", "SFS {law.number} {section.number} §"]
-      chapter: "SFS {law.number} {chapter.number} kap."
-      transitional: "SFS {law.number} övergångsbestämmelser"
-      annex: ["SFS {law.number} bilaga {annex.number}", "SFS {law.number} bilaga"]
+      # `SFS 1974:152 2 kap. 1 § (lydelse från 2027-04-01)`: ✗ yet the law.
+      section:
+        - "SFS {law.number} {chapter.number} kap. {section.number} § (lydelse från {reprint.number})"
+        - "SFS {law.number} {section.number} § (lydelse från {reprint.number})"
+        - "SFS {law.number} {chapter.number} kap. {section.number} §"
+        - "SFS {law.number} {section.number} §"
+      chapter:
+        - "SFS {law.number} {chapter.number} kap. (lydelse från {reprint.number})"
+        - "SFS {law.number} {chapter.number} kap."
+      transitional:
+        - "SFS {law.number} övergångsbestämmelser (lydelse från {reprint.number})"
+        - "SFS {law.number} övergångsbestämmelser"
+      annex:
+        - "SFS {law.number} bilaga {annex.number} (lydelse från {reprint.number})"
+        - "SFS {law.number} bilaga {annex.number}"
+        - "SFS {law.number} bilaga"
+      reprint: "SFS {law.number} (lydelse från {reprint.number})"
       law: "SFS {law.number}"
 
 pipeline:

@@ -41,7 +41,7 @@ had a third-party route now names the official one, even where that is a web cra
 | 22 | **Colombia**, SUIN-Juriscol | legislation 1821-present + case law | search portal; ✗ bulk found | HTML | free to consult | candidate; crawl only |
 | 23 | **Estonia**, Riigi Teataja | gazette + consolidated acts, XML from 2010-11 | `riigiteataja.ee/avaandmed/` open-data directory; the Act requires API + bulk | XML | open data by law | candidate |
 | 24 | **Czechia**, e-Sbírka | consolidated acts, legally binding e-edition since 2024 | open data + public API (vendor-stated) | to confirm | | candidate; docs to find |
-| 25 | **Sweden**, Riksdagen SFS | consolidated statutes (SFS) + parliamentary documents | data.riksdagen.se API, per-document `sfs-YYYY-NNN`; dataset catalogue | XML, JSON | open data | **being fetched** (2026-12-25): `se_sfs`, 11,464 statutes, repealed ones and scans left out (`SOURCE_SE_SFS.md`) |
+| 25 | **Sweden**, Riksdagen SFS | consolidated statutes (SFS) + parliamentary documents | data.riksdagen.se API, per-document `sfs-YYYY-NNN`; dataset catalogue | XML, JSON | open data | `se_sfs`, 5,376 statutes in force, 125,171 chunks (2026-12-25), ✗ published (`SOURCE_SE_SFS.md`) |
 | 26 | **Denmark**, Retsinformation (Civilstyrelsen) | acts, executive orders, circulars | REST API `api.retsinformation.dk`, 1 call per 10 s | JSON, XML | retsinformation.dk terms | candidate |
 | 27 | **Ukraine**, Verkhovna Rada | legislation + draft laws, > 110 parliament data sets | data.rada.gov.ua | CSV, JSON, XML | open data | candidate |
 | 28 | **China**, NPC national law database | national laws and regulations | flk.npc.gov.cn, Word download per document | DOCX | | candidate; crawl only |

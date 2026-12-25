@@ -24,6 +24,8 @@ rule was added, `document.blank_lines` (§3). Built by the process in `ADDING_A_
 - **133 listed documents are scans** of regulations printed from 1867 to the 1950s, read by OCR,
   under ids of their own (`c0s0riksb`): left out (`item_skip`).
 - An id may hold a space (`sfs-1905-38 s.1`), which the fetcher now accepts inside a name.
+- **Six resolutions of 1878-1901 are named and not served** (`sfs-1878-bih. 56 s. 1`: `404` at
+  every address), so they are left out by name: 11,458 files, 351.6 MB in 3 h (2026-12-25).
 
 ## 3. Extract (`xml`, dialect `sfs`)
 
@@ -37,9 +39,25 @@ rule was added, `document.blank_lines` (§3). Built by the process in `ADDING_A_
   a paragraph, the paragraph held the chapter's heading and closed it: 160 of the 2,126 blocks
   of the Criminal Code were cited without their chapter.
 
+- **A whole future wording is cited as that.** ! The Instrument of Government, the Freedom of
+  the Press Act and the Freedom of Expression Act print their text from 2027 after the one in
+  force, behind a bare line, `/Omtryck träder i kraft I:2027-04-01`; it was first cited as the
+  law today. The line is read as a heading (`document.marked_lines`) and its sections as
+  `SFS 1974:152 2 kap. 1 § (lydelse från 2027-04-01)`.
+- Five statutes print `1 KAP.` in capitals; the Riksdag Act's sections had lost their chapter.
+
 ## 4. Known
 
 - **A section in force and the wording that replaces it are both printed** under one number,
   each saying which it is (`/Upphör att gälla U:2027-01-01/`, `/Träder i kraft I:2027-01-01/`).
   Both are kept, and both carry the same citation.
 - `effective_date` is the day the statute was issued, ✗ the day it came into force.
+- `SFS 2023:179` holds a reprint in force since 2024-02-01, cited `(lydelse från 2024-02-01)`,
+  beside the wording it replaced; five more sections state an end date already past.
+- 3,154 sections are a line saying they were repealed (`Har upphävts genom lag (2015:760).`).
+
+## 5. Build
+
+2026-12-25: 11,458 files; 5,376 statutes in force, 6,082 left out (repealed or no text), 0
+failed, no unknown element; 125,171 chunks, 21,470,721 tokens, the largest 4,092; every chunk
+cited.

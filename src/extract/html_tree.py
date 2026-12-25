@@ -19,6 +19,7 @@ from __future__ import annotations
 import html
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from html.parser import HTMLParser
 
 __all__ = ["graft_html", "parse_html"]
@@ -273,16 +274,19 @@ def graft_html(
     preformatted: frozenset[str] = frozenset(),
     blank_lines: bool = True,
     doubled_quotes: bool = False,
+    marked_lines: Mapping[str, str] | None = None,
 ) -> None:
     """Replace `element`'s text with the elements its text is, as HTML, inside one `<div>`.
 
     The `<div>` holds text the HTML prints outside any element (`Socialutskottets yttrande
     <br><br>2001/02:SoU1y …`), which a dialect reads only inside a container. Its attributes
     and tail stay; any children it had are replaced. `doubled_quotes` reads `class=""x""`
-    as `class="x"`."""
+    as `class="x"`; `marked_lines` (pattern -> tag) wraps each match in that element."""
     text = "".join(element.itertext())
     if doubled_quotes:
         text = _DOUBLED.sub(r'="\1"', text)
+    for pattern, tag in (marked_lines or {}).items():
+        text = re.sub(pattern, rf"<{tag}>\g<0></{tag}>", text)
     parsed = parse_html(
         text,
         "div",

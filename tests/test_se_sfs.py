@@ -33,7 +33,7 @@ Den ska tillämpas enligt lagen (1966:314).<br /><i>Lag (2026:507)</i>.
 1999:385<br />Denna lag träder i kraft den 1 juli 1999.</div>"""
 
 
-def _statute(repealed: str | None = None) -> str:
+def _statute(repealed: str | None = None, text: str = TEXT) -> str:
     gone = (
         f"<uppgift><kod>upphavd</kod><namn>upphavd</namn><text>{repealed}</text></uppgift>"
         if repealed
@@ -42,7 +42,7 @@ def _statute(repealed: str | None = None) -> str:
     return f"""<dokumentstatus><dokument><dok_id>sfs-1998-808</dok_id><rm>1998</rm>
 <beteckning>1998:808</beteckning><typ>sfs</typ><organ>Klimatdepartementet</organ>
 <datum>1998-06-11 00:00:00</datum><titel>Miljöbalk (1998:808)</titel>
-<text>FÖRSTA AVDELNINGEN</text><html>{html.escape(TEXT)}</html></dokument>
+<text>FÖRSTA AVDELNINGEN</text><html>{html.escape(text)}</html></dokument>
 <dokuppgift><uppgift><kod>artal</kod><namn>artal</namn><text>1998</text></uppgift>{gone}
 </dokuppgift></dokumentstatus>"""
 
@@ -98,3 +98,24 @@ def test_blank_lines_divide_paragraphs_unless_told_not_to() -> None:
     text = "one<br/><br/>two"
     assert [e.tag for e in parse_html(text, "div")] == ["p", "p"]
     assert [e.tag for e in parse_html(text, "div", blank_lines=False)] == ["br", "br"]
+
+
+def test_a_whole_future_wording_is_cited_as_that(tmp_path: Path) -> None:
+    future = """
+/Omtryck träder i kraft I:2027-04-01<p><a name="S9"></a></p>
+<h3><a name="K1">1 kap. Mål</a></h3><a class="paragraf"><b>1 §</b></a> Ny lydelse.
+<h3><a>Övergångsbestämmelser</a></h3>2026:1<br />Denna lag träder i kraft 2027.</div>"""
+    text = TEXT.removesuffix("</div>") + future
+    raw, chunks = _chunks(tmp_path, _statute(text=text))
+    assert not raw.extraction.warnings
+    by_id = {c.identifier: c for c in chunks}
+    assert "Balken syftar" in by_id["SFS 1998:808 1 kap. 1 §"].body
+    assert "Ny lydelse." in by_id["SFS 1998:808 1 kap. 1 § (lydelse från 2027-04-01)"].body
+    assert "SFS 1998:808 övergångsbestämmelser" in by_id
+    assert "SFS 1998:808 övergångsbestämmelser (lydelse från 2027-04-01)" in by_id
+
+
+def test_a_chapter_in_capitals_is_a_chapter(tmp_path: Path) -> None:
+    text = TEXT.replace("2 kap. Hänsyn", "2 KAP. HÄNSYN")
+    _, chunks = _chunks(tmp_path, _statute(text=text))
+    assert "SFS 1998:808 2 kap. 3 a §" in [c.identifier for c in chunks]
