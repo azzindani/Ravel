@@ -38,6 +38,7 @@ type="footnote"><num>1</num> So in original.</note></heading>
 <chapeau>The fair use of a work, under <ref href="/us/usc/t17/s106">sections 106</ref> and
 106A, is not an infringement. The factors include—</chapeau>
 <paragraph><num value="1">(1)</num><content> the purpose of the use; and</content></paragraph>
+<ref class="footnoteRef">2</ref>
 <paragraph><num value="2">(2)</num><content> the nature of the work.</content></paragraph>
 <continuation>Section 105 of title 5 applies.</continuation>
 <sourceCredit>(Pub. L. 94–553, title I, Oct. 19, 1976, 90 Stat. 2546.)</sourceCredit>

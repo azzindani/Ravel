@@ -145,3 +145,86 @@ def test_the_documents_own_name_is_not_another_instrument() -> None:
         "según el artículo 49 de esta ley y el artículo 2 del Real Decreto Legislativo 2/2015"
     )
     assert named(es, body, "Real Decreto Legislativo 2/2015") == ["49", "2"]
+
+
+@pytest.mark.parametrize(
+    ("corpus", "body", "want"),
+    [
+        (
+            "us_code",
+            "sections 6301(a), 6302 and 410zzz–2 of this title, section 8141 of title 40, "
+            "section 10(a) of the Securities Act of 1933 and section 401(c)(1)",
+            ["6301", "6302", "410ZZZ-2", "401"],
+        ),
+        (
+            "eu_treaties",
+            "Article 42(1) and Article 21 of the Treaty on European Union, Articles 101 to 109",
+            ["42", "101", "109"],
+        ),
+        (
+            "fr_bofip",
+            "au II-A § 120 et suivants, au I § 40 et 50 du BOI-BIC-RICI-10, "
+            "BOI-IS-BASE-35, § 10 et au § 30 du présent document",
+            ["120", "30"],
+        ),
+        ("uk_hmrc", "see BIM45032 and S165 CTA 2009", ["BIM45032"]),
+    ],
+)
+def test_the_newer_corpora_read_their_own(corpus: str, body: str, want: list[str]) -> None:
+    spec = CorpusSpec.find(corpus).references
+    assert spec is not None
+    assert named(spec, body) == want
+
+
+def _rows(*at: tuple[str, str, str]) -> list[dict[str, object]]:
+    return [
+        {"id": i, "doc_id": "d", "regulation_number": "n", "seq": n, "identifier": c, "body": b}
+        for n, (i, c, b) in enumerate(at)
+    ]
+
+
+def test_a_number_that_starts_again_in_each_chapter_is_its_own_chapters() -> None:
+    spec = CorpusSpec.find("se_sfs").references
+    assert spec is not None
+    rows = _rows(
+        ("a", "SFS 1998:808 1 kap. 3 §", ""),
+        ("b", "SFS 1998:808 5 kap. 3 §", ""),
+        (
+            "c",
+            "SFS 1998:808 5 kap. 9 §",
+            "Enligt 3 § och 1 kap. 3 § gäller 12 § förvaltningslagen.",
+        ),
+        ("d", "SFS 1998:808 5 kap. 12 §", "Se 7 §."),
+        ("e", "SFS 1998:808 6 kap. 7 §", "Se 3 §."),
+    )
+    out, _ = resolve(spec, lambda _: rows)
+    # `7 §` is held by one chapter only; `3 §` by two, neither the asking one: dropped.
+    assert out == [("c", "b", 0), ("c", "a", 1), ("d", "e", 0)]
+
+
+def test_an_amendments_section_is_not_an_articles() -> None:
+    spec = CorpusSpec.find("us_constitution").references
+    assert spec is not None
+    rows = _rows(
+        ("a", "U.S. Const. art. I, § 2", ""),
+        ("b", "U.S. Const. amend. XX, § 2", ""),
+        ("c", "U.S. Const. amend. XX, § 5", "Section 2 shall take effect."),
+        ("d", "U.S. Const. amend. XIV", "Note: Article I, section 2, was modified."),
+    )
+    assert resolve(spec, lambda _: rows)[0] == [("c", "b", 0), ("d", "a", 0)]
+
+
+def test_a_collections_own_number_resolves_across_documents() -> None:
+    spec = CorpusSpec.find("uk_hmrc").references
+    assert spec is not None
+    rows = [
+        {"id": "a", "doc_id": "1", "seq": 0, "identifier": "HMRC BIM45032", "body": ""},
+        {"id": "b", "doc_id": "2", "seq": 0, "identifier": "HMRC CG1", "body": "see BIM45032"},
+    ]
+    assert resolve(spec, lambda _: rows)[0] == [("b", "a", 0)]
+
+
+def test_a_part_needs_a_rule_that_says_where_it_is() -> None:
+    article = {"column": "article", "pattern": r"(\d+)"}
+    with pytest.raises(ValueError, match="needs references.within"):
+        ReferencesSpec(patterns=[r"(?P<within>\d+) kap (?P<span>\d+)"], article=article)

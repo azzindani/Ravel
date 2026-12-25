@@ -44,6 +44,10 @@ PGPASSWORD=... uv run ravel db references de_gii \
    `doc_id`, or `regulation_number` where the publisher makes each paragraph a document of
    its own, RIS). A number that does not resolve is dropped, never guessed; a chunk's own
    article is not a reference. At most `per_chunk` (8) per chunk.
+   Where numbers start again in each part (`within`, 2026-12-25: Sweden's `5 kap. 3 §`, the
+   sections of the US Constitution), a reference that names its part is that part's, and any
+   other the chunk's own part's, or that of the one part holding the number. `document:
+   corpus` resolves across the collection (HMRC's `BIM45032` is one section of any manual).
 4. `ravel db references` replaces the corpus's rows in one transaction, refusing a chunk the
    database does not hold, and indexes `chunk_id` (Vera reads by it).
 
@@ -68,6 +72,10 @@ All of it is the corpus file's `references:` block; outside `config_hash`.
 | id_reg_markdown | 1,286,238 | 351,055 | 298,832 |
 | jp_egov | 519,066 | 639,814 | 461,868 |
 | tw_law | 170,329 | 64,569 | 51,248 (as written: 48 named; `numerals: chinese`) |
+| us_code | 53,274 | 69,709 | 64,731 (2026-12-25) |
+| us_constitution | 102 | 12 | 12 (`within`: sections restart in each article) |
+| eu_treaties | 809 | 508 | 444 |
+| fr_bofip | 95,092 | 8,181 | 7,664 (a publication's own paragraphs) |
 
 Not built: fr_jorf, fr_cnil, fr_juri, us_fr (decisions and gazette issues: a reference there
 is to another instrument). Kept is resolved capped at 8 a chunk.

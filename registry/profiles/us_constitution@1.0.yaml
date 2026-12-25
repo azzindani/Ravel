@@ -65,3 +65,10 @@ pipeline:
       heading_path: 0.99
     max_row_tokens: 8192
     oversize_share: 0.001
+
+signals:
+  lists:
+    # What an amendment changed, in the Archives' note: `Article I, section 2, of the
+    # Constitution was modified by amendment 14`.
+    constitution_references:
+      - {pattern: '\bArticle\s+(?P<a>[IVX]+),\s+section\s+(?P<s>\d+)', format: 'U.S. Const. art. {a}, § {s}'}

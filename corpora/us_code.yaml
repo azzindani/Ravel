@@ -49,3 +49,17 @@ embed:
   # The one vector space every regulation corpus shares, declared once
   # (registry/embedders/): one Vera build and one index serve them all.
   use: qwen3-embedding-0.6b@1.0
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  # `section 6305(8) of title 22`, `sections 6301(a), (b)(1) to (3) and 6306(a) of title 41`,
+  # `section 10(a) of the Securities Act of 1933`: another title's or Act's.
+  elsewhere: '^(?:[\s,]|\([^)\s]*\)|and\b|or\b|to\b|through\b|\d+[A-Za-z]*(?:[–-]\d+[A-Za-z]*)?)*of\s+(?!this\s+(?:title|chapter|subchapter|part|subpart|section)\b)'
+  amending: '\b(?:is|are) amended\b'
+  patterns:
+    - '\b[Ss]ections?\s+(\d+[A-Za-z]*(?:[–-]\d+[A-Za-z]*)?(?:\([^)\s]*\))*(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|to|through)\s+)\d+[A-Za-z]*(?:[–-]\d+[A-Za-z]*)?(?:\([^)\s]*\))*)*)'
+  number: '(?<![(\w–-])\d+[A-Za-z]*(?:[–-]\d+[A-Za-z]*)?(?![\w)])'
+  article:
+    column: article
+    pattern: '§+\s*(\d\S*)'

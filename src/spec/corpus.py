@@ -806,13 +806,20 @@ class ReferencesSpec(Base):
     """The document's own abbreviation (`InsO` of `§ 15a InsO`), which `elsewhere` lets by."""
     article: ColumnPattern
     """Where a chunk's own article number is (`article`, `(\\d+[a-z]?)`)."""
+    within: ColumnPattern | None = None
+    """The part a chunk is in, when article numbers start again in each (Sweden's `5 kap. 3
+    §`): a reference that names a part (`(?P<within>…)` beside `(?P<span>…)` in its pattern)
+    is that part's, any other the chunk's own part's, or that of the one part in the law
+    that holds the number."""
     per_chunk: int = Field(default=8, ge=1, le=50)
     numerals: Literal["as_written", "chinese"] = "as_written"
     """`chinese`: `四十九` is read as `49`. ! tw_law's bodies write `第四十九條` and its article
     column `第 49 條`: as written, 48 of 170,329 chunks named one."""
-    document: Literal["doc_id", "regulation_number"] = "doc_id"
-    """What one law is. ! RIS publishes each paragraph as a document of its own, so at_ris
-    groups by its gazette number (`RGBl. Nr. 250/1853`): by `doc_id`, 0 of 226,993 resolved."""
+    document: Literal["doc_id", "regulation_number", "corpus"] = "doc_id"
+    """What one law is. `corpus`: every number is the collection's own (HMRC's `BIM45032`
+    names one section of all its manuals). ! RIS publishes each paragraph as a document of
+    its own, so at_ris groups by its gazette number (`RGBl. Nr. 250/1853`): by `doc_id`, 0 of
+    226,993 resolved."""
 
     @model_validator(mode="after")
     def _compiles(self) -> Self:
@@ -828,6 +835,12 @@ class ReferencesSpec(Base):
             re.compile(p)
         if re.compile(self.number).groups:
             raise ValueError("references.number must have no capturing group")
+        for p in self.patterns:
+            groups = re.compile(p).groupindex
+            if groups and ("span" not in groups or not set(groups) <= {"span", "within"}):
+                raise ValueError("references.patterns name only (?P<span>) and (?P<within>)")
+            if "within" in groups and self.within is None:
+                raise ValueError("a (?P<within>) group needs references.within")
         return self
 
 

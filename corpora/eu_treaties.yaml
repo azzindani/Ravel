@@ -63,3 +63,17 @@ embed:
   # The one vector space every regulation corpus shares, declared once
   # (registry/embedders/): one Vera build and one index serve them all.
   use: qwen3-embedding-0.6b@1.0
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  this_law: '^[^.;]{0,40}\bof this (?:Treaty|Protocol|Charter|Statute)\b'
+  amending: '\b(?:is|are) (?:hereby )?amended\b|\bshall be (?:replaced|inserted|deleted)\b'
+  patterns:
+    - '\bArticles?\s+(\d+[a-z]?(?:\.\d+)?(?:\(\d+\))*(?:\s*(?:,|and|or|to)\s*\d+[a-z]?(?:\.\d+)?(?:\(\d+\))*)*)'
+  number: '(?<![\d.(])\d+[a-z]?(?![\d)])'
+  # `Article 21 of the Treaty on European Union`, `Article 6 TEU`.
+  elsewhere: '^\s*(?:\([a-z\d]+\)\s*)*(?:,\s*)?(?:of\s+(?!this\b)|(?:TEU|TFEU|TEC|EC|EAEC)\b)'
+  article:
+    column: article
+    pattern: '(\d+[a-z]?)'

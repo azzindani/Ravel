@@ -34,3 +34,10 @@ to test its publishing system (77 sections) is skipped.
 ## 4. Identity
 
 `HMRC CG64200`.
+
+## 5. Signals and references
+
+- `manual_references`: `HMRC BIM45032`, in about half of 1,500 sections sampled.
+- `act_references`: `CTA 2009 s. 54`, `Income Tax Act 2007 s. 64`, as the manual names the
+  Act: its short form and its full title are two values. In about a quarter.
+- References resolve across all manuals (`references.document: corpus`).

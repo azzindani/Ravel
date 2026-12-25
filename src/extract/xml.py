@@ -752,7 +752,14 @@ class XmlExtractor:
             return
         block_children = [c for c in element if c.tag not in d.inline]
         # A unit read as no unit here (`inside: ""`) is known, and read as a container.
-        if not (tag in d.leaves or tag in containers or tag in d.inline or d.unit_of(element)):
+        # So is one whose text the dialect drops (`text.drop`: a footnote's number).
+        if not (
+            tag in d.leaves
+            or tag in containers
+            or tag in d.inline
+            or tag in d.drop
+            or d.unit_of(element)
+        ):
             state.unknown[tag] += 1
         if tag in d.leaves or not block_children:
             # ! A container holding its text directly (`<SECAUTH>16 U.S.C. 1531</SECAUTH>`)

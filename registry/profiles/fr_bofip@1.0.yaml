@@ -72,3 +72,19 @@ pipeline:
       heading_path: 0.99
     max_row_tokens: 8192
     oversize_share: 0.001
+
+signals:
+  lists:
+    # Articles of the tax code cited by number: `article 53 A du CGI` -> `CGI art. 53 A`.
+    cgi_references:
+      - {pattern: "\\barticles?\\s+(?P<n>\\d+(?:-0)?(?:\\s(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies|undecies|duodecies|terdecies|quaterdecies|quindecies|sexdecies|septdecies|octodecies|novodecies|vicies))*(?:\\s(?:0\\s)?[A-Z]{1,2}\\b)?(?:\\s(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies|undecies|duodecies|terdecies|quaterdecies|quindecies|sexdecies|septdecies|octodecies|novodecies|vicies))*)\\s+du\\s+(?:CGI|code général des impôts)", format: 'CGI art. {n}'}
+      - {pattern: "\\barticles?\\s+(?P<n>\\d+(?:-0)?(?:\\s(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies|undecies|duodecies|terdecies|quaterdecies|quindecies|sexdecies|septdecies|octodecies|novodecies|vicies))*(?:\\s(?:0\\s)?[A-Z]{1,2}\\b)?(?:\\s(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies|undecies|duodecies|terdecies|quaterdecies|quindecies|sexdecies|septdecies|octodecies|novodecies|vicies))*)\\s+de\\s+l['’]annexe\\s+(?P<a>IV|I{1,3})\\s+(?:au|du)\\s+(?:CGI|code général des impôts)", format: 'CGI ann. {a} art. {n}'}
+    lpf_references:
+      - {pattern: "\\barticles?\\s+(?P<k>[LRA])\\.?\\s?\\*?\\s?(?P<n>\\d+(?:-\\d+)*(?:\\s[A-Z]{1,2}\\b)?)\\s+du\\s+(?:LPF|livre\\s+des\\s+procédures\\s+fiscales)\\b", format: 'LPF art. {k}. {n}'}
+    # Other publications: `BOI-BIC-CHAMP-80-10-10-10`.
+    boi_references:
+      - {pattern: '\b(?P<n>BOI-[A-Z]+(?:-[A-Z0-9]+)*)', format: '{n}'}
+    law_references:
+      - {pattern: "\\bloi\\s+(?:organique\\s+)?n°\\s?(?P<n>\\d{2,4}-\\d+)", format: 'Loi n° {n}', ignorecase: true}
+      - {pattern: "\\bordonnance\\s+n°\\s?(?P<n>\\d{2,4}-\\d+)", format: 'Ordonnance n° {n}', ignorecase: true}
+      - {pattern: "\\bdécret\\s+n°\\s?(?P<n>\\d{2,4}-\\d+)", format: 'Décret n° {n}', ignorecase: true}

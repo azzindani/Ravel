@@ -45,3 +45,18 @@ once, ✗ page by page.
 
 2026-12-25, a random 150: 136 extracted, 14 left out (withdrawn or no text), 0 failed, 2,529
 chunks, all cited, the largest 2,868 tokens. 8 citations named two places.
+
+## 6. Signals and references
+
+- `cgi_references` (`CGI art. 53 A`, `CGI ann. III art. 344 C`), in 31% of chunks;
+  `boi_references`, in 19%; `law_references`, 6%; `lpf_references`, 3% (`ravel signals`,
+  2026-12-25). A list (`articles 16, 17 et 20 du CGI`) gives only its last number.
+- References are the publication's own paragraphs (`au II-A § 120`); another publication's
+  are in `boi_references`.
+
+## 7. Build
+
+2026-12-25: 5,819 documents, 558 left out (withdrawn or no text), 0 failed, no unknown
+element; 95,092 chunks, 18,842,183 tokens, the largest 4,060; every chunk cited. Embedded in
+28 min. 1,616 citations name more than one chunk: a paragraph split into parts, its tables,
+and text under a heading before its first number.

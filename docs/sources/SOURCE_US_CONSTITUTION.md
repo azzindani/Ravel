@@ -39,3 +39,8 @@ suffix, so `fetch.suffix: .html` names the saved file; each page is cited at its
 ## 5. Build
 
 2026-12-25: 3 documents, 102 chunks, 11,172 tokens, the largest 1,039; every chunk cited.
+
+## 6. Signals and references
+
+`constitution_references`: the provision an amendment changed, from the Archives' note (`U.S.
+Const. art. III, § 2`), 8 chunks. References resolve by article or amendment (`references.within`).

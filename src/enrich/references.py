@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from spec.corpus import ReferencesSpec
+from spec.corpus import ColumnPattern, ReferencesSpec
 
 __all__ = [
     "ReferencesReport",
@@ -64,7 +64,7 @@ def normalise(text: str, numerals: str = "as_written") -> str:
     """One spelling of an article number: `l. 1234-5` → `L1234-5`, `15 a` → `15A`."""
     if numerals == "chinese":
         text = chinese(text)
-    k = re.sub(r"\s+", "", text).upper()
+    k = re.sub(r"\s+", "", text).upper().replace("–", "-")  # `80a–24`, `80a-24`
     return re.sub(r"^([A-Z])\.", r"\1", k)
 
 
@@ -77,6 +77,12 @@ def article_key(spec: ReferencesSpec, row: dict[str, Any]) -> str | None:
     if m is None:
         return None
     return normalise(m.group(1) if m.groups() else m.group(0), spec.numerals)
+
+
+def _column(at: ColumnPattern | None, row: dict[str, Any]) -> str:
+    """The number `at` reads from a chunk's column, normalised; empty when it states none."""
+    m = re.search(at.pattern, str(row.get(at.column) or "")) if at else None
+    return normalise(m.group(1) if m.groups() else m.group(0)) if m else ""
 
 
 def is_own(own: str | None, mention: str) -> bool:
@@ -108,7 +114,9 @@ def _foreign_spans(spec: ReferencesSpec, body: str, own: str | None) -> list[tup
     return spans
 
 
-def named(spec: ReferencesSpec, body: str, own: str | None = None) -> list[str]:
+def named(
+    spec: ReferencesSpec, body: str, own: str | None = None, within: str = ""
+) -> list[str]:
     """The article numbers `body` names, in order, without another law's.
 
     ! A reference followed by another instrument's name (`§ 17 InsO` in the AO, `section 5 of
@@ -117,6 +125,9 @@ def named(spec: ReferencesSpec, body: str, own: str | None = None) -> list[str]:
     1988`). `own`, the document's own name, keeps `§ 17 InsO` inside the InsO. A chunk that
     amends another law (`The Housing Act 2004 is amended as follows. In section 213 …`)
     names no article of its own: Localism Act 2011 s. 184 pointed at its own s. 213.
+
+    With `spec.within`, an article is `part:number` when its reference names the part, and
+    `within:number?` when it does not and the chunk's own part (`within`) is meant.
     """
     if spec.amending and re.search(spec.amending, body):
         return []
@@ -138,9 +149,13 @@ def named(spec: ReferencesSpec, body: str, own: str | None = None) -> list[str]:
                 and not (own and own in after[: len(own) + 12])
             ):
                 continue
-            span = m.group(1) if m.groups() else m.group(0)
+            groups = m.groupdict()
+            span = groups.get("span") or (m.group(1) if m.groups() else m.group(0))
+            part = normalise(groups.get("within") or "", spec.numerals)
             for n in re.findall(spec.number, span):
                 k = normalise(n, spec.numerals)
+                if spec.within is not None:
+                    k = f"{part}:{k}" if part else f"{within}:{k}?"
                 if k not in out:
                     out.append(k)
     return out
@@ -164,16 +179,27 @@ def resolve(
     bodies, so memory holds the index and never the corpus (`laptop stays usable`).
     """
     report = ReferencesReport()
-    law = spec.document
+    whole = spec.document == "corpus"
+    law = "doc_id" if whole else spec.document
     index_cols = sorted({"id", law, "seq", spec.article.column} | own_cols(spec))
-    first: dict[tuple[str, str], tuple[int, str]] = {}
+    order: dict[str, int] = {}  # `corpus`: `seq` starts again in each document
+    first: dict[tuple[str, str], tuple[Any, str]] = {}
     mine: dict[str, str] = {}
-    own_of: dict[str, tuple[int, str]] = {}
+    own_of: dict[str, tuple[Any, str]] = {}
+    part_of: dict[str, str] = {}
+    parts: dict[tuple[str, str], set[str]] = {}
     own_re = re.compile(spec.own.pattern) if spec.own else None
     for r in rows(index_cols):
         if not r.get(law):
             continue
+        if whole:
+            r = {**r, law: "*", "seq": (order.setdefault(r[law], len(order)), r["seq"])}
         k = article_key(spec, r)
+        if spec.within is not None:
+            part = part_of[r["id"]] = _column(spec.within, r)
+            if k:
+                parts.setdefault((r[law], k), set()).add(part)
+                k = f"{part}:{k}"
         if k:
             mine[r["id"]] = k
             at = (r[law], k)
@@ -190,8 +216,18 @@ def resolve(
         report.chunks += 1
         if not r.get(law):
             continue
+        if whole:
+            r = {**r, law: "*"}
         own = own_of.get(r[law], (0, None))[1]
-        keys = [k for k in named(spec, r["body"] or "", own) if k != mine.get(r["id"])]
+        keys = []
+        for k in named(spec, r["body"] or "", own, part_of.get(r["id"], "")):
+            if k.endswith("?"):  # no part named: the chunk's own, or the only one there is
+                k = k[:-1]
+                held = parts.get((r[law], k.split(":", 1)[1]), set())
+                if (r[law], k) not in first and len(held) == 1:
+                    k = f"{next(iter(held))}:{k.split(':', 1)[1]}"
+            if k != mine.get(r["id"]) and k not in keys:
+                keys.append(k)
         report.named += len(keys)
         targets = []
         for k in keys:
@@ -206,4 +242,4 @@ def resolve(
 
 
 def own_cols(spec: ReferencesSpec) -> set[str]:
-    return {spec.own.column} if spec.own else set()
+    return {at.column for at in (spec.own, spec.within) if at}

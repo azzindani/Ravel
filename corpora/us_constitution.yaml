@@ -45,3 +45,21 @@ embed:
   # The one vector space every regulation corpus shares, declared once
   # (registry/embedders/): one Vera build and one index serve them all.
   use: qwen3-embedding-0.6b@1.0
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, never guessed.
+references:
+  # Its three pages are one law, and sections are numbered again in each article and
+  # amendment: the Archives' note `Article I, section 2, of the Constitution was modified`.
+  document: regulation_number
+  patterns:
+    - '\bArticle\s+(?P<within>[IVX]+),\s+section\s+(?P<span>\d+)'
+    - '\b[Ss]ections?\s+(?P<span>\d+(?:\s+and\s+\d+)*)(?!\s+of\s+(?:the|this)\b)'
+  before: '[IVX],\s+$'
+  number: '\d+'
+  within:
+    column: identifier
+    pattern: '^U\.S\. Const\. (?:art\. )?((?:amend\. )?[IVXL]+)'
+  article:
+    column: identifier
+    pattern: '§ (\d+)$'

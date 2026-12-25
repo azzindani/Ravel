@@ -55,3 +55,17 @@ embed:
   # The one vector space every regulation corpus shares, declared once
   # (registry/embedders/): one Vera build and one index serve them all.
   use: qwen3-embedding-0.6b@1.0
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  # `au II-A § 120 et suivants`: a paragraph of this publication. One followed or preceded
+  # by a reference (`§ 40 et 50 du BOI-BIC-…`, `BOI-IS-BASE-35, § 10`) is that one's.
+  patterns:
+    - '§§?\s*(\d+(?:\s*(?:,|et|à)\s*\d+)*)'
+  number: '\d+'
+  elsewhere: '^\s*(?:et\s+suiv\S*\s*)?(?:du|de\s+la|des|de\s+l[''’])\s*(?!présente?\b)\S'
+  before: '-\d+,?\s*(?:au\s+)?\S{0,8}\s*$'
+  article:
+    column: article
+    pattern: '^\(?(\d+)\)?$'

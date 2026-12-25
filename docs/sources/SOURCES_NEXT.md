@@ -24,7 +24,7 @@ had a third-party route now names the official one, even where that is a web cra
 | 5 | **Germany**, gesetze-im-internet | > 6,000 federal laws + Verordnungen | `gii-toc.xml` index, one `xml.zip` per law | XML, `gii-norm.dtd` | free use; ✗ not the official text | 6,146 laws, 126,041 chunks; published with embeddings as `Azzindani/DE_LAWS_2611` (`SOURCE_DE_GII.md`) |
 | 6 | **EU**, EUR-Lex | acts in force (CELEX sector 3), per language | data dump, needs EU Login | Formex XML | free reuse | taken through row 17 instead, no EU Login: `eu_lex` (`SOURCE_EU_LEX.md`) |
 | 7 | **Spain**, BOE legislación consolidada | consolidated state laws, every version since first publication | open REST API `boe.es/datosabiertos/api/legislacion-consolidada`, `limit=-1` lists all | XML or JSON, ELI metadata, per-block text | BOE reuse conditions | 12,498 laws, 525,866 chunks; published with embeddings as `Azzindani/ES_LAWS_2611` (`SOURCE_ES_BOE.md`) |
-| 8 | **Finland**, Finlex open data | statutes from 1987, treaties, authority regulations | keyless REST API `opendata.finlex.fi` (`lastSeen` cursor, 10 a page); daily zips (consolidated 4.1 GB, every version) | Akoma Ntoso XML | ✗ stated on the open-data pages (2026-12-05); statutes are not subject to copyright (404/1961, 9 §) | **fetching** consolidated statutes in force, in Finnish: `fi_finlex`, 16,103 of 31,837 files on 2026-12-05 |
+| 8 | **Finland**, Finlex open data | statutes from 1987, treaties, authority regulations | keyless REST API `opendata.finlex.fi` (`lastSeen` cursor, 10 a page); daily zips (consolidated 4.1 GB, every version) | Akoma Ntoso XML | ✗ stated on the open-data pages (2026-12-05); statutes are not subject to copyright (404/1961, 9 §) | `fi_finlex` holds only the never-amended statutes, 47,244 chunks; the full set is **being fetched** (2026-12-25, `SOURCE_FI_FINLEX.md` §2) |
 | 9 | **Taiwan**, 全國法規資料庫 | all central laws and orders (法律 + 命令) | data.gov.tw datasets 18289 / 18290 (sendlaw.moj.gov.tw, no answer from outside Taiwan on 2026-12-05); the same database's keyless OpenAPI `law.moj.gov.tw/api/Ch/{Law,Order}/XML` | XML in ZIP | Open Government Data Licence v1 | 8,283 texts in force, 170,329 chunks; published with embeddings as `Azzindani/TW_LAWS_2612` (`SOURCE_TW_LAW.md`) |
 | 10 | **Norway**, Lovdata | current acts and central regulations | keyless API `api.lovdata.no`, list then get, tar.bz2 of XML | XML | NLOD 2.0 | 5,924 texts, 116,807 chunks; published with embeddings as `Azzindani/NO_LAWS_2612` (`SOURCE_NO_LOVDATA.md`) |
 | 11 | **Austria**, RIS | Bundesrecht konsolidiert + Länder law | OGD API `data.bka.gv.at/ris/api/v2.6`, ✗ no zip dump | XML/JSON | CC BY 4.0 | **published**: federal law in force, 173,875 chunks from 157,619 provisions (1,357 metadata only, counted empty), `Azzindani/AT_LAWS_2612`, served in Vera's `std`: `at_ris` (`SOURCE_AT_RIS.md`). Länder law next |
@@ -41,7 +41,7 @@ had a third-party route now names the official one, even where that is a web cra
 | 22 | **Colombia**, SUIN-Juriscol | legislation 1821-present + case law | search portal; ✗ bulk found | HTML | free to consult | candidate; crawl only |
 | 23 | **Estonia**, Riigi Teataja | gazette + consolidated acts, XML from 2010-11 | `riigiteataja.ee/avaandmed/` open-data directory; the Act requires API + bulk | XML | open data by law | candidate |
 | 24 | **Czechia**, e-Sbírka | consolidated acts, legally binding e-edition since 2024 | open data + public API (vendor-stated) | to confirm | | candidate; docs to find |
-| 25 | **Sweden**, Riksdagen SFS | consolidated statutes (SFS) + parliamentary documents | data.riksdagen.se API, per-document `sfs-YYYY-NNN`; dataset catalogue | XML, JSON | open data | candidate |
+| 25 | **Sweden**, Riksdagen SFS | consolidated statutes (SFS) + parliamentary documents | data.riksdagen.se API, per-document `sfs-YYYY-NNN`; dataset catalogue | XML, JSON | open data | **being fetched** (2026-12-25): `se_sfs`, 11,464 statutes, repealed ones and scans left out (`SOURCE_SE_SFS.md`) |
 | 26 | **Denmark**, Retsinformation (Civilstyrelsen) | acts, executive orders, circulars | REST API `api.retsinformation.dk`, 1 call per 10 s | JSON, XML | retsinformation.dk terms | candidate |
 | 27 | **Ukraine**, Verkhovna Rada | legislation + draft laws, > 110 parliament data sets | data.rada.gov.ua | CSV, JSON, XML | open data | candidate |
 | 28 | **China**, NPC national law database | national laws and regulations | flk.npc.gov.cn, Word download per document | DOCX | | candidate; crawl only |
@@ -88,9 +88,13 @@ had a third-party route now names the official one, even where that is a web cra
 | 69 | **Sri Lanka**, Government Press + LawNet | Acts from 1980, bills from 2003, gazette from 2006 | documents.gov.lk; lawnet.gov.lk | PDF | | PDF; text quality to check |
 | 70 | **Nepal**, Law Commission | prevailing laws, bills, archive | lawcommission.gov.np | PDF | | candidate; crawl |
 | 71 | **Jordan**, open data portal | a few laws as PDFs | opendata.gov.jo | PDF | | weak |
-| 72 | **UK**, HMRC internal manuals | every HMRC manual, section by section | GOV.UK Content API `/api/content/hmrc-internal-manuals/...` | JSON | OGL | guidance; no bulk, iterate the listing |
+| 72 | **UK**, HMRC internal manuals | every HMRC manual, section by section | GOV.UK Content API `/api/content/hmrc-internal-manuals/...` | JSON | OGL | **being fetched** (2026-12-25): `uk_hmrc`, 86,130 sections (`SOURCE_UK_HMRC.md`) |
 | 73 | **Indonesia**, JDIH BPK | central + regional regulations with subject and theme metadata | peraturan.bpk.go.id (partial API, reported) | HTML, PDF | | cross-check id_reg metadata |
 | 74 | **France**, LEGI vectorised | LEGI codes, laws, regulations pre-chunked and embedded | data.gouv.fr | Parquet | Licence Ouverte 2.0 | publisher to confirm as a state body; other model than ours |
+| 75 | **US**, the Constitution (National Archives) | the Constitution and its 27 amendments | three web pages, archives.gov | HTML | public domain | `us_constitution`, 102 chunks embedded (2026-12-25), ✗ published (`SOURCE_US_CONSTITUTION.md`) |
+| 76 | **EU**, treaties and Charter (Publications Office) | TEU, TFEU, protocols, Charter of Fundamental Rights | Cellar SPARQL, two packages | Formex XML | free reuse | `eu_treaties`, 809 chunks embedded (2026-12-25), ✗ published (`SOURCE_EU_TREATIES.md`) |
+| 77 | **France**, BOFiP-Impôts (DGFiP) | the tax administration's binding commentary | one export, data.economie.gouv.fr | JSON holding HTML | Licence Ouverte 2.0 | guidance, ✗ law: `fr_bofip`, 95,092 chunks (2026-12-25), ✗ published (`SOURCE_FR_BOFIP.md`) |
+| 78 | **Canada**, the Constitution Acts (Justice Laws) | 1867 and 1982, the Charter of Rights | laws-lois.justice.gc.ca, which answers the fetcher `403`; ✗ in the GitHub repository of row 1 | HTML | Open Government Licence – Canada | blocked (2026-12-25) |
 
 **Candidates (rows 7-74, surveyed 2026-11-28 by web search, ✗ fetched).** Ranked for
 Ravel by bulk access and structure: Spain, Finland, Taiwan and Norway have keyless bulk or
@@ -183,7 +187,7 @@ needs its own profile (a judgment is not chunked like a statute).
 | B3 | **UK**, Parliament | bills, divisions, questions, SIs, treaties | developer.parliament.uk REST + SPARQL | JSON, RDF | Open Parliament Licence | |
 | B4 | **EU**, Parliament open data | adopted texts, votes, documents | data.europarl.europa.eu API v2 (500 / 5 min) | JSON-LD | CC BY 4.0 | |
 | B5 | **US**, Congress.gov API | bills, amendments, actions, text | api.congress.gov v3, api.data.gov key | JSON, XML | public domain | |
-| B6 | **US**, United States Code (OLRC) | the whole Code per release point | uscode.house.gov zip per title or whole | USLM XML, XHTML, PDF | public domain | strong bulk |
+| B6 | **US**, United States Code (OLRC) | the whole Code per release point | uscode.house.gov zip per title or whole | USLM XML, XHTML, PDF | public domain | `us_code`, 53,274 chunks embedded (2026-12-25), ✗ published (`SOURCE_US_CODE.md`) |
 | B7 | **Japan**, Diet minutes (国会会議録) | every Diet session since 1947 | NDL API (kokkai.ndl.go.jp/api.html) | XML, JSON | to confirm | |
 | B8 | **Hong Kong**, LegCo Bills Database | bills by session | OData API | XML, JSON | data.gov.hk terms | |
 | B9 | **Israel**, Knesset open data | bills, votes, committees | Knesset OData API | XML, JSON | to confirm | |

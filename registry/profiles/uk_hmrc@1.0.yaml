@@ -57,3 +57,14 @@ pipeline:
       heading_path: 0.99
     max_row_tokens: 8192
     oversize_share: 0.001
+
+signals:
+  lists:
+    # Sections of any manual: `see BIM45032`.
+    manual_references:
+      - {pattern: '\b(?P<n>[A-Z]{2,12}\d{4,6}[A-Z]{0,2})\b', format: 'HMRC {n}'}
+    # Provisions as HMRC's staff write them: `S165 CTA 2009`, `s222 TCGA92`,
+    # `Section 483 Corporation Tax Act 2009`.
+    act_references:
+      - {pattern: '\b[Ss](?:ections?|\.)?\s?(?P<n>\d+[A-Z]{0,3})(?:\([^)\s]+\))*,?\s+(?:of\s+(?:the\s+)?)?(?P<a>(?:TCGA|CTA|ITA|ITEPA|ITTOIA|IHTA|TMA|VATA|FA|CAA|TIOPA|ICTA|SSCBA|CEMA|OTA)\s?\d{2,4})\b', format: '{a} s. {n}'}
+      - {pattern: '\b[Ss](?:ections?|\.)?\s?(?P<n>\d+[A-Z]{0,3})(?:\([^)\s]+\))*,?\s+(?:of\s+(?:the\s+)?)?(?P<a>(?:[A-Z][A-Za-z]+\s|and\s|of\s|for\s|\([A-Z][A-Za-z ]+\)\s){1,8}Act\s\d{4})\b', format: '{a} s. {n}'}

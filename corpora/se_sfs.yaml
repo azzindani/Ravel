@@ -65,3 +65,19 @@ embed:
   # The one vector space every regulation corpus shares, declared once
   # (registry/embedders/): one Vera build and one index serve them all.
   use: qwen3-embedding-0.6b@1.0
+
+# How a chunk names other articles of its own law (`ravel references`, REFERENCES.md):
+# pointers Vera lists beside a result, resolved in the same document, never guessed.
+references:
+  # `5 kap. 3 och 4 §§`; a bare `3 §` in a statute with chapters is its own chapter's.
+  patterns:
+    - '(?:(?P<within>\d+(?:\s?[a-z])?)\s+kap\.\s+)?(?P<span>\b\d+(?:\s?[a-z]\b)?(?:\s*(?:,|och|eller|[-–])\s*\d+(?:\s?[a-z]\b)?)*)\s*§§?'
+  number: '\d+(?:\s?[a-z]\b)?'
+  # `12 § förvaltningslagen`, `3 § första stycket lagen (1998:204)`: another statute's.
+  elsewhere: '^(?:\s+(?:första|andra|tredje|fjärde|femte|sjätte|stycket|styckena|och|eller|punkten|meningen|\d+|[a-z])\b)*\s+(?:i\s+|till\s+)?(?:lagen|förordningen|\S+(?:balken|lagen|förordningen|ordningen|formen))\b'
+  within:
+    column: identifier
+    pattern: '\s(\d+(?:\s?[a-z])?)\s+kap\.'
+  article:
+    column: identifier
+    pattern: '\s(\d+(?:\s?[a-z])?)\s+§$'
