@@ -137,6 +137,12 @@ published:
     files:
       registry/dialects/bofip@1.0.yaml: 22cefcf53ff851a9f8f6717340f58a09f93efc447bbcc29faa96adb3e6255c1b
       registry/profiles/fr_bofip@1.0.yaml: 6e5bb9542b064567c3a4121a88931e3e53538bf94cb08fb5cb0a3b2ad78752e0
+  # Published 2026-12-26 with vectors (data commit 8bfeadd): HMRC's internal manuals, uk_hmrc.
+  - dataset: Azzindani/UK_TAX_2612
+    commit: 8bfeadd
+    files:
+      registry/dialects/hmrc_manual@1.0.yaml: c055c9d6166f0e6572c53b6d0cd5d279e89038131d668185f9b343570074cc01
+      registry/profiles/uk_hmrc@1.0.yaml: 7fd5fc81e49c67abae0bc2d33173d1d657ec798654d79ba922d3efdc3ffb182d
   # Published 2026-12-25 with vectors (data commit af1f2bf): Sweden's statutes, se_sfs.
   - dataset: Azzindani/SE_LAWS_2612
     commit: af1f2bf

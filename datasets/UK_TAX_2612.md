@@ -117,7 +117,7 @@ Location: {heading_path}
 | documents | embedded bare, no instruction |
 | queries | prefix `Instruct: Given a legal or regulatory question, retrieve passages that answer it\nQuery: ` (the model card's format) |
 | precision | float16 |
-| served by | vLLM |
+| served by | vLLM; random rows embedded again from the finished bundle: cosine 1.00000 for 8 of 8 |
 
 The vectors are unit length, so cosine similarity is a dot product. They are in the same
 space as every other dataset of this family (below) that carries embeddings, so one index

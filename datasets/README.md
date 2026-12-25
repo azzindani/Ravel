@@ -48,6 +48,7 @@ reads it back; the data is not re-exported.
 | `US_CONSTITUTION_2612` | `us_constitution` | published, with embeddings (2026-12-25, data commit 2c5ee5c) |
 | `EU_TREATIES_2612` | `eu_treaties` | published, with embeddings (2026-12-25, data commit 370b316) |
 | `FR_TAX_2612` | `fr_bofip` | published, with embeddings (2026-12-25, data commit cbab3a0) |
+| `UK_TAX_2612` | `uk_hmrc` | published, with embeddings (2026-12-26, data commit 8bfeadd) |
 | `SE_LAWS_2612` | `se_sfs` | published, with embeddings (2026-12-25, data commit af1f2bf) |
 
 On publishing, add the registry files the dataset was built with to

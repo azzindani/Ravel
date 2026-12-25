@@ -34,7 +34,7 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 
 `jp_kokkai` is served when a question names it; `fi_finlex` holds only the statutes never amended.
 
-**Published, not loaded in Vera yet** (2026-12-25), with embeddings:
+**Published, not loaded in Vera yet** (2026-12-26), with embeddings:
 
 | corpus | dataset | chunks |
 |---|---|---|
@@ -43,7 +43,8 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `eu_treaties` | `EU_TREATIES_2612` | 809 |
 | `fr_bofip` | `FR_TAX_2612` | 95,092 |
 | `se_sfs` | `SE_LAWS_2612` | 125,171 |
-| **5** | | **274,448** |
+| `uk_hmrc` | `UK_TAX_2612` | 70,802 |
+| **6** | | **345,250** |
 
 **In progress**:
 
@@ -51,7 +52,6 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 |---|---|---|
 | `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); 1,536,952 chunks, embedding |
 | `at_judikatur` | Austria, case law | built (2,571,122 chunks); embedding queued after `se_riksdagen` |
-| `uk_hmrc` | United Kingdom, HMRC's tax manuals | fetched and chunked, 70,802 chunks from 62,216 sections; embedding waits for the GPU |
 | `fi_finlex` | Finland, every statute in force | 38,842 of 38,946 files fetched, 5,374 with text; about 101,800 chunks; the last files, then the GPU |
 | `de_rii` | Germany, federal case law | fetch stopped 2026-12-13, to be retried |
 
