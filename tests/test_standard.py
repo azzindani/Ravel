@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
 from chunk import Chunking
 from chunk.run import check_standard
@@ -31,9 +32,20 @@ CORPORA = sorted(p.stem for p in (ROOT / "corpora").glob("*.yaml"))
 REGISTRY = Registry.load()
 
 
-def test_there_is_one_version_of_every_profile() -> None:
-    refs = [p.ref for p in REGISTRY]
-    assert refs and all(r.endswith("@1.0") for r in refs), refs
+def test_a_profile_has_one_version_beside_those_a_dataset_was_published_with() -> None:
+    """A superseded version stays only while it is frozen (`registry/published.yaml`): what
+    is not published is changed in place, ✗ copied to a new number."""
+    published = yaml.safe_load((ROOT / "registry" / "published.yaml").read_text("utf-8"))
+    frozen = {Path(f).stem for d in published["published"] for f in d["files"]}
+    versions: dict[str, list[tuple[int, ...]]] = {}
+    for ref in (p.ref for p in REGISTRY):
+        name, _, version = ref.partition("@")
+        versions.setdefault(name, []).append(tuple(int(n) for n in version.split(".")))
+    assert versions
+    for name, found in versions.items():
+        for old in sorted(found)[:-1]:
+            ref = f"{name}@{'.'.join(map(str, old))}"
+            assert ref in frozen, f"{ref} is superseded and no published dataset names it"
 
 
 @pytest.mark.parametrize("ref", sorted(p.ref for p in REGISTRY))
