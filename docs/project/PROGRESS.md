@@ -30,21 +30,16 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `eu_curia` | `EU_CASELAW_2612` | 210,871 |
 | `fi_finlex` | `FI_LAWS_2612` | 47,244 |
 | `fr_cnil` | `FR_CNIL_2611` | 14,675 |
-| **21** | | **10,601,347** |
-
-`jp_kokkai` is served when a question names it; `fi_finlex` holds only the statutes never amended.
-
-**Published, not loaded in Vera yet** (2026-12-26), with embeddings:
-
-| corpus | dataset | chunks |
-|---|---|---|
-| `us_code` | `US_CODE_2612` | 53,274 |
-| `us_constitution` | `US_CONSTITUTION_2612` | 102 |
-| `eu_treaties` | `EU_TREATIES_2612` | 809 |
-| `fr_bofip` | `FR_TAX_2612` | 95,092 |
 | `se_sfs` | `SE_LAWS_2612` | 125,171 |
+| `fr_bofip` | `FR_TAX_2612` | 95,092 |
 | `uk_hmrc` | `UK_TAX_2612` | 70,802 |
-| **6** | | **345,250** |
+| `us_code` | `US_CODE_2612` | 53,274 |
+| `eu_treaties` | `EU_TREATIES_2612` | 809 |
+| `us_constitution` | `US_CONSTITUTION_2612` | 102 |
+| **27** | | **10,946,597** |
+
+`jp_kokkai` is served when a question names it; `fi_finlex` holds only the statutes never amended; `uk_hmrc` is
+loaded and not served until it is tested.
 
 **In progress**:
 

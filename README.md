@@ -13,9 +13,9 @@ citations), then weave them into one searchable fabric.
 
 ---
 
-## What it has built · 2026-12-25 · v0.1.0
+## What it has built · 2026-12-26 · v0.1.0
 
-21 corpora of 14 jurisdictions, **10,601,347 chunks**, each published as `Azzindani/<NAME>`
+27 corpora of 15 jurisdictions, **10,946,597 chunks**, each published as `Azzindani/<NAME>`
 with embeddings and loaded in one Vera database:
 
 | | | | |
@@ -25,10 +25,8 @@ with embeddings and loaded in one Vera database:
 | French collective agreements · 216,697 | Austria · 173,875 | Taiwan · 170,329 | Canada · 154,094 |
 | Germany · 126,041 | Norway · 116,807 | Hong Kong · 93,523 | Finland, statutes never amended · 47,244 |
 | French official journal · 2,578,614 | French case law · 1,444,545 | Minutes of Japan's Diet · 787,121 | EU case law · 210,871 |
-| French CNIL decisions · 14,675 | | | |
-
-Published and not loaded yet, 345,250 chunks: the United States Code (53,274) and Constitution (102),
-the EU treaties and Charter (809), Sweden's statutes (125,171), and the tax guidance of France (95,092) and the United Kingdom (70,802).
+| French CNIL decisions · 14,675 | Sweden · 125,171 | French tax commentary · 95,092 | UK tax manuals · 70,802 |
+| United States Code · 53,274 | EU treaties and Charter · 809 | US Constitution · 102 | |
 
 In progress: Sweden's Riksdag, Austrian case law and all of Finland's statutes ([docs/project/PROGRESS.md](docs/project/PROGRESS.md)).
 What each release holds: [CHANGELOG.md](CHANGELOG.md).
