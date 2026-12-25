@@ -68,6 +68,28 @@ def test_archive_then_restore_gives_back_every_file(tmp_path: Path, remote) -> N
     assert not list((tmp_path / "staging").glob("*")), "no shard is left in staging"
 
 
+def test_prove_reads_the_shards_and_believes_no_index(tmp_path: Path, remote) -> None:
+    root = tmp_path / "SRC"
+    _write(root, "a.xml", b"a")
+    _write(root, "b.xml", b"b")
+    archiver = _archiver(root, remote, tmp_path)
+    archiver.archive()
+    proof = archiver.prove()
+    assert (proof.files, proof.shards, proof.conflicts) == (2, 1, [])
+
+    # Same size, same time, another content: the digest cache cannot tell, the proof does.
+    stat = (root / "a.xml").stat()
+    (root / "a.xml").write_bytes(b"A")
+    os.utime(root / "a.xml", ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    _write(root, "c.xml", b"c")
+    proof = archiver.prove()
+    assert proof.files == 1
+    assert sorted(proof.conflicts) == [
+        "a.xml: not in a shard at this content",
+        "c.xml: in no shard",
+    ]
+
+
 def test_a_second_archive_packs_only_what_is_new_or_changed(tmp_path: Path, remote) -> None:
     root = tmp_path / "SRC"
     _write(root, "a.xml", b"a")

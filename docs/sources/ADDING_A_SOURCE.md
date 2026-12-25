@@ -197,6 +197,7 @@ a crawl takes days: the backup is the copy a rebuild can always start from.
 
 ```bash
 ravel sources archive <id> --to hf://datasets/<owner>/RAW_<ID> --public --card datasets/<NAME>.md
+ravel sources prove <id> --from hf://datasets/<owner>/RAW_<ID>   # before dropping raw files: every one identical inside the backup
 ravel sources restore <id> --from hf://datasets/<owner>/RAW_<ID> # missing files only
 ravel sources fetch <id>                                         # then only the gap
 ```

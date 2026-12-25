@@ -1,12 +1,12 @@
 """A corpus's raw sources as zstd tar shards on a remote, and back (`ravel sources archive`,
-`ravel sources restore`).
+`prove`, `restore`).
 
 Why: the raw files are the one input a rebuild cannot always fetch again. A dump rotates, a
 site starts refusing, and a crawl of 900,000 decisions takes days. A shard on a remote
-(`hf://datasets/<owner>/RAW_<CORPUS>`, private) is the copy that lets a workspace drop its raw
-files, and lets an update start from the backup and fetch only the gap: `restore` puts every
-file back where `sources fetch` looks for it, so fetch counts it present and downloads only
-what is newer.
+(`hf://datasets/<owner>/RAW_<CORPUS>`) is the copy that lets a workspace drop its raw files
+(`prove` says whether it may), and lets an update start from the backup and fetch only the
+gap: `restore` puts every file back where `sources fetch` looks for it, so fetch counts it
+present and downloads only what is newer.
 
 Layout on the remote: `shards/NNNNN-<digest>.tar.zst` and beside each
 `shards/NNNNN-<digest>.jsonl`. The `.jsonl` opens with the shard's own size and sha256, then
@@ -17,7 +17,8 @@ remote means its shard is whole.
 ! Sources are read-only inputs (`CLAUDE.md` §5.8): `archive` only reads them, and `restore`
 only creates files that are missing. A file present at another content is reported as a
 conflict and left as it is. Neither ever deletes a source file; dropping the local copy is
-the operator's step, after `archive` has reported every file stored.
+the operator's step, after `archive` has reported every file stored and `prove` has read each
+one back out of the shards identical.
 
 ! Slow is not hung. Hashing two million small files and packing them reads the disk file by
 file, and on a saturated disk a shard takes hours (fr_legi, 2026-12-12: one shard's 2 GB at
@@ -494,6 +495,53 @@ class Archiver:
             for f in files:
                 newest[f.path] = f
         return len(newest), sum(f.bytes for f in newest.values()), len(stored)
+
+    # -- prove --------------------------------------------------------------------
+    def prove(self, *, on_shard: Callable[[str, int, int], None] | None = None) -> Report:
+        """Whether the backup alone could give back every local file: `files` that some shard
+        holds identical, and the rest in `conflicts`.
+
+        ! What dropping the raw files rests on, so nothing recorded is believed: every shard is
+        read back and each file inside it hashed, and each local file is hashed again, ✗ taken
+        from the shard's index, the digest cache or the fetch manifest.
+        """
+        report = Report()
+        inside: dict[str, set[str]] = {}
+        for path in sorted(self.fs.glob(self._remote(f"{SHARDS}/*.tar.zst"))):
+            name = str(path).replace("\\", "/").rsplit("/", 1)[-1]
+            files = size = 0
+            with (
+                self.fs.open(path, "rb") as packed,
+                tarfile.open(fileobj=packed, mode="r|zst") as tar,
+            ):
+                for member in tar:
+                    if (source := tar.extractfile(member)) is None:
+                        continue
+                    with source:
+                        digest = hashlib.sha256()
+                        while block := source.read(1 << 20):
+                            digest.update(block)
+                    inside.setdefault(member.name, set()).add(digest.hexdigest())
+                    files += 1
+                    size += member.size
+                    self._progress(f"reading {name}", files)
+            report.shards += 1
+            if on_shard:
+                on_shard(name, files, size)
+        checked = 0
+        for rel, size, _ in self._walk():
+            if rel.endswith(_SKIP_SUFFIXES):
+                continue
+            held = inside.get(rel)
+            if held and sha256_file(self.root / rel) in held:
+                report.files += 1
+                report.bytes += size
+            else:
+                what = "in no shard" if held is None else "not in a shard at this content"
+                report.conflicts.append(f"{rel}: {what}")
+            checked += 1
+            self._progress("comparing", checked)
+        return report
 
     # -- restore ------------------------------------------------------------------
     def restore(

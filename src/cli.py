@@ -419,6 +419,36 @@ def sources_archive(
         out.print(f"README: {who.licence} · {who.source}")
 
 
+@sources_app.command("prove")
+def sources_prove(
+    corpus_id: CorpusArg,
+    source: Annotated[
+        str, typer.Option("--from", help="The backup `sources archive` wrote, a URI.")
+    ],
+) -> None:
+    """Read a whole backup back and say whether every local raw file is in it, identical.
+
+    Run it before dropping raw files: it hashes what is inside the shards and what is on this
+    disk, and believes no index. Exits 1 when a file is missing or differs.
+    """
+    from sources.archive import Archiver
+
+    spec = CorpusSpec.find(corpus_id)
+
+    def progress(stage: str, files: int) -> None:
+        err.print(f"[dim]{stage} {files:,} files[/dim]")
+
+    report = Archiver(spec.sources.root, source, on_progress=progress).prove()
+    out.print(
+        f"{spec.id}: {report.files:,} files ({report.bytes / 1e9:,.2f} GB) identical inside "
+        f"{report.shards:,} shards · {len(report.conflicts):,} not"
+    )
+    for problem in report.conflicts[:10]:
+        err.print(f"[red]not backed up[/red] {problem}")
+    if report.conflicts or not report.files:
+        raise typer.Exit(1)
+
+
 @sources_app.command("restore")
 def sources_restore(
     corpus_id: CorpusArg,
