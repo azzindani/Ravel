@@ -42,6 +42,7 @@ reads it back; the data is not re-exported.
 | `FR_CASELAW_2611` | `fr_juri` | published, with embeddings (2026-12-20, data commit 7335a13) |
 | `FR_CNIL_2611` | `fr_cnil` | published, with embeddings (2026-12-20, data commit 4e5782e) |
 | `FI_LAWS_2612` | `fi_finlex` | published, with embeddings; a partial set, statutes never amended (2026-12-20, data commit 9441362) |
+| `FI_STATUTES_2612` | `fi_finlex` | published, with embeddings; every statute in force (2026-12-26, data commit 7e5a5c4) |
 | `EU_CASELAW_2612` | `eu_curia` | published, with embeddings (2026-12-20, data commit 248e270) |
 | `JP_PARLIAMENT_2612` | `jp_kokkai` | published, with embeddings (2026-12-25, data commit 606ea49) |
 | `US_CODE_2612` | `us_code` | published, with embeddings (2026-12-25, data commit 51030c0) |

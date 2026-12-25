@@ -28,7 +28,7 @@ configs:
 
 ## At a glance
 
-**A partial set.** The statutes in force that Finlex lists as never amended, in Finnish, as
+**A partial set, replaced by [`FI_STATUTES_2612`](https://huggingface.co/datasets/Azzindani/FI_STATUTES_2612), which holds every statute in force.** The statutes in force that Finlex lists as never amended, in Finnish, as
 its open-data API serves them. Amended statutes, which include most of the major laws, are
 **not in it**: the listing filter used dropped every act with an amendment, and the full
 fetch was not completed.
@@ -186,4 +186,5 @@ and the same embedding model, so they can be loaded side by side or into one ind
 | [`FR_CASELAW_2611`](https://huggingface.co/datasets/Azzindani/FR_CASELAW_2611) | France: court decisions, Conseil d'État, Cour de cassation, courts of appeal, Conseil constitutionnel (DILA) |
 | [`EU_CASELAW_2612`](https://huggingface.co/datasets/Azzindani/EU_CASELAW_2612) | European Union: judgments of the Court of Justice and the General Court, in English (Cellar) |
 | [`FR_CNIL_2611`](https://huggingface.co/datasets/Azzindani/FR_CNIL_2611) | France: decisions of the data-protection authority, CNIL (DILA) |
-| [`FI_LAWS_2612`](https://huggingface.co/datasets/Azzindani/FI_LAWS_2612) | Finland: statutes never amended, in Finnish (Finlex); a partial set (this dataset) |
+| [`FI_LAWS_2612`](https://huggingface.co/datasets/Azzindani/FI_LAWS_2612) | Finland: statutes never amended, in Finnish (Finlex); a partial set, replaced by FI_STATUTES_2612 (this dataset) |
+| [`FI_STATUTES_2612`](https://huggingface.co/datasets/Azzindani/FI_STATUTES_2612) | Finland: every statute in force with a consolidated text, in Finnish (Finlex) |

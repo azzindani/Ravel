@@ -72,7 +72,7 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`SOURCE_NO_LOVDATA.md`](sources/SOURCE_NO_LOVDATA.md) | `no_lovdata`: Norway's laws and central regulations in force, Lovdata public data | `NO_LAWS_2612` |
 | [`SOURCE_AT_RIS.md`](sources/SOURCE_AT_RIS.md) | `at_ris`: Austria's federal law in force, RIS open-data API, one provision per file | published (`AT_LAWS_2612`) |
 | [`SOURCE_SE_RIKSDAGEN.md`](sources/SOURCE_SE_RIKSDAGEN.md) | `se_riksdagen`: Sweden's parliamentary record (bills, committee reports, motions, chamber records, inquiries), Riksdagen open data, scans left out | building |
-| [`SOURCE_FI_FINLEX.md`](sources/SOURCE_FI_FINLEX.md) | `fi_finlex`: Finland's consolidated statutes in force, Finlex open-data API, Akoma Ntoso | refetching every amended statute (the first build held the never-amended only) |
+| [`SOURCE_FI_FINLEX.md`](sources/SOURCE_FI_FINLEX.md) | `fi_finlex`: Finland's consolidated statutes in force, Finlex open-data API, Akoma Ntoso | `FI_STATUTES_2612`; before it `FI_LAWS_2612`, the never-amended statutes only |
 | [`SOURCE_TW_LAW.md`](sources/SOURCE_TW_LAW.md) | `tw_law`: Taiwan's laws and orders in force, 全國法規資料庫 OpenAPI, one file per text cut from two archives | `TW_LAWS_2612` |
 | [`SOURCE_US_CODE.md`](sources/SOURCE_US_CODE.md) | `us_code`: the United States Code, USLM XML at one release point, notes and repealed sections left out | `US_CODE_2612` |
 | [`SOURCE_SE_SFS.md`](sources/SOURCE_SE_SFS.md) | `se_sfs`: Sweden's statutes and ordinances in force, Riksdagen open data, repealed ones and scans left out | `SE_LAWS_2612` |

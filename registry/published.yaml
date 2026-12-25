@@ -137,6 +137,12 @@ published:
     files:
       registry/dialects/bofip@1.0.yaml: 22cefcf53ff851a9f8f6717340f58a09f93efc447bbcc29faa96adb3e6255c1b
       registry/profiles/fr_bofip@1.0.yaml: 6e5bb9542b064567c3a4121a88931e3e53538bf94cb08fb5cb0a3b2ad78752e0
+  # Published 2026-12-26 with vectors (data commit 7e5a5c4): every Finnish statute in force, fi_finlex.
+  - dataset: Azzindani/FI_STATUTES_2612
+    commit: 7e5a5c4
+    files:
+      registry/dialects/akn_finlex@1.1.yaml: 3b949b8e7f834a89c0e7d786eba687fc6fda764ceedab578048e9d347605e0e8
+      registry/profiles/fi_finlex@1.1.yaml: 554704191ba9edabe116a7559b3423c81734e456baeb5bf1458cf7033ed9c2b3
   # Published 2026-12-26 with vectors (data commit 8bfeadd): HMRC's internal manuals, uk_hmrc.
   - dataset: Azzindani/UK_TAX_2612
     commit: 8bfeadd
