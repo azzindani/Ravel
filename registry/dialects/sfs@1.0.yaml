@@ -1,0 +1,106 @@
+id: sfs
+version: "1.0"
+title: Svensk författningssamling (the Riksdag's open data, XML with the text as HTML)
+description: >
+  One Swedish statute (lag, balk, förordning) per file in its consolidated wording, as the
+  Riksdag's open data serves the Government Offices' text (docs/sources/SOURCE_SE_SFS.md):
+  a `<dokumentstatus>` whose `<dokument>` states the statute's number (`beteckning`,
+  `1998:808`), title, date and issuing ministry, and whose `<html>` holds the text as escaped
+  HTML. The HTML is flat: `<h2>` a division (avdelning), `<h3>` a chapter (kapitel),
+  `<h4>` a heading between sections, `<a class="paragraf">` the section number that opens a
+  section's text, `<p><a name="K1P1S2"/></p>` the start of its next paragraph. Read by the
+  `xml` extractor; an element not named here is still read for its text and named in
+  `extraction.warnings`.
+
+document:
+  detect: {root: '^dokumentstatus$'}
+  top: dokument/html
+  # The register's own lines before the text (`<b>Departement/myndighet</b>: …<br/>`): the
+  # HTML is read under one `<div>`, whose direct children they are; the text is a `<div>` in it.
+  drop: [dokument/html/div/style, dokument/html/div/b, dokument/html/div/br, dokument/html/div/a,
+         dokument/html/div/hr, dokument/html/div/i]
+  ignore: [dokument, dokumentuppgift, dokuppgift, dokforslag, dokaktivitet, dokintressent,
+           dokreferens, dokbilaga]
+  date: ['dokument/datum~^(?P<value>\d{4}-\d{2}-\d{2})']
+  dated_unit: law
+  # `Miljöbalk (1998:808)`: the statute's heading is its title.
+  compose: [dokument/titel]
+  embedded_html: [dokument/html]
+  # A blank line stands before each chapter: ✗ the start of a paragraph that holds it.
+  blank_lines: false
+  # ! The Riksdag keeps repealed statutes beside those in force, each stating the day its
+  # repeal took effect (`<kod>upphavd</kod>`). Left out from that day; one repealed as of a
+  # day still to come is law until then.
+  exclude:
+    'dokuppgift/uppgift[kod="upphavd"]/text': '\s*(?:1\d{3}|20(?:[01]\d|2[0-6]))-\d{2}-\d{2}.*'
+  empty_when_bare: [dokument/html]
+
+# `<a class="paragraf">` is read as `a.paragraf`, `<div class="sfstoc">` as `div.sfstoc`.
+names:
+  attr: class
+
+units:
+  tags:
+    html: law
+  flat:
+    tag: '^(?:h2|h3|h4|a\.paragraf)$'
+    path: '.'
+    match: regex
+    values:
+      # `1 §`, `18 a §`, `1-3 §§`.
+      '(?s)\s*\d+\s*[a-zåäö]?\s*(?:[-–]\s*\d+\s*[a-zåäö]?\s*)?§+.*': section
+      # `1 kap. Miljöbalkens mål`, `2 a kap.`.
+      '(?s)\s*\d+\s*[a-z]?\s*kap\b.*': chapter
+      '(?s)\s*Övergångsbestämmelser.*': transitional
+      '(?s)\s*(?:Bilaga|BILAGA)\b.*': annex
+      '(?s)\s*(?:[A-ZÅÄÖ]+\s+AVDELNINGEN|AVD\.?\s*\S+|(?i:avdelning)\s+\S+).*': division
+      '(?s).*\S.*': crossheading
+  attrs:
+    law:
+      # `1998:808`, as `SFS 1998:808` cites it.
+      number: ['/dokument/beteckning']
+      organ: ['/dokument/organ']
+      amended_to: ['/dokument/subtitel']
+
+headings:
+  law: {first: []}
+  # `<h3><a name="K1">1 kap. …</a></h3>`, `<a class="paragraf"><b>1 §</b></a>`.
+  default:
+    join: [[a, b]]
+  division: &bare
+    path: ['.']
+
+labels:
+  law:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  section:
+    pattern: '^(?P<marker>.*§+)\s*(?P<name>.*)$'
+    number: '^\s*(?P<number>.*?)\s*§+$'
+  chapter:
+    pattern: '^(?P<marker>\d+\s*[a-z]?\s*kap\.?)\s*(?P<name>.*)$'
+    number: '^(?P<number>\d+\s*[a-z]?)\s*kap\.?$'
+  annex:
+    pattern: '^(?P<marker>(?i:bilaga)(?:\s+\d+\s*[a-z]?)?)\s*(?P<name>.*)$'
+    number: '\s(?P<number>\d+\s*[a-z]?)$'
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [style, script, hr, div.sfstoc, head]
+graphics: [img]
+containers:
+  div: ""
+  p: ""
+  pre: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+inline: [a, b, i, u, em, strong, span, sup, sub, br]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: html}

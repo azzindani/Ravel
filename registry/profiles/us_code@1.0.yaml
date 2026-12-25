@@ -1,0 +1,105 @@
+id: us_code
+version: "1.0"
+title: United States Code (OLRC, USLM XML)
+description: >
+  One title or title appendix of the United States Code per file, read by the `xml`
+  extractor in the `usc_uslm` dialect and chunked by `markup`
+  (docs/sources/SOURCE_US_CODE.md). Each section (`17 U.S.C. § 107`) and each rule of a
+  federal court is a chunk. Identity is the title's number and the section, as American
+  practice cites them.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<uscDoc', 'schemas/uslm/1.0', '<docPublicationName>']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [usc_uslm@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: title, level: 1, pattern: '^.'}
+    - {name: rules, level: 2, pattern: '^.', role: chapter}
+    - {name: compiled, level: 2, pattern: '^.', role: chapter}
+    - {name: plan, level: 2, pattern: '^.', role: chapter}
+    - {name: subtitle, level: 3, pattern: '^.'}
+    - {name: rules_title, level: 3, pattern: '^.'}
+    # A title inside no court's rules and no Act: read as none in every file of the Code.
+    - {name: inner_title, level: 3, pattern: '^.'}
+    - {name: rules_article, level: 3, pattern: '^.'}
+    - {name: article, level: 3, pattern: '^.'}
+    - {name: part, level: 4, pattern: '^.'}
+    - {name: rules_part, level: 4, pattern: '^.'}
+    - {name: division, level: 4, pattern: '^.'}
+    - {name: subpart, level: 5, pattern: '^.'}
+    - {name: subdivision, level: 5, pattern: '^.'}
+    - {name: chapter, level: 6, pattern: '^.', role: chapter}
+    - {name: subchapter, level: 7, pattern: '^.'}
+    - {name: chapter_part, level: 8, pattern: '^.'}
+    - {name: chapter_subpart, level: 9, pattern: '^.'}
+    - {name: chapter_division, level: 10, pattern: '^.'}
+    - {name: chapter_subdivision, level: 11, pattern: '^.'}
+    - {name: group, level: 12, pattern: '^.'}
+    - {name: section, level: 13, pattern: '^.', role: article}
+    - {name: rule, level: 13, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: title
+    facts:
+      regulation_type: "U.S.C."
+      # `17 U.S.C.`: the title.
+      regulation_number: "{title.number} U.S.C."
+      about: "{title.name}"
+      year: "{title.year}"
+      # The day the Office made this title's file, ✗ the day a section came into force.
+      effective_date: "{title.date}"
+    identifier:
+      # As American practice cites them: `17 U.S.C. § 107`; a rule by its court's rules,
+      # `FEDERAL RULES OF EVIDENCE Rule 401`.
+      section: ["{title.appendix} U.S.C. App., {compiled.name}, § {section.number}", "{title.appendix} U.S.C. App., {group.name}, § {section.number}", "{title.appendix} U.S.C. App. § {section.number}", "{title.number} U.S.C. § {section.number}"]
+      rule: ["{rules.name} Rule {rule.number}", "{title.number} U.S.C. App. Rule {rule.number}"]
+      plan: "{plan.name}"
+      rules: "{rules.name}"
+      title: "{title.number} U.S.C."
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per section; a longer one splits into `part n of m` on paragraph boundaries.
+    # The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+    # A paragraph over the budget is cut after a sentence's end.
+    params: {long_blocks: sentences, long_rows: sentences}
+  derive:
+    #   Citation: 17 U.S.C. § 107
+    #   Location: Title 17—COPYRIGHTS › CHAPTER 1—… › § 107. Limitations on …
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  context:
+    # The title a bare `section 106 of this title` belongs to: the chunk's own.
+    regulation_number: '^(?P<title>\S+) U\.S\.C\.'
+  lists:
+    usc_references:
+      - {pattern: '\bsections?\s+(?P<sec>\d+[a-z]*(?:[-–]\d+[a-z]*)?)(?:\([^)\s]+\))*\s+of\s+title\s+(?P<t>\d{1,2})\b', format: '{t} U.S.C. {sec}'}
+      - {pattern: '\bsections?\s+(?P<sec>\d+[a-z]*(?:[-–]\d+[a-z]*)?)(?:\([^)\s]+\))*\s+of\s+this\s+title\b', format: '{ctx_title} U.S.C. {sec}'}
+      - {pattern: '\b(?P<t>\d{1,2})\s+U\.\s?S\.\s?C\.\s+(?:§+\s*)?(?P<sec>\d+[a-z]*(?:[-–]\d+[a-z]*)?)', format: '{t} U.S.C. {sec}'}
+    public_laws:
+      - {pattern: '\bPub(?:lic|\.)?\s*L(?:aw|\.)?\s*(?:No\.\s*)?(?P<n>\d{2,3}[-–]\d{1,4})', format: 'Pub. L. {n}'}

@@ -1,0 +1,51 @@
+id: us_code
+title: United States Code (Office of the Law Revision Counsel, USLM XML)
+description: >
+  The general and permanent laws of the United States, by title, as the Office of the Law
+  Revision Counsel of the House of Representatives publishes them at one release point
+  (docs/sources/SOURCE_US_CODE.md): one USLM XML file per title or appendix, 58 files,
+  698 MB on 2026-12-25. The statutes `us_cfr`'s regulations are made under. Fetched by
+  `ravel sources fetch us_code` into a folder per day; sources are read-only and not in git.
+
+sources:
+  root: sources/US_CODE
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: archive_url
+  # ! One release point, named in the URL: Public Law 119-162 (2026-12-17), except for
+  # Public Law 119-155, which the Office had not yet classified. A later edition is a new
+  # URL, read off uscode.house.gov/download/download.shtml.
+  listing: https://uscode.house.gov/download/releasepoints/us/pl/119/162not155/xml_uscAll@119-162not155.zip
+  files: https://uscode.house.gov/
+  archive: usc
+  paths: ["*.xml", "**/*.xml"]
+  delay_s: 1.0
+  concurrency: 1
+  timeout_s: 1800
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://uscode.house.gov/
+  archive_suffix: .zip
+  # Each member as the archive it was read from, `<archive url>#<member>`.
+  url_map: url_map.jsonl
+  note: >
+    Office of the Law Revision Counsel, United States House of Representatives, United
+    States Code (uscode.house.gov), release point Public Law 119-162 except 119-155.
+    Public domain (17 U.S.C. 105). A title enacted as positive law is legal evidence of the
+    law; any other title is prima facie evidence (1 U.S.C. 204).
+
+extract:
+  profile: us_code@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

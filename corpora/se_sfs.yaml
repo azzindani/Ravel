@@ -1,0 +1,67 @@
+id: se_sfs
+title: Sweden's statutes and ordinances, consolidated (Svensk författningssamling, Riksdagen)
+description: >
+  Every Act (lag, balk) and ordinance (förordning) in the Riksdag's open data, in its
+  consolidated wording (docs/sources/SOURCE_SE_SFS.md): 11,616 on 2026-12-25, one XML per
+  statute, its text as the publisher's HTML inside it. The law the Riksdag's documents
+  (`se_riksdagen`) prepare. Fetched by `ravel sources fetch se_sfs`, one statute at a time,
+  resumed by running the same command again; sources are read-only and not in git.
+
+sources:
+  root: sources/SE_SFS
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: json_api
+  # ! One search answers its first 10,000 results only (a page past them is HTTP 400), so
+  # the list is read in three ranges of the statute's date: 4,675 + 3,188 + 3,753 = 11,616,
+  # the count of the search without dates (2026-12-25). A page holds at most 200.
+  listing: https://data.riksdagen.se/dokumentlista/?doktyp=sfs&utformat=json&from=1600-01-01&tom=1989-12-31
+  listings:
+    - https://data.riksdagen.se/dokumentlista/?doktyp=sfs&utformat=json&from=1990-01-01&tom=2004-12-31
+    - https://data.riksdagen.se/dokumentlista/?doktyp=sfs&utformat=json&from=2005-01-01&tom=2030-12-31
+  files: https://data.riksdagen.se/
+  items: dokumentlista.dokument
+  id_field: dok_id
+  # ! The list also holds printed statutes of 1867-1970 as scans read by OCR, under ids of
+  # their own (`c0s0riksb`): ✗ the consolidated law, and not its quality.
+  item_skip: '^(?!sfs-)'
+  item_url: "https://data.riksdagen.se/dokument/{id}.xml"
+  item_path: "20261225/{id}.xml"
+  limit_param: sz
+  offset_param: p
+  paging: page
+  page_size: 200
+  # Dated: the list pages read are kept under `listing/20261225/`, so a rerun resumes the
+  # same snapshot.
+  edition: "20261225"
+  accept: application/xml
+  # The Riksdag publishes no rate; two at a time, each a second apart.
+  delay_s: 1.0
+  concurrency: 2
+  timeout_s: 120
+  retries: 5
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://data.riksdagen.se/
+  url_map: url_map.jsonl
+  note: >
+    Sveriges riksdag, Riksdagens öppna data (data.riksdagen.se): Svensk författningssamling
+    in the consolidated wording of the Government Offices' legal databases. Free to use and
+    redistribute, naming the source ("Source: The Swedish Parliament"). Not the official
+    text: a statute is authentic as printed in Svensk författningssamling.
+
+extract:
+  profile: se_sfs@1.0
+  extractors: [xml]
+  failure_tolerance: 0.001
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

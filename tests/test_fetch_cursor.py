@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from sources.fetch import Fetcher
+from sources.fetch import _SAFE_ID, Fetcher
 from spec.corpus import CorpusSpec
 
 API = "https://api.example.fi/v1/akn/fi/act/statute-consolidated"
@@ -159,3 +159,11 @@ def test_an_id_with_a_letter_outside_ascii_is_fetched_with_its_url_encoded(
     Fetcher(corpus, opener=opener, sleep=lambda _: None).run()
     assert f"{API}/1929/R%C3%84S547/fin@" in asked
     assert (tmp_path / "1929" / "RÄS547.xml").is_file()
+
+
+def test_an_id_may_hold_one_space_inside_and_nothing_a_path_forbids() -> None:
+    # The Riksdag files `sfs-1905-38 s.1`: a page of the printed volume, ✗ a mistake.
+    for good in ("sfs-1905-38 s.1", "sfs-1998-808", "BOE-A-2020-1"):
+        assert _SAFE_ID.fullmatch(good)
+    for bad in (" a", "a ", "a  b", "../a", "a/b", "a:b"):
+        assert not _SAFE_ID.fullmatch(bad)

@@ -268,6 +268,12 @@ class Document(_Base):
     #: tokens, and 5,060 documents were over the 4,096 budget (2026-12-08).
     #: ! Left out of the dump while empty.
     preformatted: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
+    #: `false`: two `<br>` in a row divide no paragraph in the embedded HTML. Sweden's
+    #: statutes print one before each chapter's `<h3>`, and a `<p>` made of what follows
+    #: held the chapter's heading: the chapter ended with that paragraph, and its later
+    #: sections were cited without it (`SFS 1962:700 1 §`, 160 of 2,126 blocks, 2026-12-25).
+    #: ! Left out of the dump while `true`.
+    blank_lines: bool = Field(default=True, exclude_if=lambda v: v)
 
     @field_validator("in_force", "exclude")
     @classmethod
@@ -412,6 +418,10 @@ class Names(_Base):
 
     attr: str
     keep: list[str] = Field(default_factory=list)
+    #: Tag -> the attribute that names it instead of `attr`. The United States Code states a
+    #: section's `status` and a reference's `class`: `ref.footnoteRef` is the footnote's
+    #: number, every other `ref` is text. ! Left out of the dump while empty.
+    by_tag: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
 class XmlDialect(_Base):

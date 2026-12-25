@@ -1,0 +1,82 @@
+id: se_sfs
+version: "1.0"
+title: Sweden's statutes and ordinances (Svensk författningssamling)
+description: >
+  One consolidated Swedish statute per file, from the Riksdag's open data, read by the `xml`
+  extractor in the `sfs` dialect and chunked by `markup` (docs/sources/SOURCE_SE_SFS.md).
+  Each section (`2 kap. 3 § miljöbalken`, cited here by the statute's number) is a chunk.
+  Identity is the SFS number and the section, as Swedish practice cites them
+  (`SFS 1998:808 2 kap. 3 §`).
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['<dokumentstatus>', '<typ>sfs</typ>', '<beteckning>']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [sfs@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: law, level: 1, pattern: '^.'}
+    - {name: division, level: 2, pattern: '^.'}
+    - {name: chapter, level: 3, pattern: '^.', role: chapter}
+    # Both close the chapters before them: neither belongs to the last one.
+    - {name: transitional, level: 2, pattern: '^.', role: chapter}
+    - {name: annex, level: 2, pattern: '^.', role: article}
+    - {name: crossheading, level: 4, pattern: '^.'}
+    - {name: section, level: 5, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: law
+    facts:
+      regulation_type: "SFS"
+      regulation_number: "{law.number}"
+      about: "{law.name}"
+      # The ministry (`Klimat- och näringslivsdepartementet`).
+      enacting_body: "{law.organ}"
+      year: "{law.year}"
+      # The day it was issued (utfärdad), ✗ the day it came into force.
+      effective_date: "{law.date}"
+    identifier:
+      section: ["SFS {law.number} {chapter.number} kap. {section.number} §", "SFS {law.number} {section.number} §"]
+      chapter: "SFS {law.number} {chapter.number} kap."
+      transitional: "SFS {law.number} övergångsbestämmelser"
+      annex: ["SFS {law.number} bilaga {annex.number}", "SFS {law.number} bilaga"]
+      law: "SFS {law.number}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per section; a longer one splits into `part n of m` on paragraph boundaries.
+    # The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+    # A paragraph over the budget is cut after a sentence's end.
+    params: {long_blocks: sentences, long_rows: sentences}
+  derive:
+    #   Citation: SFS 1998:808 2 kap. 3 §
+    #   Location: Miljöbalk (1998:808) › 2 kap. Allmänna hänsynsregler m.m. › 3 §
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Statutes cited by number: `lagen (1966:314)`, `SFS 2001:55`.
+    sfs_references:
+      - {pattern: '(?:\(|SFS\s+)(?P<ref>\d{4}:\d{1,4})\b', format: 'SFS {ref}'}

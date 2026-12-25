@@ -1,0 +1,249 @@
+id: usc_uslm
+version: "1.0"
+title: United States Legislative Markup, United States Code (OLRC, USLM 1.0)
+description: >
+  One title or title appendix of the United States Code per file, as the Office of the Law
+  Revision Counsel publishes it (docs/sources/SOURCE_US_CODE.md): `<uscDoc>` whose `<meta>`
+  states its number and whose `<main><title>` nests `subtitle`, `part`, `chapter`,
+  `subchapter` … in the order each title chose, down to `<section>`. A section states its
+  number (`<num value="107">`), its heading, its text in `subsection`, `paragraph`,
+  `subparagraph`, `clause` … and the Acts it comes from (`<sourceCredit>`). An appendix
+  holds court rules (`<courtRules>` › `<courtRule>`), a compiled Act or the reorganization
+  plans. Read by the `xml` extractor; an element not named here is still read for its text
+  and named in `extraction.warnings`.
+
+namespaces:
+  http://xml.house.gov/schemas/uslm/1.0: ""
+  http://www.w3.org/1999/xhtml: ""
+  http://purl.org/dc/elements/1.1/: dc
+  http://purl.org/dc/terms/: dct
+
+document:
+  # ! The root picks the dialect before the namespaces are read.
+  detect: {root: '^\{http://xml\.house\.gov/schemas/uslm/1\.0\}uscDoc$'}
+  # `2026-12-17T11:12:16`: the day the Office made this title's file at the release point.
+  date: ['meta/dct_created~^(?P<value>\d{4}-\d{2}-\d{2})']
+  dated_unit: title
+  # Title 50's appendix was eliminated: its file holds the note that says so.
+  exclude: {appendix/heading: '(?s).*\[ELIMINATED\].*'}
+
+# A structural element that is no longer law states it: `section.repealed`,
+# `chapter.reserved`, before any rule reads it (9,501 of 60,516 sections). One that states
+# none is in force and keeps its tag.
+names:
+  attr: status
+  # `<ref class="footnoteRef">1</ref>`: the number of a footnote to the print.
+  by_tag: {ref: class}
+
+units:
+  tags:
+    # The file is the title, or its appendix (`28 U.S.C. App.`): `<main><title>` and
+    # `<appendix>` inside it are the same unit again, read as none (`units.inside`).
+    uscDoc: title
+    title: inner_title
+    subtitle: subtitle
+    part: part
+    subpart: subpart
+    division: division
+    subdivision: subdivision
+    chapter: chapter
+    subchapter: subchapter
+    section: section
+    section.unknown: section
+    courtRules: rules
+    courtRule: rule
+    courtRule.unknown: rule
+    article: article
+    compiledAct: compiled
+    reorganizationPlan: plan
+  # A `<level>` holding sections heads them with a line of its own (`GENERAL PROVISIONS`);
+  # an appendix heads each of its Acts with one. Any other is indentation.
+  by_attr:
+    tag: '^level$'
+    path: section
+    match: regex
+    values: {'(?s).+': group}
+  inside:
+    title: {inner_title: ""}
+    # Titles order their divisions differently: a part holds chapters in Title 18 and 28,
+    # a chapter's subchapter holds parts in Title 42. Inside a chapter they are its own.
+    chapter: {part: chapter_part, subpart: chapter_subpart, division: chapter_division, subdivision: chapter_subdivision}
+    # The rules of a court, a compiled Act and a plan number their own divisions.
+    rules: {inner_title: rules_title, part: rules_part, article: rules_article, chapter: rules_title}
+    compiled: {inner_title: rules_title}
+  attrs:
+    title:
+      # `17`; an appendix's `28a` is the `28` it is cited by.
+      number: ['meta/docNumber~^(?P<value>\d+)']
+      appendix: ['meta/docNumber~^(?P<value>\d+)[aA]$']
+    # A section's number as the Code cites it: `107`, `1395w–4`, ✗ the printed `§ 107.`.
+    section:
+      number: ['num@value']
+    rule:
+      number: ['num@value']
+
+headings:
+  title:
+    join: [[main/title/num, appendix/num], [main/title/heading, appendix/heading]]
+    take: true
+  default:
+    join: [[num], [heading]]
+    take: true
+
+labels:
+  default:
+    pattern: '^(?P<marker>(?i:title|subtitle|part|subpart|division|subdivision|chapter|subchapter|article)\s+(?:\d+[A-Za-z]*(?:[-–]\d*[A-Z]*)?|[IVXLC]+(?:[-–][A-Z0-9]+)?|[A-Z]+(?:[-–]\d+)?))\s*(?:[-—–.]+\s*)?(?P<name>.*)$'
+    number: '\s(?P<number>\S+?)[.—]?$'
+  title:
+    pattern: '^(?P<marker>Title\s+\d+)\s*[—–-]+\s*(?P<name>.*)$'
+    number: '^Title\s+(?P<number>\d+)'
+  # A court's rules, a compiled Act: all name.
+  rules: &named
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  compiled: *named
+  group: *named
+  plan: *named
+  # `§ 107. Limitations on exclusive rights: Fair use`, `Rule 401. Test for Relevant Evidence`.
+  section:
+    pattern: '^(?P<marker>\[?§+\s*[^\s.]+(?:\s+to\s+[^\s.]+)?)\.?\s*(?P<name>.*)$'
+    number: '§+\s*(?P<number>.+)$'
+  rule:
+    pattern: '^(?P<marker>(?i:rule|form|canon)\s+[^\s.]+(?:\.\d+)?)\.?\s*(?P<name>.*)$'
+    number: '\s(?P<number>\S+)$'
+
+skip:
+  - meta
+  # Lists of the sections below, printed by the Office.
+  - toc
+  # ! The Office's editorial and statutory notes: amendment history, effective dates, short
+  # titles, 40% of the characters. The Code's own text is what is read; a statute set out
+  # only in a note (`42 U.S.C. 1395 note`) is therefore not in this corpus.
+  - notes
+  # The Acts a section comes from (`(Pub. L. 94–553, title I, § 101, Oct. 19, 1976, …)`), 6%.
+  - sourceCredit
+  # `Current through 119-162not155`, and footnotes to the print (`So in original.`).
+  - note
+  - title.repealed
+  - title.omitted
+  - title.transferred
+  - title.renumbered
+  - title.vacant
+  - title.reserved
+  - subtitle.repealed
+  - subtitle.omitted
+  - subtitle.transferred
+  - subtitle.renumbered
+  - subtitle.vacant
+  - subtitle.reserved
+  - part.repealed
+  - part.omitted
+  - part.transferred
+  - part.renumbered
+  - part.vacant
+  - part.reserved
+  - subpart.repealed
+  - subpart.omitted
+  - subpart.transferred
+  - subpart.renumbered
+  - subpart.vacant
+  - subpart.reserved
+  - division.repealed
+  - division.omitted
+  - division.transferred
+  - division.renumbered
+  - division.vacant
+  - division.reserved
+  - subdivision.repealed
+  - subdivision.omitted
+  - subdivision.transferred
+  - subdivision.renumbered
+  - subdivision.vacant
+  - subdivision.reserved
+  - chapter.repealed
+  - chapter.omitted
+  - chapter.transferred
+  - chapter.renumbered
+  - chapter.vacant
+  - chapter.reserved
+  - subchapter.repealed
+  - subchapter.omitted
+  - subchapter.transferred
+  - subchapter.renumbered
+  - subchapter.vacant
+  - subchapter.reserved
+  - section.repealed
+  - section.omitted
+  - section.transferred
+  - section.renumbered
+  - section.vacant
+  - section.reserved
+  - courtRule.repealed
+  - courtRule.omitted
+  - courtRule.transferred
+  - courtRule.renumbered
+  - courtRule.vacant
+  - courtRule.reserved
+
+graphics: [img]
+
+leaves:
+  - p
+  - num
+  - heading
+  - subheading
+  - chapeau
+  - continuation
+  - proviso
+
+containers:
+  main: ""
+  appendix: ""
+  reorganizationPlans: ""
+  subsection: ""
+  paragraph: ""
+  subparagraph: ""
+  clause: ""
+  subclause: ""
+  item: ""
+  subitem: ""
+  subsubitem: ""
+  level: ""
+  subsection.repealed: ""
+  subsection.transferred: ""
+  subsection.reserved: ""
+  subsection.omitted: ""
+  paragraph.repealed: ""
+  paragraph.transferred: ""
+  paragraph.reserved: ""
+  paragraph.omitted: ""
+  subparagraph.repealed: ""
+  subparagraph.transferred: ""
+  subparagraph.reserved: ""
+  subparagraph.omitted: ""
+  clause.repealed: ""
+  clause.transferred: ""
+  clause.reserved: ""
+  clause.omitted: ""
+  level.repealed: ""
+  level.transferred: ""
+  level.reserved: ""
+  level.omitted: ""
+  content: ""
+  quotedContent: ""
+
+inline: [ref, date, inline, i, b, u, sup, sub, span, a, br, term]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  drop: [ref.footnoteRef, note]
+  mixed: true
+
+# A subsection's number opens its first paragraph, printed `(a)`, `(1)`, `(A)`.
+label:
+  tags: [num]
+  suffix: ""
+  max_chars: 14
+
+tables:
+  elements: {table: html}

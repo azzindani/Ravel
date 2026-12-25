@@ -50,7 +50,8 @@ MANIFEST = "fetch.jsonl"
 #: An id or edition that is safe as one path segment.
 #: Letters may be any script's: RIS names an OGH decision `JJR_19290115_OGH0002_000RÄS00547_…`.
 #: `\w` excludes every separator and reserved character a path or a Windows name forbids.
-_SAFE_ID = re.compile(r"[^\W_][\w.-]{0,127}")
+#: One space inside is a name too (the Riksdag files `sfs-1905-38 s.1`), ✗ at its end.
+_SAFE_ID = re.compile(r"[^\W_](?:[\w.-]| (?=[\w.-])){0,127}")
 _PROLOGUE = re.compile(r"\s*(PREFIX|BASE)\b", re.IGNORECASE)
 READ_BLOCK = 1 << 20
 NL = "\n"

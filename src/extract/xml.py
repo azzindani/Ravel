@@ -91,15 +91,16 @@ def _re(pattern: str, flags: int = 0) -> re.Pattern[str]:
     return re.compile(pattern, flags)
 
 
-def _name_by(root: ET.Element, attr: str, keep: frozenset[str]) -> None:
+def _name_by(root: ET.Element, attr: str, keep: frozenset[str], by_tag: dict[str, str]) -> None:
     """Rename every element below the root `<tag>.<first word of attr>` (`Names`).
 
-    The root keeps its tag: it is what picked the dialect. So does a tag in `keep`.
+    The root keeps its tag: it is what picked the dialect. So does a tag in `keep`. A tag in
+    `by_tag` is named by the attribute given there.
     """
     for element in root.iter():
         if element is root or element.tag in keep:
             continue
-        words = (element.get(attr) or "").split()
+        words = (element.get(by_tag.get(element.tag, attr)) or "").split()
         if words:
             element.tag = f"{element.tag}.{words[0]}"
 
@@ -271,7 +272,11 @@ class XmlExtractor:
                 )
         for where in dialect.document.embedded_html:
             for found in root.findall(where):
-                graft_html(found, preformatted=frozenset(dialect.document.preformatted))
+                graft_html(
+                    found,
+                    preformatted=frozenset(dialect.document.preformatted),
+                    blank_lines=dialect.document.blank_lines,
+                )
         # After the HTML is read, so a rule can name what the text itself states.
         for where, pattern in dialect.document.exclude.items():
             found = root.find(where)
@@ -282,7 +287,12 @@ class XmlExtractor:
                     f"{path.name}: left out, {where} is {shown!r} ({dialect.ref} dialect)"
                 )
         if dialect.names is not None:
-            _name_by(root, dialect.names.attr, frozenset(dialect.names.keep))
+            _name_by(
+                root,
+                dialect.names.attr,
+                frozenset(dialect.names.keep),
+                dialect.names.by_tag,
+            )
         state = _Walk(compiled, root=root)
         self._document(root, state)
 

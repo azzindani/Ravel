@@ -239,11 +239,15 @@ def _restore(parent: ET.Element, nodes: list[ET.Element | str]) -> None:
 
 
 def parse_html(
-    text: str, tag: str = "html", *, preformatted: frozenset[str] = frozenset()
+    text: str,
+    tag: str = "html",
+    *,
+    preformatted: frozenset[str] = frozenset(),
+    blank_lines: bool = True,
 ) -> ET.Element:
     """`text` read as HTML, under a new element named `tag`; loose text divided into
-    paragraphs at blank lines (`_paragraphs`), and the text of a `preformatted` element at
-    its own."""
+    paragraphs at blank lines (`_paragraphs`, unless `blank_lines` is false), and the text
+    of a `preformatted` element at its own."""
     root = ET.Element(tag)
     if not _TAG.search(text):
         # ! Plain text, ✗ HTML: the Riksdag files some documents as text with no tag at all
@@ -256,17 +260,28 @@ def parse_html(
     builder = _Builder(root)
     builder.feed(text)
     builder.close()
-    _paragraphs(root, preformatted)
+    if blank_lines:
+        _paragraphs(root, preformatted)
     return root
 
 
-def graft_html(element: ET.Element, *, preformatted: frozenset[str] = frozenset()) -> None:
+def graft_html(
+    element: ET.Element,
+    *,
+    preformatted: frozenset[str] = frozenset(),
+    blank_lines: bool = True,
+) -> None:
     """Replace `element`'s text with the elements its text is, as HTML, inside one `<div>`.
 
     The `<div>` holds text the HTML prints outside any element (`Socialutskottets yttrande
     <br><br>2001/02:SoU1y …`), which a dialect reads only inside a container. Its attributes
     and tail stay; any children it had are replaced."""
-    parsed = parse_html("".join(element.itertext()), "div", preformatted=preformatted)
+    parsed = parse_html(
+        "".join(element.itertext()),
+        "div",
+        preformatted=preformatted,
+        blank_lines=blank_lines,
+    )
     for child in list(element):
         element.remove(child)
     element.text = None
