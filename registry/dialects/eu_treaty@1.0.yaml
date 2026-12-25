@@ -1,0 +1,179 @@
+id: eu_treaty
+version: "1.0"
+title: The EU's treaties and Charter in Formex 4 (the Publications Office's XML)
+description: >
+  The consolidated Treaty on European Union, the Treaty on the Functioning of the European
+  Union, their protocols, annexes and declarations, and the Charter of Fundamental Rights,
+  as Official Journal C 202 of 7 June 2016 prints them (docs/sources/SOURCE_EU_TREATIES.md).
+  One package holds one XML file per text, an `<ACT>`, a `<GENERAL>` or an `<ANNEX>`, and
+  each is a document of its own, cited by the treaty's own articles; `eu_formex` reads a
+  package as one act through its descriptor. Read by the `xml` extractor; an element not
+  named here is still read for its text and named in `extraction.warnings`.
+
+document:
+  # ! A linked annex of an EU act has these roots too, but is never read as a document: the
+  # profile that names this dialect holds no other package.
+  detect: {root: '^(?:ACT|GENERAL|ANNEX)$'}
+  date: ['BIB.INSTANCE/DATE@ISO']
+  dated_unit: treaty
+  # The two tables of contents, the pages that only name a group of texts, and the tables
+  # that match old article numbers with new ones: no provision in them. And two drafts
+  # annexed to a declaration, of decisions whose dates have passed.
+  exclude:
+    CONTENTS/TOC: '(?s).*\S.*'
+    TITLE: '(?is)\s*(?:protocols|annexes to the treaty.*|tables of equivalences.*|draft decision.*)\s*'
+
+units:
+  tags:
+    ACT: treaty
+    GENERAL: treaty
+    ANNEX: treaty
+    DIVISION: division1
+    ARTICLE: article
+  inside:
+    # `PART THREE` > `TITLE I` > `CHAPTER 1`: Formex nests one tag at every depth.
+    division1: {division1: division2}
+    division2: {division1: division3}
+    division3: {division1: division4}
+    division4: {division1: division5}
+  attrs:
+    treaty:
+      # As lawyers cite them: `TFEU`, `TEU`, `Charter`, `Protocol (No 7)`. ! No rule states a
+      # constant that depends on a text, so the first two are built around the one letter
+      # the title gives: `TF` + `E` + `U`.
+      number:
+        - '+TF{TITLE~^\W*(?i:consolidated version\s*of the treaty on the functioning of the )(?P<value>E)uropean Union}U'
+        - '+T{TITLE~^\W*(?i:consolidated version\s*of the treaty on )(?P<value>E)uropean Union}U'
+        - 'TITLE~^\W*(?P<value>Charter) of Fundamental Rights'
+        - '+Protocol {TITLE~^\W*PROTOCOL\s*(?P<value>\(No\s*\d+\))}'
+        - 'TITLE~^\W*(?P<value>Declarations)'
+        # ! An annex's file names no parent, and `ANNEX I` is the title of two: the TFEU's and
+        # the Court's Statute's (Protocol No 3). Its place in the Journal says whose it is:
+        # `0001.0003.0022.0001` is the first annex of the 22nd protocol; the rest are the
+        # TFEU's (`Annexes to the Treaty on the Functioning of the European Union`).
+        - '+Protocol (No {BIB.INSTANCE/NO.SEQ~^0001\.0003\.0*(?P<value>\d+)\.\d+$}), Annex {TITLE~^\W*ANNEX\s+(?P<value>[IVX]+)\b}'
+        - '+Protocol (No {BIB.INSTANCE/NO.SEQ~^0001\.0003\.0*(?P<value>\d+)\.\d+$}), Annex'
+        - '+TFEU, Annex {TITLE~^\W*ANNEX\s+(?P<value>[IVX]+)\b}'
+        - TITLE
+
+headings:
+  default: {first: [TITLE], skip: [BIB.INSTANCE]}
+  # `Article 101` + `(ex Article 81 TEC)`.
+  article: {join: [[TI.ART], [STI.ART]]}
+
+labels:
+  default:
+    # `CHAPTER IV`, `ANNEX IIa`, `Section 2`, `TITLE VI`. `ANNEX HARMONISED PROVISIONS ...`
+    # is an annex with no number, and a name.
+    pattern: '^(?P<marker>(?i:title|part|chapter|section|subsection|annex|appendix|attachment|schedule|protocol)(?:\s+(?:[IVXLCDM]+[a-z]?|\d+[a-z]?(?:\.\d+)*|[A-Z]))?)(?=[\s.:–—-]|$)[\s.:–—-]*(?P<name>.*)$'
+    number: '\s(?P<number>\S+)$'
+  # `PROTOCOL (No 7) ON THE PRIVILEGES …`: all name; the number is stated (units.attrs).
+  treaty:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  article:
+    # `Article 6`, `Article 6a`, `Article 29 a`, `Sole Article`.
+    pattern: '^(?P<marker>(?i:(?:sole|single)\s+article|article\s+\d+\s?[a-z]{0,2}\b|article\s+[\w.\-]+))\s*(?P<name>.*)$'
+    number: '^(?i:article\s+)?(?P<number>\d+\s?[a-z]{0,2}|[\w.\-]+)$'
+
+reserved:
+  # A consolidation prints a deleted provision as `Article 4` + `deleted`: kept, it is the
+  # law's state.
+  pattern: '^\[\s*reserved\s*\]$'
+  never: [treaty]
+
+skip:
+  # Bibliographic front matter: the descriptor's and each file's own. The act's identity
+  # is read from the descriptor (units.attrs), never from these.
+  [BIB.DOC, PUBLICATION.REF, PAPER, PDF, LG.DOC, LEGAL.VALUE, NO.CELEX, PAGE.FIRST,
+   PAGE.LAST, PAGE.TOTAL, PAGE.SEQ, BIB.INSTANCE, INFO.CONSLEG, INFO.PROD, FAM.COMP,
+   # Tables of contents: repeated by the headings they list.
+   TOC]
+# `<INCL.ELEMENT TYPE="TIFF">`: a picture the Journal prints. One of TYPE `FORMEX.DOC`
+# names a file the descriptor already links.
+graphics: [INCL.ELEMENT]
+leaves: [TI.BLK, NO.GR.SEQ, NO.P, NO.PARAG, NO.ITEM, PREAMBLE.INIT, PREAMBLE.FINAL,
+         GR.CONSID.INIT, FULL.POWER.INIT, TERM, PREFIX, CAPTION, EEA, ADDR, LV, TI.ART, STI.ART]
+containers:
+  FMX: ""
+  DOC.MAIN.PUB: ""
+  DOC.SUB.PUB: ""
+  REF.PHYS: ""
+  CONS.DOC: ""
+  CONS.DOC.GEN: ""
+  CONS.OTH: ""
+  CONS.OTH.DOC: ""
+  PROLOG: preamble
+  ACT.GEN: ""
+  PREAMBLE.GEN: preamble
+  SUBDIV: ""
+  TITLE: ""
+  TI: ""
+  STI: ""
+  PREAMBLE: preamble
+  GR.VISA: preamble
+  VISA: preamble
+  GR.CONSID: recital
+  DIV.CONSID: recital
+  CONSID: recital
+  FULL.POWER: preamble
+  ENACTING.TERMS: ""
+  CONTENTS: ""
+  PARAG: ""
+  ALINEA: ""
+  P: ""
+  NP: ""
+  TXT: ""
+  LIST: ""
+  ITEM: ""
+  ITEM.CONT: ""
+  DLIST: ""
+  DLIST.ITEM: ""
+  DEFINITION: ""
+  GR.SEQ: ""
+  GR.TBL: ""
+  IMG.CNT: ""
+  FORMULA.S: ""
+  ADDR.S: ""
+  # Text quoted by an amendment: what it inserts or substitutes.
+  QUOT.S: quoted_text
+  GR.ANNOTATION: annotation
+  ANNOTATION: annotation
+  GR.NOTES: footnote
+  FINAL: final
+  SIGNATURE: signature
+  SIGNATORY: signature
+  PL.DATE: signature
+  PLENIPOTENTIARY: signature
+  FULL.POWER.FINAL: signature
+  COLL.LETTERS: ""
+  LETTER: ""
+  GR.CORRIG: corrigendum
+  CORRIG: corrigendum
+inline:
+  [HT, FT, IE, DATE, NOTE, REF.DOC.OJ, LINK, QUOT.START, QUOT.END, FMT.VALUE, NO.DOC.C,
+   # Mathematics, printed inline.
+   FORMULA, EXPR, OP.CMP, OP.MATH, IND, EXPONENT, OVER, UNDER, ROOT, FRACTION, DIVIDEND,
+   DIVISOR, SUM, ITEM.REF]
+quoted: [QUOT.S]
+# Formex marks every quote's start and end, and nests a quote in its element.
+quotes_run_on: false
+
+text:
+  # A footnote is printed where it is called (`Article 1 (ex Article 1 TEU)<NOTE>These
+  # references are merely indicative…</NOTE>`): the Journal's, ✗ the treaty's.
+  drop: [NOTE]
+  # `<TI><P>ANNEX</P></TI><STI><P>SPECIAL PROVISIONS</P></STI>`: lines, read apart.
+  breaks: [P, TI, STI, NO.P, NO.PARAG, TXT, TI.BLK, NO.GR.SEQ, ITEM, NP, ALINEA, CELL,
+           TERM, DEFINITION]
+emphasis:
+  # `<HT TYPE="ITALIC">`: Formex sets a defined term in italics only as typography, so no
+  # rule reads it as one.
+  elements: {}
+label:
+  # `1.`, `(a)`, `(ii)`: a provision's number opens the text that follows it.
+  tags: [NO.P, NO.PARAG, NO.GR.SEQ, NO.ITEM]
+  suffix: ""
+  max_chars: 24
+tables:
+  elements: {TBL: formex}
+  notes: [GR.NOTES]

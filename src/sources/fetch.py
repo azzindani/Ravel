@@ -749,7 +749,11 @@ class Fetcher:
         if not urls:
             raise ValueError(f"{self.spec.listing}: no file matches {self.spec.links!r}")
         wanted = [
-            Wanted(path=f"{edition}/{self._relative(url)}", url=url, group="files")
+            Wanted(
+                path=f"{edition}/{self._relative(url)}{self.spec.suffix}",
+                url=url,
+                group="files",
+            )
             for url in urls
         ]
         return wanted, {"listing": edition}

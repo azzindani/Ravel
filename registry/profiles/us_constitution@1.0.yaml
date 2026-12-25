@@ -1,0 +1,67 @@
+id: us_constitution
+version: "1.0"
+title: The Constitution of the United States and its amendments (National Archives)
+description: >
+  The Constitution, the Bill of Rights and Amendments XI to XXVII as the National Archives
+  transcribes them, read by the `xml` extractor in the `nara_page` dialect and chunked by
+  `markup` (docs/sources/SOURCE_US_CONSTITUTION.md). Each section, or each article and
+  amendment that has none, is a chunk, cited as American practice cites it: `U.S. Const.
+  art. I, § 8`, `U.S. Const. amend. XIV, § 1`.
+
+match:
+  mime: [text/html]
+  content: ['archives.gov', '(?i)<h[23][^>]*>.*(?:Article|Amendment)']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [nara_page@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: document, level: 1, pattern: '^.'}
+    - {name: resolution, level: 2, pattern: '^.'}
+    - {name: ratified, level: 2, pattern: '^.'}
+    - {name: signers, level: 2, pattern: '^.'}
+    - {name: article, level: 3, pattern: '^.', role: chapter}
+    - {name: amendment, level: 3, pattern: '^.', role: chapter}
+    - {name: section, level: 4, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: document
+    facts:
+      regulation_type: "Constitution"
+      regulation_number: "U.S. Const."
+      about: "{document.name}"
+    identifier:
+      section: ["U.S. Const. amend. {amendment.number}, § {section.number}", "U.S. Const. art. {article.number}, § {section.number}"]
+      article: "U.S. Const. art. {article.number}"
+      amendment: "U.S. Const. amend. {amendment.number}"
+      resolution: "Joint Resolution of Congress Proposing 12 Amendments to the U.S. Constitution (1789)"
+      ratified: "U.S. Const., Bill of Rights"
+      signers: "U.S. Const., signers"
+      document: "U.S. Const."
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per section. The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001

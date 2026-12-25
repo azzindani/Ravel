@@ -1,0 +1,83 @@
+id: eu_treaties
+version: "1.0"
+title: The EU's treaties and Charter of Fundamental Rights (Formex)
+description: >
+  The founding texts of the European Union, one file per treaty, protocol or annex, read by
+  the `xml` extractor in the `eu_treaty` dialect and chunked by `markup`
+  (docs/sources/SOURCE_EU_TREATIES.md). Each article is a chunk, cited as lawyers cite it:
+  `TFEU, Article 101`, `Charter, Article 8`, `Protocol (No 7), Article 3`.
+
+match:
+  mime: [text/xml, application/xml]
+  content: ['formex', '<BIB.INSTANCE>', '<TI.ART>']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [eu_treaty@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: treaty, level: 1, pattern: '^.'}
+    - {name: division1, level: 2, pattern: '^.', role: chapter}
+    - {name: division2, level: 3, pattern: '^.', role: chapter}
+    - {name: division3, level: 4, pattern: '^.'}
+    - {name: division4, level: 5, pattern: '^.'}
+    - {name: division5, level: 6, pattern: '^.'}
+    - {name: article, level: 7, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: treaty
+    facts:
+      regulation_type: "Treaty"
+      regulation_number: "{treaty.number}"
+      about: "{treaty.name}"
+      year: "{treaty.year}"
+      # The day of the Official Journal that prints this consolidation.
+      effective_date: "{treaty.date}"
+    identifier:
+      article: "{treaty.number}, Article {article.number}"
+      division1: "{treaty.number}, {division1.marker}"
+      treaty: "{treaty.number}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per article or annex; a longer one splits into `part n of m` on paragraph
+    # boundaries. The budget is the standard's, in the embedder's own tokens
+    # (docs/pipeline/STANDARD.md §2); a profile states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    #   Citation: Regulation (EU) 2016/679, Article 6
+    #   Location: Regulation (EU) 2016/679 of the European Parliament ... › CHAPTER II ... › Article 6 Lawfulness of processing
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # Acts cited in the text, in the forms the Official Journal prints.
+    regulation_references:
+      - {pattern: '\b(?P<kind>Regulation|Directive|Decision)\s+(?P<n>(?:\([A-Z][A-Za-z]*(?:,\s*[A-Z][A-Za-z]*)*\)\s+)?(?:No\s+)?\d+/\d+(?:/[A-Z]+)?)', format: '{kind} {n}'}
+  definitions:
+    # `'personal data' means ...`, as EU acts print a definition.
+    pattern: '^(?:\(\s?(?:[a-z]{1,3}|\d{1,3})\s?\)\s*)*[‘''"“]?(?P<term>[A-Za-z][^.;:’''"”]{0,80}?)[’''"”]?\s+(?:means|has the (?:same )?meaning|includes|refers to|shall mean)\b'
+    emphasised: false
+  outline:
+    # 6(1)(a)(i): paragraph, point, sub-point.
+    marker: '^((?:\d{1,3}\.\s|\((?:[a-z]{1,3}|\d{1,3}|[ivxlcdm]+)\)\s?)+)'
+    levels: [digit, lower, roman]
+    scope: identifier

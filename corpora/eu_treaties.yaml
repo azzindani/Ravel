@@ -1,0 +1,65 @@
+id: eu_treaties
+title: The EU's treaties and Charter of Fundamental Rights (EUR-Lex via the Cellar, English Formex)
+description: >
+  The consolidated Treaty on European Union and Treaty on the Functioning of the European
+  Union with their protocols, annexes and declarations, and the Charter of Fundamental
+  Rights of the European Union (CELEX 12016ME/TXT and 12016P/TXT), in English
+  (docs/sources/SOURCE_EU_TREATIES.md). The primary law `eu_lex`'s acts rest on, which its
+  listing (CELEX sector 3) leaves out. Fetched by `ravel sources fetch eu_treaties`; sources
+  are read-only and not in git.
+
+sources:
+  root: sources/EU_TREATIES
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: sparql
+  listing: https://publications.europa.eu/webapi/rdf/sparql
+  files: http://publications.europa.eu/resource/cellar/
+  # ! Named by CELEX number: sector 1 holds every treaty in every version since 1951, and a
+  # superseded one would be cited as the law. A new consolidation is a new number here.
+  queries:
+    - |
+      PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+      SELECT ?url ?group ?edition WHERE {
+        VALUES ?celex {
+          "12016ME/TXT"^^<http://www.w3.org/2001/XMLSchema#string>
+          "12016P/TXT"^^<http://www.w3.org/2001/XMLSchema#string>
+        }
+        ?work cdm:resource_legal_id_celex ?celex .
+        ?expr cdm:expression_belongs_to_work ?work ;
+              cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> .
+        ?man cdm:manifestation_manifests_expression ?expr ;
+             cdm:manifestation_type "fmx4"^^<http://www.w3.org/2001/XMLSchema#string> .
+        BIND(CONCAT(STR(?man), "/zip") AS ?url)
+        BIND(REPLACE(STR(?celex), "/TXT", "") AS ?group)
+        BIND("20160607" AS ?edition)
+      } ORDER BY ?celex
+  paths: ["*.xml"]
+  # Each text is a document; ✗ the `.doc.xml` descriptor, whose name is longer.
+  documents: ["C_2016202EN.????????.xml"]
+  delay_s: 1.0
+  concurrency: 1
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: http://publications.europa.eu/resource/cellar/
+  archive_suffix: /zip
+  note: >
+    Publications Office of the European Union, Cellar (EUR-Lex): the Formex manifestation of
+    Official Journal C 202 of 7 June 2016, English. Reuse authorised (Commission Decision
+    2011/833/EU). A consolidation for information; the treaties as signed are authentic.
+
+extract:
+  profile: eu_treaties@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

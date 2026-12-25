@@ -1,0 +1,47 @@
+id: us_constitution
+title: The Constitution of the United States and its amendments (National Archives)
+description: >
+  The Constitution of 1787, the Bill of Rights and Amendments XI to XXVII, three pages of the
+  National Archives' transcriptions (docs/sources/SOURCE_US_CONSTITUTION.md). The United
+  States Code (`us_code`) does not hold them in its XML. Fetched by
+  `ravel sources fetch us_constitution`; sources are read-only and not in git.
+
+sources:
+  root: sources/US_CONSTITUTION
+  include: ["**/*.html"]
+  snapshot: current.txt
+
+fetch:
+  kind: listing
+  # The Constitution's page links its transcription and the later amendments, whose page
+  # links the Bill of Rights.
+  listing: https://www.archives.gov/founding-docs/constitution
+  follow: ['(?P<url>/founding-docs/amendments-11-27)']
+  links: '"(?P<url>/founding-docs/(?:constitution-transcript|bill-of-rights-transcript|amendments-11-27))"'
+  files: https://www.archives.gov/
+  suffix: .html
+  # robots.txt: `Crawl-delay: 10`.
+  delay_s: 10.0
+  concurrency: 1
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://www.archives.gov/
+  url_map: url_map.jsonl
+  note: >
+    National Archives and Records Administration (archives.gov), transcriptions of the
+    documents it holds, in their original spelling. Public domain, a work of the United
+    States Government.
+
+extract:
+  profile: us_constitution@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

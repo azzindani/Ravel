@@ -1,0 +1,71 @@
+id: nara_page
+version: "1.0"
+title: The National Archives' transcriptions of the founding documents (web pages)
+description: >
+  One page per document, as archives.gov serves it
+  (docs/sources/SOURCE_US_CONSTITUTION.md): `<h1>` the document, `<h2>` an article or an
+  amendment, `<h3>` a section, `<p>` its paragraphs, inside the site's own menus and side
+  bars. Read by the `xml` extractor; an element not named here is still read for its text
+  and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^html$'}
+  # The page's content, without the site's header, menus and side bar.
+  top: './/div[@id="main-col"]/div/section'
+
+units:
+  tags:
+    section: document
+  flat:
+    tag: '^h[1-5]$'
+    path: '.'
+    match: regex
+    values:
+      # `Article. I.`, `Section. 1.`, `AMENDMENT XIV`, `Amendment I`.
+      '(?s)\s*Article\.?\s+[IVX]+\.?\s*': article
+      '(?s)\s*(?i:amendment)\s+[IVXLC]+\s*': amendment
+      '(?s)\s*Section\.?\s*\d+\.?\s*': section
+      # The twelve amendments as Congress proposed them in 1789, printed before the ten
+      # that were ratified: history, and cited as that.
+      '(?s).*Joint Resolution of Congress.*': resolution
+      '(?s).*Bill of Rights.*': ratified
+      # The signers, by State.
+      '(?s).*\S.*': signers
+
+headings:
+  document: {first: [h1]}
+  default: {path: ['.']}
+
+labels:
+  document:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  article:
+    pattern: '^(?P<marker>Article\.?\s+[IVX]+)\.?\s*(?P<name>.*)$'
+    number: '\s(?P<number>[IVX]+)$'
+  amendment:
+    pattern: '^(?P<marker>(?i:amendment)\s+[IVXLC]+)\s*(?P<name>.*)$'
+    number: '\s(?P<number>[IVXLC]+)$'
+  section:
+    pattern: '^(?P<marker>Section\.?\s*\d+)\.?\s*(?P<name>.*)$'
+    number: '(?P<number>\d+)$'
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [script, style, head, hr, form, nav, aside, button, iframe, noscript]
+graphics: [img]
+leaves: [p, h1]
+containers:
+  div: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+inline: [a, b, i, u, em, strong, span, sup, sub, br, small]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: html}

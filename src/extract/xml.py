@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING
 
 from canon import BlockType, CanonicalDoc, Cell, Extraction, Source, Table
 from extract.base import BlockBuilder, ExtractionEmpty, ExtractionFailed, Probe, registry
-from extract.html_tree import graft_html
+from extract.html_tree import graft_html, parse_html
 from sources import guess_mime, sha256_file
 from spec.xml_dialect import LabelRule, XmlDialect, XmlOptions
 
@@ -50,6 +50,8 @@ if TYPE_CHECKING:
 #: 1.1: a document assembled from linked files is identified by every file it read
 #: (`_assembly_digest`), ✗ by the file that links them alone.
 VERSION = "1.1"
+#: A web page the publisher serves as the text: read by the same rules, once parsed as HTML.
+HTML_SUFFIXES = (".html", ".htm")
 
 _SPACE = re.compile(r"\s+")
 #: Where `split_at` cuts a leaf: a character no text holds.
@@ -226,7 +228,10 @@ class XmlExtractor:
     version = VERSION
 
     def supports(self, path: Path, probe: Probe) -> bool:
-        return path.suffix.lower() == ".xml" or probe.mime in ("text/xml", "application/xml")
+        return path.suffix.lower() in (".xml", *HTML_SUFFIXES) or probe.mime in (
+            "text/xml",
+            "application/xml",
+        )
 
     def extract(
         self,
@@ -242,10 +247,17 @@ class XmlExtractor:
         reading the document again (`extract.run`)."""
         if profile is None:
             raise ExtractionFailed(f"{path.name}: xml reads by a profile's dialect, none given")
-        try:
-            root = ET.parse(path).getroot()
-        except ET.ParseError as exc:
-            raise ExtractionFailed(f"{path.name}: not well-formed XML: {exc}") from exc
+        if path.suffix.lower() in HTML_SUFFIXES:
+            # A web page is read as a browser would, ✗ as XML: tags left open, bare `&`. Its
+            # own elements are its paragraphs, so a blank line divides nothing.
+            root = parse_html(
+                path.read_text(encoding="utf-8", errors="replace"), blank_lines=False
+            )
+        else:
+            try:
+                root = ET.parse(path).getroot()
+            except ET.ParseError as exc:
+                raise ExtractionFailed(f"{path.name}: not well-formed XML: {exc}") from exc
 
         compiled = _dialect_for(profile, root.tag)
         if compiled is None:

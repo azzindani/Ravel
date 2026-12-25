@@ -202,6 +202,11 @@ class FetchSpec(Base):
     Each page is read once, `delay_s` apart. ! With a dated `edition`, each page read is
     kept under `listing/<edition>/`, and a rerun reads it from there: a crawl at
     `Crawl-delay: 5` resumes without reading a thousand pages again."""
+    suffix: str = Field(default="", exclude_if=lambda v: not v)
+    """`listing`: the file name suffix a listed URL is saved with, when the publisher serves
+    pages at addresses that have none (`/founding-docs/amendments-11-27` -> `.html`). The
+    page is cited at its own address (`provenance.url_map`). ! Left out of the dump while
+    empty, so declaring it changes no corpus's `config_hash`."""
     archives: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     """`archive_url`: further archives of the same collection, name -> URL, each fetched and
     read like `listing`'s (Taiwan serves its laws and its orders as two). `archive_index`:
