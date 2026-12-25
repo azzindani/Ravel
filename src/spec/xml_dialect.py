@@ -200,6 +200,32 @@ class Reserved(_Base):
     _pattern = field_validator("pattern")(_regex)
 
 
+class SiblingNote(_Base):
+    """A note printed beside a unit that says something of that unit alone: moved into it.
+
+    Finlex prints a section's coming wording, then a note (`L:lla 1165/2026 muutettu 6 § tulee
+    voimaan 1.1.2027. Aiempi sanamuoto kuuluu:`), then the wording in force: two sections `6 §`,
+    and nothing in either says which is the law today. Moved, the note is text of the wording it
+    dates, and what its pattern names (`(?P<enters>…)`) is an attribute a unit rule reads
+    (`units.attrs`: `@enters`), so a citation can tell the two apart.
+    """
+
+    #: The note's tag, as every rule names it (after `names`).
+    tag: str
+    #: Found in the note's text, or it stays where it is. Each named group becomes an
+    #: attribute of the unit.
+    pattern: str
+    #: The unit it speaks of: the nearest sibling before it, or after it.
+    side: Literal["before", "after"]
+    #: The tags such a unit has; a nearest sibling of another tag takes no note.
+    units: list[str] = Field(min_length=1)
+    #: The tags that open such a unit (its number, its heading): a note on the unit after it
+    #: goes behind them, above the text.
+    opening: list[str] = Field(default_factory=list)
+
+    _pattern = field_validator("pattern")(_regex)
+
+
 class Document(_Base):
     """The file's own front matter: the outermost unit and the edition's date.
 
@@ -289,6 +315,9 @@ class Document(_Base):
     #: future wording after the current one, behind a bare `/Omtryck träder i kraft
     #: I:2027-04-01` (`<h1>`): read on, it was cited as the law in force (2026-12-25).
     marked_lines: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    #: Notes beside a unit, moved into it (`SiblingNote`); the first rule that matches a note
+    #: takes it. ! Left out of the dump while empty: no other dialect's hash moves.
+    notes: list[SiblingNote] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @field_validator("in_force", "exclude", "marked_lines")
     @classmethod

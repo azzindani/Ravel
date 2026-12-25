@@ -55,7 +55,8 @@ provenance:
     the Statute Book of Finland (Suomen säädöskokoelma).
 
 extract:
-  profile: fi_finlex@1.0
+  # 1.0 is frozen: `FI_LAWS_2612`, the statutes never amended, was published with it.
+  profile: fi_finlex@1.1
   extractors: [xml]
   failure_tolerance: 0.0
 

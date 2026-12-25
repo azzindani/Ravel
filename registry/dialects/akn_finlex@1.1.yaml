@@ -1,0 +1,190 @@
+id: akn_finlex
+version: "1.1"
+title: Akoma Ntoso 3.0 as Finlex publishes it (consolidated statutes of Finland)
+description: >
+  One Finnish statute per file, consolidated (ajantasa), as the Finlex open-data API serves
+  it (docs/sources/SOURCE_FI_FINLEX.md). `<act>` holds `<meta>` (FRBR identification,
+  Finlex's own `proprietary` facts), `<preface>` (number `729/2018` and title), `<preamble>`
+  (the enacting clause) and `<body>`: `part` (osa) › `chapter` (luku) › `section` (§) ›
+  `subsection` (momentti) › `paragraph` (kohta, `1)`). Everything else is an `hcontainer`
+  named by its `name` attribute: the provisions' wrapper, appendices (`attachment`), notes,
+  the preparatory works and signatures, and the entry-into-force provisions of the acts
+  that amended it. Read by the `xml` extractor; an element not named here is still read for
+  its text and named in `extraction.warnings`.
+
+namespaces:
+  http://docs.oasis-open.org/legaldocml/ns/akn/3.0: ""
+  http://data.finlex.fi/schema/finlex: finlex
+  http://mylly.edita.fi/schema/mylly: mylly
+
+# Every `hcontainer` is told apart by its `name`: `hcontainer.attachment`,
+# `hcontainer.noteAuthorial`. So is the act (`act.main`) and each FRBR date
+# (`FRBRdate.dateIssued`).
+names:
+  attr: name
+
+document:
+  # ! The root picks the dialect before the namespaces are read.
+  detect: {root: '^\{http://docs\.oasis-open\.org/legaldocml/ns/akn/3\.0\}akomaNtoso$'}
+  # `2018-08-10`: the day the statute was issued, ✗ the day of its consolidation.
+  date: ['act.main/meta/identification/FRBRWork/FRBRdate.dateIssued@date']
+  dated_unit: law
+  # ! Most statutes Finlex lists in force have no consolidated text: a body of one
+  # `<hcontainer name="contentAbsent"/>` (343 of 400 sampled, 2026-12-06; older acts and
+  # decrees above all). They state no text: counted as empty, ✗ failed.
+  empty_when_bare: [act.main/body]
+  # ! A section or annex with a change to come is printed twice: the coming wording, then
+  # `L:lla 1165/2026 muutettu 6 § tulee voimaan 1.1.2027. Aiempi sanamuoto kuuluu:`, then the
+  # wording in force until that day. The note goes into the wording it dates: the one before
+  # it while the change is to come (`tulee`), the earlier one after it once it has come
+  # (`tuli`). A note on a subsection stands inside the section already.
+  notes:
+    - tag: hcontainer.noteAuthorial
+      pattern: '(?:§|(?i:liite|liitteet))\s+(?:tulee|tulevat)\s+voimaan\s+(?P<enters>\d{1,2}\.\d{1,2}\.\d{4})'
+      side: before
+      units: [section, hcontainer.attachment]
+    - tag: hcontainer.noteAuthorial
+      pattern: '(?:§|(?i:liite|liitteet))\s+(?:tuli|tulivat)\s+voimaan\s+(?P<until>\d{1,2}\.\d{1,2}\.\d{4})\.\s*Aiempi'
+      side: after
+      units: [section, hcontainer.attachment]
+      opening: [num, heading]
+
+units:
+  tags:
+    act.main: law
+    part: part
+    chapter: chapter
+    section: section
+    hcontainer.attachment: appendix
+  # `<crossHeading>Yleiset säännöt</crossHeading>` before a run of sections: a heading over
+  # them, running to the next one or the chapter's end, ✗ text of the chapter.
+  flat:
+    tag: '^crossHeading$'
+    path: '.'
+    match: regex
+    values:
+      '(?s).*\S.*': crossheading
+  attrs:
+    law:
+      # `729` and `2018`: the statute, as `729/2018` cites it. ! Several statutes of an old
+      # year carry one number, and Finlex tells them apart as `39-001`, `39-101`: the first
+      # is the one the number names (the Criminal Code is `39/1889`), the others keep
+      # Finlex's own, so no citation names two statutes.
+      serial:
+        - 'meta/identification/FRBRWork/FRBRnumber@value~^(?P<value>\d+)-001$'
+        - 'meta/identification/FRBRWork/FRBRnumber@value'
+      issued_year: ['meta/proprietary/finlex_documentYear']
+      # `act` (laki), `decree` (asetus), …: Finlex's type of the statute,
+      # `<finlex:typeStatute refersTo="#decree"/>`.
+      type: ['meta/proprietary/finlex_typeStatute@refersTo~^#(?P<value>[a-z.-]+)$']
+      # `ministry-of-transport-and-communications`: the branch that prepared it,
+      # `<finlex:administrativeBranch refersTo="#fi.ministry-of-agriculture-and-forestry"/>`.
+      branch: ['meta/proprietary/finlex_administrativeBranch@refersTo~^#fi\.(?P<value>[a-z.-]+)$']
+      consolidated: ['meta/identification/FRBRExpression/FRBRdate.dateConsolidated@date']
+    # `1.1.2027`: the day this wording enters into force, or the day a later one did
+    # (`document.notes`). A repeal to come says it in its own text: `8 § on kumottu L:lla
+    # 6.11.2026/1002, joka tulee voimaan 1.1.2027.`
+    section:
+      enters:
+        - '.@enters'
+        - 'content/p~(?s)on\s+kumottu.*?tulee\s+voimaan\s+(?P<value>\d{1,2}\.\d{1,2}\.\d{4})'
+      until: ['.@until']
+    appendix:
+      enters: ['.@enters']
+      until: ['.@until']
+
+headings:
+  default:
+    join: [[num], [heading]]
+    take: true
+  # `Tieliikennelaki`: the title the preface prints, read in place (the preface is skipped).
+  law:
+    path: ['preface/p/docTitle']
+  crossheading:
+    path: ['.']
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+  # `I osa Yleiset säännökset`, `1 osa`.
+  part:
+    pattern: '^(?P<marker>[IVXL\d]+\s*[a-z]?\s*osa)\s*(?P<name>.*)$'
+    number: '^(?P<number>[IVXL\d]+\s*[a-z]?)'
+  # `1 luku Yleiset säännökset`, `2 a luku …`.
+  chapter:
+    pattern: '^(?P<marker>\d+\s*[a-z]?\s*luku)\s*(?P<name>.*)$'
+    number: '^(?P<number>\d+\s*[a-z]?)'
+  # `1 § Soveltamisala`, `2 a § …`.
+  section:
+    pattern: '^(?P<marker>\d+\s*[a-z]?\s*§)\s*(?P<name>.*)$'
+    number: '^(?P<number>\d+\s*[a-z]?)'
+  # `Liite 1 …`, `Liite 2 a (20.5.2009/341)`, `Liite VII`, `Liite 3.1` (the road signs).
+  appendix:
+    pattern: '^(?P<marker>(?i:liite)(?:\s*(?:\d+(?:\.\d+)*(?:\s*[a-zA-Z])?|[A-Z]|[IVXL]+)(?![\w]))?)\s*(?P<name>.*)$'
+    number: '(?P<number>\d+(?:\.\d+)*\s*[a-zA-Z]?|[A-Z]+)$'
+
+skip:
+  - meta
+  - preface
+  # The preparatory works (HE 82/2023 …) and signatures, the entry-into-force provisions of
+  # the acts that amended this one: about the statute, ✗ its consolidated text.
+  - hcontainer.conclusions
+  - hcontainer.preliminaryWork
+  - hcontainer.amendmentEntryIntoForceAndApplianceProvisions
+
+graphics: [img]
+
+leaves: [p, num, heading, finlex_latex]
+
+containers:
+  akomaNtoso: ""
+  preamble: ""
+  formula.enactingClause: ""
+  body: ""
+  hcontainer.statuteProvisionsWrapper: ""
+  # A statute printed as text with no sections (an old decree, a notice): its text.
+  hcontainer.statuteTextWrapper: ""
+  hcontainer.attachments: ""
+  tblock: ""
+  blockContainer: ""
+  # `Tällä lailla kumotaan …`: the statute's own repeal of earlier acts, its text.
+  block.repeals: ""
+  # A notice set apart from the provisions; its text.
+  block.alert: ""
+  hcontainer.noteAuthorial: note
+  # The statute's own `Voimaantulo ja soveltaminen` (entry into force and application), and
+  # the empty marker before it: its text, ✗ an amending act's (those are skipped above).
+  hcontainer.entryIntoForce: ""
+  hcontainer.entryIntoForceStart: ""
+  subsection: ""
+  paragraph: ""
+  subparagraph: ""
+  content: ""
+  intro: ""
+  wrapUp: ""
+  block: ""
+  block.image: ""
+  list: ""
+  point: ""
+  # The lead-in of a list split by a coming change.
+  level: ""
+  hcontainer.statuteWrapUp: ""
+  block.noteAuthorial: note
+  # A formula, as LaTeX: its text.
+  foreign: ""
+
+inline: [i, b, u, sup, sub, ref, span, docNumber, docTitle, br, a, abbr, term, def, date,
+         affectedDocument]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+
+# A point's number opens its text: `1) tiellä maantietä, …`.
+label:
+  tags: [num]
+  suffix: ""
+  max_chars: 12
+
+tables:
+  elements: {table: html}

@@ -1,7 +1,8 @@
 # SOURCE_FI_FINLEX.md — Ravel
 
 Finland's consolidated statutes in force, in Finnish: corpus `fi_finlex`, profile
-`fi_finlex@1.0`, dialect `akn_finlex@1.0`. Read by the generic `xml` extractor; the fetch
+`fi_finlex@1.1`, dialect `akn_finlex@1.1` (`1.0` is frozen: `FI_LAWS_2612`, the statutes never
+amended, was published with it). Read by the generic `xml` extractor; the fetch
 needed cursor paging and two-segment ids (§2), the rest is YAML. Built by the process in
 `ADDING_A_SOURCE.md`.
 
@@ -35,6 +36,9 @@ Procedure Act 434/2003, the Consumer Protection Act 38/1978 and the Companies Ac
 were missing, each `404` at `…/fin@` and present at its newest version. Found by looking for
 them in the built bundle (2026-12-06), ✗ by any count: 47,244 chunks looked like a corpus. `concurrency: 4`, `delay_s: 1.0`: at 6 the API answered `429`. Re-reading the
 list costs about an hour (3,184 pages), so a rerun for a few files takes as long.
+2026-12-25, every statute in force: 38,946 listed, 38,842 on the first run and 104 refused
+(`429`). The index took five hours, so the snapshot is dated (`edition`) and its pages are kept;
+a refusal is now waited out as long as its `Retry-After` asks.
 2026-12-05/06: 31,833 on the first run, the last 4 (`2006/17`, `170`, `171`, `172`) after a
 `429`, on a rerun.
 
@@ -47,6 +51,12 @@ ministry), `<preface>` (`729/2018` and the title) and `<body>`: part › chapter
 - **Most statutes Finlex lists in force have no consolidated text**: a body of one
   `<hcontainer name="contentAbsent"/>`, 343 of 400 sampled (older acts and decrees above
   all). `document.empty_when_bare: [act.main/body]` counts them as empty, ✗ failed.
+- **A section with a change to come is printed twice**: the coming wording, then `L:lla
+  1165/2026 muutettu 6 § tulee voimaan 1.1.2027. Aiempi sanamuoto kuuluu:`, then the law today.
+  2,628 such notes in 383 statutes (2026-12-25). `document.notes` moves a note into the section
+  or annex it dates, and the citation says it: `609/1986 6 § (voimaan 1.1.2027)` beside
+  `609/1986 6 §`, the law in force; `(ennen 1.1.2026)` for a wording a later one has replaced.
+  A note on a subsection stands inside its section's text already.
 - `statuteTextWrapper` (a statute printed as text with no sections), `tblock`,
   `blockContainer`, `block.repeals` (its own repeal of earlier acts) and `entryIntoForce`
   (its own entry into force) are its text. The preparatory works, signatures and the
@@ -56,7 +66,9 @@ ministry), `<preface>` (`729/2018` and the title) and `<body>`: part › chapter
 ## 4. Identity
 
 `{serial}/{year} {chapter} {section}`, as Finnish practice cites a provision: `729/2018 1 §`,
-`729/2018 2 luku 3 §`; the statute alone, `729/2018`, for its own text. `regulation_type` is
+`729/2018 2 luku 3 §`, `729/2018 Liite 3.1`. Several old statutes can share one number: Finlex's
+`39-001` is the one the number names (the Criminal Code, `39/1889`), the others keep Finlex's own
+(`39-101/1889`, its enforcement decree). The statute alone, `729/2018`, for its own text. `regulation_type` is
 Finlex's type (`act`, `decree`, `decision`), `enacting_body` the ministry's branch.
 
 ## 5. Trial

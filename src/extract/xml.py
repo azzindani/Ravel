@@ -44,7 +44,7 @@ from extract.base import BlockBuilder, ExtractionEmpty, ExtractionFailed, Probe,
 from extract.html_tree import graft_html, parse_html
 from extract.json_tree import json_element
 from sources import guess_mime, sha256_file
-from spec.xml_dialect import LabelRule, XmlDialect, XmlOptions
+from spec.xml_dialect import LabelRule, SiblingNote, XmlDialect, XmlOptions
 
 if TYPE_CHECKING:
     from spec.models import Profile
@@ -107,6 +107,39 @@ def _name_by(root: ET.Element, attr: str, keep: frozenset[str], by_tag: dict[str
         words = (element.get(by_tag.get(element.tag, attr)) or "").split()
         if words:
             element.tag = f"{element.tag}.{words[0]}"
+
+
+def _move_notes(root: ET.Element, rules: list[SiblingNote]) -> None:
+    """Move each note a rule matches into the unit it speaks of (`SiblingNote`): to its end,
+    or, for the unit after it, before the first thing below its number and heading."""
+    if not rules:
+        return
+    tags = {rule.tag for rule in rules}
+    for parent in list(root.iter()):
+        children = list(parent)
+        if not any(child.tag in tags for child in children):
+            continue
+        for at, note in enumerate(children):
+            if note.tag not in tags:
+                continue
+            text = " ".join("".join(note.itertext()).split())
+            for rule in rules:
+                found = re.search(rule.pattern, text) if note.tag == rule.tag else None
+                beside = at - 1 if rule.side == "before" else at + 1
+                if found is None or not 0 <= beside < len(children):
+                    continue
+                unit = children[beside]
+                if unit.tag not in rule.units:
+                    continue
+                parent.remove(note)
+                opening = 0
+                while opening < len(unit) and unit[opening].tag in rule.opening:
+                    opening += 1
+                unit.insert(len(unit) if rule.side == "before" else opening, note)
+                for name, value in found.groupdict().items():
+                    if value:
+                        unit.set(name, value)
+                break
 
 
 def _unqualify(root: ET.Element, prefixes: dict[str, str]) -> None:
@@ -314,6 +347,7 @@ class XmlExtractor:
                 frozenset(dialect.names.keep),
                 dialect.names.by_tag,
             )
+        _move_notes(root, dialect.document.notes)
         state = _Walk(compiled, root=root)
         self._document(root, state)
 
