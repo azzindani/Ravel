@@ -38,6 +38,7 @@ reads it back; the data is not re-exported.
 | `HK_LAWS_2612` | `hk_elegislation` | published, with embeddings (2026-12-05) |
 | `AT_LAWS_2612` | `at_ris` | published, with embeddings (2026-12-06) |
 | `SE_PARLIAMENT_2612` | `se_riksdagen` | published, text only, no embeddings (2026-12-10, data commit 4c388de) |
+| `AT_CASELAW_2612` | `at_judikatur` | published, text only, no embeddings (2026-12-26, data commit a8505bb) |
 | `ID_REG_RAG_2611` | `id_reg_markdown` | rebuilt to the standard and republished with embeddings (2026-12-05, revision 4) |
 | `FR_CASELAW_2611` | `fr_juri` | published, with embeddings (2026-12-20, data commit 7335a13) |
 | `FR_CNIL_2611` | `fr_cnil` | published, with embeddings (2026-12-20, data commit 4e5782e) |
