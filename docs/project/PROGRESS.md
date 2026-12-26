@@ -49,7 +49,11 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `at_judikatur` | Austria, case law | built (2,571,122 chunks); published text only (`AT_CASELAW_2612`), ✗ embedded: held out of the queue (2026-12-26). Its raw files: `RAW_AT_JUDIKATUR`. To embed it from the dataset: `ravel pull-dataset at_judikatur --from Azzindani/AT_CASELAW_2612 -w work/std`, `ravel sparse`, `ravel queue add` |
 | `us_irm` | United States, the Internal Revenue Manual | 41,552 chunks, published with embeddings (`US_TAX_2612`); ✗ loaded in Vera |
 | `wto` | the WTO agreements | 551 chunks, published with embeddings (`WTO_AGREEMENTS_2612`); ✗ loaded in Vera |
-| `de_rii` | Germany, federal case law | fetch stopped 2026-12-13, to be retried |
+| `uk_immigration` | United Kingdom, the Immigration Rules | 2,414 chunks, published with embeddings (`UK_IMMIGRATION_2612`); loaded in Vera, ✗ served: its test is not finished |
+| `uk_tax_treaties` | United Kingdom, double taxation treaties | 4,506 chunks, published with embeddings (`UK_TAX_TREATIES_2612`); loaded in Vera, ✗ served: its test is not finished |
+| `hcch` | the Hague Conventions | 1,321 chunks, published with embeddings (`HAGUE_CONVENTIONS_2612`); loaded in Vera, ✗ served: its test is not finished |
+| `basel` | the Basel Framework | 4,742 chunks, published with embeddings (`BASEL_FRAMEWORK_2612`); loaded in Vera, ✗ served: its test is not finished |
+| `de_rii` | Germany, federal case law | closed 2026-12-26: the site's `robots.txt` shuts our fetcher out (`SOURCES_NEXT.md`) |
 
 The order of new sources and why: `SOURCES_NEXT.md`.
 

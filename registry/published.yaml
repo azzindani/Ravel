@@ -203,3 +203,27 @@ published:
     files:
       registry/dialects/wto_legal@1.0.yaml: f7e6d1f9658b87fc896408691dce9568dafc2eb694308865fd8f529b534e7fd5
       registry/profiles/wto@1.0.yaml: 2caccc1966c8f9999b1f278a59829d5fafc258f8338ba17af6a8a63bd9e6f048
+  # Published 2026-12-26 with vectors (data commit 5766759): uk_immigration.
+  - dataset: Azzindani/UK_IMMIGRATION_2612
+    commit: 5766759
+    files:
+      registry/dialects/govuk_rules@1.0.yaml: fac1c4db5050690f2f20b0f282c187ff41cac451b1554fec918b5deffe9b0337
+      registry/profiles/uk_immigration@1.0.yaml: e4c83b453735e7612b00640482aa666bd6c8886bf15944c819fc4ef1ba20c328
+  # Published 2026-12-26 with vectors (data commit 6646ff3): uk_tax_treaties.
+  - dataset: Azzindani/UK_TAX_TREATIES_2612
+    commit: 6646ff3
+    files:
+      registry/dialects/govuk_page@1.0.yaml: 0ae5226d8e65a2c9a9338c72ca6a61df7bca6db327c419e894d91fdf596a1de1
+      registry/profiles/uk_tax_treaties@1.0.yaml: a39c895d1c1eb02a65ce072917b76ddd64d835565f379d7c63c7cce0d16c7c47
+  # Published 2026-12-26 with vectors (data commit 11df991): hcch.
+  - dataset: Azzindani/HAGUE_CONVENTIONS_2612
+    commit: 11df991
+    files:
+      registry/dialects/hcch_page@1.0.yaml: 9e556f62b0a24c93843dcf75c295d2506c69600a0dc37488e5c45bd0f74360d6
+      registry/profiles/hcch@1.0.yaml: 1965772c9c7a400fb336f4b270760eb61316bb706fc963b9a5cc7bc6155a8216
+  # Published 2026-12-26 with vectors (data commit f8ca9f4): basel.
+  - dataset: Azzindani/BASEL_FRAMEWORK_2612
+    commit: f8ca9f4
+    files:
+      registry/dialects/bis_framework@1.0.yaml: 08437336d8a65abe10c05b5d2250c70401ed23432ee44027e2157d3b9db6a63e
+      registry/profiles/basel@1.0.yaml: 866ad52ebe5fd16f4233dc2e4a3701e87fdef3c20b890a95e3c2221330f044ef

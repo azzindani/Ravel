@@ -41,6 +41,10 @@ reads it back; the data is not re-exported.
 | `AT_CASELAW_2612` | `at_judikatur` | published, text only, no embeddings (2026-12-26, data commit a8505bb) |
 | `US_TAX_2612` | `us_irm` | published, with embeddings (2026-12-26, data commit c729470) |
 | `WTO_AGREEMENTS_2612` | `wto` | published, with embeddings (2026-12-26, data commit fa57e08) |
+| `UK_IMMIGRATION_2612` | `uk_immigration` | published, with embeddings (2026-12-26, data commit 5766759) |
+| `UK_TAX_TREATIES_2612` | `uk_tax_treaties` | published, with embeddings (2026-12-26, data commit 6646ff3) |
+| `HAGUE_CONVENTIONS_2612` | `hcch` | published, with embeddings (2026-12-26, data commit 11df991) |
+| `BASEL_FRAMEWORK_2612` | `basel` | published, with embeddings (2026-12-26, data commit f8ca9f4) |
 | `ID_REG_RAG_2611` | `id_reg_markdown` | rebuilt to the standard and republished with embeddings (2026-12-05, revision 4) |
 | `FR_CASELAW_2611` | `fr_juri` | published, with embeddings (2026-12-20, data commit 7335a13) |
 | `FR_CNIL_2611` | `fr_cnil` | published, with embeddings (2026-12-20, data commit 4e5782e) |
