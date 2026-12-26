@@ -1,0 +1,73 @@
+id: irs_irm
+version: "1.0"
+title: A section of the Internal Revenue Manual (IRS XML)
+description: >
+  One section per file (docs/sources/SOURCE_US_IRM.md): `part/chapter/section`, whose numbers
+  make the reference it is cited by (`IRM 5.1.18`), then `subsection1` to `subsection9` nested,
+  and exhibits. Read by the `xml` extractor; an element not named here is still read for its
+  text and named in `extraction.warnings`.
+
+namespaces:
+  urn:us:gov:treasury:irs:irm-1.0: ""
+  http://www.arbortext.com/namespace/atict: atict
+
+document:
+  # ! The root picks the dialect before the namespaces are read.
+  detect: {root: '^\{urn:us:gov:treasury:irs:irm-1\.0\}manual$'}
+  top: irm/part/chapter/section
+  # `(01-01-2023)` in the transmittal, or its printed date.
+  date: ['mt/mtdate']
+  dated_unit: section
+
+units:
+  tags:
+    section: section
+    subsection1: subsection1
+    subsection2: subsection2
+    subsection3: subsection3
+    subsection4: subsection4
+    subsection5: subsection5
+    subsection6: subsection6
+    subsection7: subsection7
+    subsection8: subsection8
+    subsection9: subsection9
+    exhibit: exhibit
+  attrs:
+    section:
+      number: ['+{/irm/part@partno}.{/irm/part/chapter@chapno}.{/irm/part/chapter/section@sectno}']
+
+headings:
+  section: {path: [sectiontitle]}
+  exhibit: {path: [title]}
+  default: {path: [title]}
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [metadata, mt, toc, parttitle, chaptertitle, sectiontitle, title, date, exhibitnumber, signature,
+       atict.info, atict.user, colspec, sectioninfo]
+graphics: [graphic]
+leaves: [para, blockpara]
+containers:
+  note: ""
+  example: ""
+  caution: ""
+  reminder: ""
+  exception: ""
+  bulletlist: ""
+  alphalist: ""
+  numlist: ""
+  steplist: ""
+  li: ""
+  legalnotice: ""
+  agencyaddress: ""
+inline: [emphasis, citation, seealso, a, br, superscript, subscript, restrict, dotlead, fillin]
+
+text:
+  superscript: [superscript]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: cals}

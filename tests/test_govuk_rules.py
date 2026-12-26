@@ -10,10 +10,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from chunk import Builder, ChunkConfig, get
 from extract.structure import Structurer
 from extract.xml import XmlExtractor
-from sources.fetch import Fetcher
+from sources.fetch import Fetcher, _newest
 from spec import default_registry
 from spec.corpus import CorpusSpec
 
@@ -103,3 +105,49 @@ def test_an_address_with_a_query_is_saved_under_a_safe_name(tmp_path: Path) -> N
     cited = json.loads((tmp_path / "url_map.jsonl").read_text(encoding="utf-8"))
     assert cited["path"] == saved
     assert cited["url"] == "https://www.hcch.net/en/instruments/conventions/full-text/?cid=24"
+
+
+def test_of_two_editions_of_a_section_the_newest_is_kept() -> None:
+    newest = CorpusSpec.load(Path("corpora/us_irm.yaml")).fetch.newest
+    names = [
+        "e/irm04-002-005/irm04-002-005--2025-07-25.xml",
+        "e/irm04-002-005r/irm04-002-005--2017-06-15.xml",
+        "e/irm04-020-001r/irm04-020-001--2025-04-04.xml",
+    ]
+    assert _newest(names, newest or "") == [names[0], names[2]]
+    with pytest.raises(ValueError, match="no match"):
+        _newest(["e/readme.xml"], newest or "")
+
+
+def test_a_hague_article_may_carry_a_title_and_a_paragraph_is_none(tmp_path: Path) -> None:
+    path = tmp_path / "h.html"
+    path.write_text(
+        "<html><body><div id='maincontent'><h2>39: Protocol of 23 November 2007</h2>"
+        "<div class='downloads'><p>Text in PDF</p></div>"
+        "<p align='center'>Article 1 Scope</p><p>This Protocol determines the law.</p>"
+        "<p>Article 5 shall apply between spouses.</p>"
+        "<p align='center'>Article 2</p><p>It applies to any State.</p></div></body></html>",
+        encoding="utf-8",
+    )
+    _, chunks = _chunks(path, "hcch@1.0")
+    named = "Protocol of 23 November 2007, Article"
+    assert [c.identifier for c in chunks] == [f"{named} 1", f"{named} 2"]
+    assert "Article 5 shall apply" in chunks[0].body
+    assert not any("PDF" in c.body for c in chunks)
+
+
+def test_a_basel_paragraph_is_cited_with_its_standards_letters(tmp_path: Path) -> None:
+    path = tmp_path / "b.html"
+    path.write_text(
+        "<html><body><div class='card-summary__content'><div><div class='card-topic'><span>"
+        " CRE20 </span></div></div><h3>Standardised approach</h3></div>"
+        "<div class='chapters-content mt-5'><div><h4>Due diligence</h4></div><div><h5>20.4</h5>"
+        "<p>Banks must perform due diligence.</p><details><summary>1 Footnote</summary>"
+        "<p>See the guidance.</p></details></div></div></body></html>",
+        encoding="utf-8",
+    )
+    raw, chunks = _chunks(path, "basel@1.0")
+    assert not raw.extraction.warnings
+    cited = next(c for c in chunks if "must perform" in c.body)
+    assert cited.identifier == "CRE20.4"
+    assert "See the guidance." in cited.body

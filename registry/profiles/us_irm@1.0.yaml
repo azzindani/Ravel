@@ -1,0 +1,87 @@
+id: us_irm
+version: "1.0"
+title: The Internal Revenue Manual (IRS)
+description: >
+  Sections of the Internal Revenue Manual, read by the `xml` extractor in the `irs_irm` dialect
+  and chunked by `markup` (docs/sources/SOURCE_US_IRM.md). Each subsection is a chunk, cited by
+  its section and its heading: the file states no number for a subsection, and none is made up.
+
+match:
+  mime: [application/xml, text/xml, text/plain]
+  content: ['urn:us:gov:treasury:irs:irm-1.0', '<parttitle>', '<sectiontitle>']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [irs_irm@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: section, level: 1, pattern: '^.', role: chapter}
+    - {name: subsection1, level: 2, pattern: '^.', role: article}
+    - {name: subsection2, level: 3, pattern: '^.'}
+    - {name: subsection3, level: 4, pattern: '^.'}
+    - {name: subsection4, level: 5, pattern: '^.'}
+    - {name: subsection5, level: 6, pattern: '^.'}
+    - {name: subsection6, level: 7, pattern: '^.'}
+    - {name: subsection7, level: 8, pattern: '^.'}
+    - {name: subsection8, level: 9, pattern: '^.'}
+    - {name: subsection9, level: 10, pattern: '^.'}
+    - {name: exhibit, level: 11, pattern: '^.'}
+
+identity:
+  markup:
+    scope: section
+    facts:
+      # Guidance on the law, ✗ the law: an answer cites both.
+      regulation_type: "Internal Revenue Manual"
+      regulation_number: "{section.number}"
+      about: "{section.name}"
+      enacting_body: "Internal Revenue Service"
+      year: "{section.year}"
+      effective_date: "{section.date}"
+    identifier:
+      exhibit: "IRM {section.number}, {exhibit.name}"
+      subsection9: "IRM {section.number}, {subsection9.name}"
+      subsection8: "IRM {section.number}, {subsection8.name}"
+      subsection7: "IRM {section.number}, {subsection7.name}"
+      subsection6: "IRM {section.number}, {subsection6.name}"
+      subsection5: "IRM {section.number}, {subsection5.name}"
+      subsection4: "IRM {section.number}, {subsection4.name}"
+      subsection3: "IRM {section.number}, {subsection3.name}"
+      subsection2: "IRM {section.number}, {subsection2.name}"
+      subsection1: "IRM {section.number}, {subsection1.name}"
+      section: "IRM {section.number}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per subsection; a longer one splits into `part n of m`. The budget is
+    # the standard's, in the embedder's own tokens (docs/pipeline/STANDARD.md §2); a profile
+    # states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # `IRM 5.1.18.2`, sections of the manual itself.
+    manual_references:
+      - {pattern: '\bIRM\s+(?P<n>\d{1,2}(?:\.\d{1,3}){1,8})\b', format: 'IRM {n}'}
+    # `IRC 6651(a)(1)`, `IRC § 7122`: the Code, 26 U.S.C.
+    code_references:
+      - {pattern: '\bIRC\s*(?:§+\s*|[Ss]ections?\s+)?(?P<n>\d{1,5}[A-Z]?)\b', format: '26 U.S.C. {n}'}

@@ -161,10 +161,10 @@ site's own terms say of redistributing the text, as we do on Hugging Face; ✗ l
 |---|---|---|---|---|---|
 | S2 | **UK**, Immigration Rules (GOV.UK) | 100 parts and appendices, 2.85M characters | Content API, JSON, the `uk_hmrc` route | Open Government Licence v3 | `uk_immigration`, 2,414 chunks, queued (`SOURCE_UK_IMMIGRATION.md`) |
 | S3 | **UK**, tax treaties (GOV.UK) | 172 entries: 169 texts in force as web pages, 113 as PDF only | web pages | Open Government Licence v3 | `uk_tax_treaties`, the web pages: 4,506 chunks (`SOURCE_UK_TAX_TREATIES.md`) |
-| S4 | **Hague Conference** (HCCH) | 24 full texts, child abduction 26,000 characters | HTML, `Crawl-delay: 10` | reproduction allowed with the source named, ✗ commercial | 400 |
+| S4 | **Hague Conference** (HCCH) | 40 instruments in full | HTML, `Crawl-delay: 10` | reproduction allowed with the source named, ✗ commercial | `hcch`, 1,321 chunks (`SOURCE_HCCH.md`) |
 | S5 | **US**, Internal Revenue Manual (row 68) | 1,185 zips, one a section; the 562 of parts 4, 5, 8, 20, 21 and 25 deal with taxpayers | `irs.gov/pub/irm`, XML | US government work | `us_irm`, those six parts, being fetched |
-| S6 | **EU Data Protection Board**, guidelines | tens of documents; ✗ counted exactly | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | ✗ sized |
-| S7 | **Basel Framework** (BIS) | the banking standards, about 150 chapter links | HTML | redistribution allowed, ✗ commercial | ✗ sized |
+| S6 | **EU Data Protection Board**, guidelines | 66 guidelines and recommendations, 5 without a PDF; many print the draft for consultation beside the final text | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | ✗ sized |
+| S7 | **Basel Framework** (BIS) | 124 chapters | HTML | redistribution allowed, ✗ commercial | `basel`, 4,745 chunks (`SOURCE_BASEL.md`) |
 | S8 | **European Convention on Human Rights** (the Court) | the Convention and protocols, 34 pages, 76,000 characters | one PDF | reproduction allowed free of charge with the source named | 50 |
 
 **Can be read, terms to clear before publishing:**

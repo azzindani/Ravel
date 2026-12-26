@@ -1,0 +1,72 @@
+id: bis_framework
+version: "1.0"
+title: A chapter of the Basel Framework (web page of the BIS)
+description: >
+  One page per chapter, inside the site's menus (docs/sources/SOURCE_BASEL.md): `<h4>` a
+  heading, `<h5>` a paragraph's number (`20.4`), cited with the standard's letters from the
+  badge above the chapter's title (`CRE20.4`). Read by the `xml` extractor; an element not named here is
+  still read for its text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^html$'}
+  top: './/div[@class="chapters-content mt-5"]'
+  compose: ['.//div[@class="card-summary__content"]//h3']
+
+units:
+  by_attr:
+    tag: '^div$'
+    attr: class
+    values: {chapters-content mt-5: chapter}
+  flat:
+    tag: '^h[45]$'
+    path: '.'
+    match: regex
+    values:
+      '(?s)\s*\d+\.\d+[A-Z]?\s*': paragraph
+      '(?s).*\S.*': division
+
+  attrs:
+    chapter:
+      # The badge above the chapter's title: `CRE20`, and `CRE` alone for its paragraphs.
+      number: ['/.//div[@class="card-topic"]/span~^\s*(?P<value>[A-Z]+\d+)\s*$']
+      standard: ['/.//div[@class="card-topic"]/span~^\s*(?P<value>[A-Z]+)\d+\s*$']
+
+headings:
+  chapter: {first: []}
+  default: {path: ['.']}
+
+labels:
+  paragraph:
+    pattern: '^(?P<marker>\d+\.\d+[A-Z]?)(?P<name>)$'
+    number: '^(?P<number>.+)$'
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [script, style, head, hr, summary]
+graphics: [img, svg]
+leaves: [p, h1, h2, h3, h6]
+containers:
+  div: ""
+  # Footnotes, folded under the paragraph that cites them.
+  details: footnotes
+  footnotes: footnotes
+  section: ""
+  article: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+  dl: ""
+  dt: ""
+  dd: ""
+  pre: ""
+  address: ""
+inline: [a, b, i, u, s, em, strong, span, sup, sub, br, abbr, small, font, cite, q, code, ins, del]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: html}

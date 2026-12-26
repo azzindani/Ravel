@@ -62,6 +62,17 @@ NL = "\n"
 Opener = Callable[[str, dict[str, str], float], BinaryIO]
 
 
+def _newest(paths: list[str], pattern: str) -> list[str]:
+    """Of the paths whose file names share a `group`, the one of the newest `edition`."""
+    kept: dict[str, tuple[str, str]] = {}
+    for path in paths:
+        found = re.search(pattern, path.rsplit("/", 1)[-1])
+        if found is None:
+            raise ValueError(f"{path}: no match for fetch.newest {pattern!r}")
+        kept[found["group"]] = max(kept.get(found["group"], ("", "")), (found["edition"], path))
+    return sorted(path for _, path in kept.values())
+
+
 @dataclass(frozen=True, slots=True)
 class Wanted:
     """One file the listing names: where it goes, where it comes from, what to expect."""
@@ -1123,6 +1134,9 @@ class Fetcher:
                     or any(fnmatch.fnmatchcase(m, f"*/{glob}") for glob in self.spec.documents)
                 )
             )
+
+        if self.spec.newest is not None and report.complete and not dry_run:
+            listed = _newest(listed, self.spec.newest)
 
         # ! Written only when the snapshot is whole. A list naming files that were never
         # fetched would make the next extraction a partial corpus that looks complete.

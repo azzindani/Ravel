@@ -195,6 +195,12 @@ class FetchSpec(Base):
     """`archive_index`: the unpacked members that are documents, as globs, written to the
     snapshot. The others are read only through a document's links (`legi@1.0`). Empty:
     every member unpacked."""
+    newest: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    """A regex over an unpacked member's file name with a `group` and an `edition` group: of the
+    documents of one group only the newest edition is written to the snapshot. The IRS lists a
+    section twice when its restricted text has an edition of its own
+    (`irm04-002-005--2017-06-15.xml` beside `…--2025-07-25.xml`). ! A name it does not match
+    fails. Left out of the dump while unset."""
     links: str | None = None
     """`listing`: a regex whose `url` group is each file the index names
     (`<link>(?P<url>[^<]+)</link>`). A relative match is read against `files` (Lovdata's

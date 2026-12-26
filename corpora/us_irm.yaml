@@ -1,0 +1,54 @@
+id: us_irm
+title: The Internal Revenue Manual of the United States (IRS)
+description: >
+  The IRS's instructions to its own staff on how a taxpayer is dealt with: examination,
+  collection, appeals, penalties and interest, taxpayer accounts and special topics
+  (docs/sources/SOURCE_US_IRM.md). Guidance on 26 U.S.C. and 26 CFR, not the law. Fetched by
+  `ravel sources fetch us_irm`; sources are read-only and not in git.
+
+sources:
+  root: sources/US_IRM
+  include: ["**/*.xml"]
+  snapshot: current.txt
+
+fetch:
+  kind: listing
+  # A table of every section, 30 pages, each section a zip of its XML and PDF.
+  listing: https://www.irs.gov/downloads/irm
+  follow: ['href="(?P<url>/downloads/irm\?[^"]*page=\d+)"']
+  # ! Six parts of thirty-nine: 4 examining, 5 collecting, 8 appeals, 20 penalty and interest,
+  # 21 customer accounts, 25 special topics. The others run the agency: its computers (2),
+  # its returns processing (3), its staff and offices.
+  links: 'href="(?P<url>https://www\.irs\.gov/pub/irm/irm(?:04|05|08|20|21|25)-[\w-]+\.zip)"'
+  files: https://www.irs.gov/
+  edition: "20261226"
+  paths: ["*.xml"]
+  documents: ["*.xml"]
+  # ! 29 sections are listed twice, with the text the IRS withholds marked (`…r.zip`) and
+  # without, each with an edition of its own: the newer is the section as it stands.
+  newest: '^irm(?P<group>[\d-]+?)--(?P<edition>\d{4}-\d{2}-\d{2})\.xml$'
+  delay_s: 0.5
+  concurrency: 3
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://www.irs.gov/
+  archive_suffix: .zip
+  url_map: url_map.jsonl
+  note: >
+    Internal Revenue Service, Internal Revenue Manual, irs.gov/downloads/irm. A work of the
+    United States Government, public domain. Instructions to staff, not law; what the IRS
+    withholds as official use only is marked in the text.
+
+extract:
+  profile: us_irm@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0
