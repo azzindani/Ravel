@@ -28,7 +28,7 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `fr_juri` | `FR_CASELAW_2611` | 1,444,545 |
 | `jp_kokkai` | `JP_PARLIAMENT_2612` | 787,121 |
 | `eu_curia` | `EU_CASELAW_2612` | 210,871 |
-| `fi_finlex` | `FI_LAWS_2612` | 47,244 |
+| `fi_finlex` | `FI_STATUTES_2612` | 102,148 |
 | `fr_cnil` | `FR_CNIL_2611` | 14,675 |
 | `se_sfs` | `SE_LAWS_2612` | 125,171 |
 | `fr_bofip` | `FR_TAX_2612` | 95,092 |
@@ -36,10 +36,10 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `us_code` | `US_CODE_2612` | 53,274 |
 | `eu_treaties` | `EU_TREATIES_2612` | 809 |
 | `us_constitution` | `US_CONSTITUTION_2612` | 102 |
-| **27** | | **10,946,597** |
+| **27** | | **11,001,501** |
 
-`jp_kokkai` is served when a question names it; `fi_finlex` holds only the statutes never amended; `uk_hmrc` is
-loaded and not served until it is tested.
+`jp_kokkai` is served when a question names it. `fi_finlex` replaced the statutes never amended (`FI_LAWS_2612`,
+47,244 chunks, still published) on 2026-12-26.
 
 **In progress**:
 
@@ -47,7 +47,6 @@ loaded and not served until it is tested.
 |---|---|---|
 | `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); 1,536,952 chunks, embedding |
 | `at_judikatur` | Austria, case law | built (2,571,122 chunks); embedding queued after `se_riksdagen` |
-| `fi_finlex` | Finland, every statute in force | published (`FI_STATUTES_2612`, 102,148 chunks); to be loaded in place of the never-amended set |
 | `de_rii` | Germany, federal case law | fetch stopped 2026-12-13, to be retried |
 
 The order of new sources and why: `SOURCES_NEXT.md`.

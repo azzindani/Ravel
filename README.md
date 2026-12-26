@@ -15,7 +15,7 @@ citations), then weave them into one searchable fabric.
 
 ## What it has built · 2026-12-26 · v0.1.0
 
-27 corpora of 15 jurisdictions, **10,946,597 chunks**, each published as `Azzindani/<NAME>`
+27 corpora of 15 jurisdictions, **11,001,501 chunks**, each published as `Azzindani/<NAME>`
 with embeddings and loaded in one Vera database:
 
 | | | | |
@@ -23,12 +23,12 @@ with embeddings and loaded in one Vera database:
 | Indonesia · 1,286,238 | France · 787,485 | US Federal Register · 532,017 | Spain · 525,866 |
 | Japan · 519,066 | European Union · 290,367 | US CFR · 275,628 | United Kingdom · 250,244 |
 | French collective agreements · 216,697 | Austria · 173,875 | Taiwan · 170,329 | Canada · 154,094 |
-| Germany · 126,041 | Norway · 116,807 | Hong Kong · 93,523 | Finland, statutes never amended · 47,244 |
+| Germany · 126,041 | Norway · 116,807 | Hong Kong · 93,523 | Finland · 102,148 |
 | French official journal · 2,578,614 | French case law · 1,444,545 | Minutes of Japan's Diet · 787,121 | EU case law · 210,871 |
 | French CNIL decisions · 14,675 | Sweden · 125,171 | French tax commentary · 95,092 | UK tax manuals · 70,802 |
 | United States Code · 53,274 | EU treaties and Charter · 809 | US Constitution · 102 | |
 
-In progress: Sweden's Riksdag, Austrian case law and all of Finland's statutes ([docs/project/PROGRESS.md](docs/project/PROGRESS.md)).
+In progress: Sweden's Riksdag and Austrian case law ([docs/project/PROGRESS.md](docs/project/PROGRESS.md)).
 What each release holds: [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does

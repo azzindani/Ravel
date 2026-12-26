@@ -99,7 +99,7 @@ Retrieval quality through the engine is measured in Vera: its `docs/eval/EVAL.md
 
 | doc | |
 |---|---|
-| [`PROGRESS.md`](project/PROGRESS.md) | 27 corpora loaded and published, 4 in progress; the pipeline's checklist |
+| [`PROGRESS.md`](project/PROGRESS.md) | 27 corpora loaded and published, 3 in progress; the pipeline's checklist |
 | [`OPEN_QUESTIONS.md`](project/OPEN_QUESTIONS.md) | decisions not yet made, each with a leaning |
 | [`ABSORPTION.md`](project/ABSORPTION.md) | what the corpus Ravel replaced taught, as rules |
 | [`MIGRATION.md`](project/MIGRATION.md) | what was ported from where, and the porting rules |
