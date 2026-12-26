@@ -193,3 +193,17 @@ def test_a_withdrawn_section_of_the_irs_manual_is_left_out(tmp_path: Path) -> No
     )
     with pytest.raises(ExtractionEmpty):
         _chunks(path, "us_irm@1.0")
+
+
+def test_only_the_standing_text_of_a_data_protection_guideline_is_listed() -> None:
+    links = CorpusSpec.load(Path("corpora/edpb.yaml")).fetch.links or ""
+    page = (
+        '<main><div class="document-full__files">'
+        '<a href="/system/files/2026-11/edpb_guidelines-at-a-glance_consent-regulation_en.pdf">'
+        '<a href="/system/files/documents/files/file1/edpb_guidelines_202005_consent_en.pdf">'
+        '<a href="/system/files/consultation/edpb_guidelines_202005_draft_en.pdf"></div></main>'
+    )
+    found = [m.group("url") for m in re.finditer(links, page)]
+    assert found == [
+        "/system/files/documents/files/file1/edpb_guidelines_202005_consent_en.pdf"
+    ]

@@ -163,9 +163,9 @@ site's own terms say of redistributing the text, as we do on Hugging Face; ✗ l
 | S3 | **UK**, tax treaties (GOV.UK) | 172 entries: 169 texts in force as web pages, 113 as PDF only | web pages | Open Government Licence v3 | `uk_tax_treaties`, the web pages: 4,506 chunks (`SOURCE_UK_TAX_TREATIES.md`) |
 | S4 | **Hague Conference** (HCCH) | 40 instruments in full | HTML, `Crawl-delay: 10` | reproduction allowed with the source named, ✗ commercial | `hcch`, 1,321 chunks (`SOURCE_HCCH.md`) |
 | S5 | **US**, Internal Revenue Manual (row 68) | 1,185 zips, one a section; parts 4, 5, 8, 20, 21 and 25 deal with taxpayers | `irs.gov/pub/irm`, XML | US government work | `us_irm`, those six parts, 41,552 chunks (`SOURCE_US_IRM.md`) |
-| S6 | **EU Data Protection Board**, guidelines | 66 guidelines and recommendations, 5 without a PDF; many print the draft for consultation beside the final text | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | ✗ sized |
+| S6 | **EU Data Protection Board**, guidelines | 66 guidelines and recommendations, 53 taken; drafts left out | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | `edpb` (`SOURCE_EDPB.md`) |
 | S7 | **Basel Framework** (BIS) | 124 chapters | HTML | redistribution allowed, ✗ commercial | `basel`, 4,745 chunks (`SOURCE_BASEL.md`) |
-| S8 | **European Convention on Human Rights** (the Court) | the Convention and protocols, 34 pages, 76,000 characters | one PDF | reproduction allowed free of charge with the source named | 50 |
+| S8 | **European Convention on Human Rights** (the Court) | 34 pages, 76,000 characters | one PDF | reproduction allowed free of charge with the source named | ✗ taken: `uk_legislation` holds its rights articles, Schedule 1 of the Human Rights Act 1998 |
 
 **Can be read, terms to clear before publishing:**
 

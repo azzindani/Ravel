@@ -1,0 +1,54 @@
+id: edpb
+title: Guidelines and recommendations of the European Data Protection Board
+description: >
+  How Europe's data protection authorities read the GDPR together
+  (docs/sources/SOURCE_EDPB.md): consent, access, transfers, fines, breach notices, video,
+  social media. Guidance on Regulation (EU) 2016/679, not the law. Fetched by
+  `ravel sources fetch edpb`; sources are read-only and not in git.
+
+sources:
+  root: sources/EDPB
+  include: ["**/*.pdf"]
+  snapshot: current.txt
+
+fetch:
+  kind: listing
+  # The sitemap's pages name a page per document, which links its files.
+  listing: https://www.edpb.europa.eu/sitemap.xml
+  follow:
+    - '<loc>(?P<url>https://www\.edpb\.europa\.eu/sitemap\.xml\?page=\d+)</loc>'
+    - '<loc>(?P<url>https://www\.edpb\.europa\.eu/documents/(?:guidelines?|recommendations?)/[^<]*_en)</loc>'
+  # ! The first file a page links, its text as it stands: below it are the draft put to
+  # consultation, a two-page `at a glance`, reports and translations. A document with nothing
+  # newer than its draft (`/system/files/consultation/`) is not taken. ✗ Taken either:
+  # WP260 on transparency, which has no number to be cited by, and the first of two copies of
+  # guidelines 4/2026.
+  links: '(?s)document-full__files"(?:(?!</main>).)*?href="(?P<url>/system/files/(?!consultation/)(?:(?!at-a-glance|at_a_glance|summary|report|redacted|for_public_consultation|wp260|202604_imposing-administrative-fines_v1_en_0)[^"])+\.pdf)"'
+  files: https://www.edpb.europa.eu/
+  edition: "20261226"
+  delay_s: 1.0
+  concurrency: 1
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://www.edpb.europa.eu/
+  url_map: url_map.jsonl
+  note: >
+    European Data Protection Board, www.edpb.europa.eu. Reuse is authorised for commercial and
+    non-commercial purposes with the source acknowledged and the meaning not distorted.
+    Guidance on the GDPR, not the law.
+
+extract:
+  profile: edpb@1.0
+  extractors: [native]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: unit
+  max_tokens: 4096
+  min_tokens: 8
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

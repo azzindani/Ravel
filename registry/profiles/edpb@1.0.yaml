@@ -1,0 +1,174 @@
+id: edpb
+version: "1.0"
+title: Guidelines of the European Data Protection Board (PDF)
+description: >
+  Guidelines and recommendations read by the `native` extractor and chunked by `unit`
+  (docs/sources/SOURCE_EDPB.md): numbered headings (`2.1 Personal scope`) over numbered
+  paragraphs, cited by the document's own number, `EDPB Guidelines 3/2019`.
+
+match:
+  mime: [application/pdf]
+  content: ['European Data Protection Board', 'EDPB', 'Guidelines']
+  min_hits: 2
+
+structure:
+  max_line_chars: 160
+  max_title_chars: 140
+  # A title of the contents list ends in its leader and page (`.... 5`).
+  prose_tail: [".", ":", ";", ","]
+
+  units:
+    # `2 SCOPE OF APPLICATION`: the text layer glues the number, `2SCOPE OF APPLICATION`.
+    - name: chapter
+      level: 2
+      pattern: '^(?P<n>\d{1,2})\.?\s*(?=[A-Z][A-Z0-9 ,:’''()/&–-]{4,}\d{0,2}\s*$)'
+      ignorecase: false
+      label: 'section {n}'
+      role: chapter
+    - name: subsection
+      level: 4
+      pattern: '^(?P<n>\d{1,2}\.\d{1,2}\.\d{1,2})\.?\s*(?=[A-Z“"])(?!.*\.{4})'
+      ignorecase: false
+      label: 'section {n}'
+      role: article
+    - name: section
+      level: 3
+      pattern: '^(?P<n>\d{1,2}\.\d{1,2})\.?\s*(?=[A-Z“"])(?!.*\.{4})'
+      ignorecase: false
+      label: 'section {n}'
+      role: article
+    - name: annex
+      level: 2
+      pattern: '^(?P<n>(?:ANNEX|Annex)(?:\s+(?:[IVX]+|\d+))?)(?=\s*(?:[:.–-]\s*[A-Z“][^.;]{0,120})?\s*$)'
+      ignorecase: false
+      label: '{n}'
+      role: chapter
+
+  sections:
+    - name: summary
+      level: 2
+      pattern: '^EXECUTIVE SUMMARY\s*$'
+
+  subunits:
+    # Its paragraphs are numbered through the document: `7.`, `91.`.
+    paragraph: '^(\d{1,3})\.\s*'
+    letter: '^([a-z])[.)]\s+'
+    bullet: '^[-•*]\s+'
+
+identity:
+  types: [GUIDELINES, RECOMMENDATIONS, RECOMMENDATION]
+  abbreviations:
+    GUIDELINES: EDPB Guidelines
+    RECOMMENDATIONS: EDPB Recommendations
+    RECOMMENDATION: EDPB Recommendations
+  # `Guidelines 3/2019 on processing of personal data through video devices`, `Guidelines 07/2020`.
+  title: '(?P<type>{types})\s+0?(?P<number>\d{{1,2}})/(?P<year>\d{{4}})\s+(?:on|for)?\s*(?P<about>.+?)$'
+  citation: '(?P<type>{types})\s+0?(?P<number>\d{{1,2}})/(?P<year>\d{{4}})'
+  cross_ref: 'Articles?\s+(?P<article>\d+)(?:\((?P<paragraph>\d+)\))?(?:\((?P<point>[a-z])\))?'
+  flags: [ignorecase]
+
+cleanup:
+  boilerplate:
+    - '^\s*(?:page\s+)?\d+(?:\s+of\s+\d+)?\s*$'
+    - '^\s*adopted(?:\s*[-–]\s*(?:version|after)\b.*)?\s*\d*\s*$'
+    - '^\s*[-–—]{3,}\s*$'
+    - '^.*\.{5,}\s*\d*\s*$'
+  min_indexable_chars: 24
+
+# ---------------------------------------------------------------------------
+# Scoring vocabulary · English, and that is the whole demonstration.
+#
+# ! This profile's description promises that everything `id_regulation` does,
+# this does "with different data and no code changes". Until this block existed
+# that was false: `enrich/factors.py` carried the annex patterns and a 26-word
+# Indonesian term list as constants, so a generic corpus got
+# `legal_term_density` of ~0 on every row and a `completeness` that had quietly
+# degraded to length alone, with nothing in the output saying so.
+# ---------------------------------------------------------------------------
+scoring:
+  # No hierarchy is declared (`identity.authority` is empty), so `authority` is
+  # None on every row and the scale is unused. It is stated rather than omitted
+  # because a corpus that later gains a ladder edits one number.
+  authority_scale: 10
+
+  annex: ['APPENDIX', 'ANNEX', 'LAMPIRAN', 'REFERENCES', 'BIBLIOGRAPHY', 'DAFTAR\s+PUSTAKA']
+  operative: ['SECTION', 'CHAPTER', 'ARTICLE', 'PASAL', 'BAB', '\d+(\.\d+)*\.?\s']
+  annex_score: 0.2
+  operative_score: 1.0
+  labelled_score: 0.6
+
+  # ! Modal and normative verbs, ✗ legal ones. RFC 2119 keywords plus the ordinary
+  # English of a requirement. The factor asks "does this state a rule or describe
+  # one", which is what separates a whole provision from a fragment in a standard,
+  # a manual or a policy just as much as in a statute.
+  terms:
+    - must
+    - shall
+    - should
+    - may
+    - required
+    - recommended
+    - prohibited
+    - optional
+    - responsible
+    - ensure
+    - comply
+    - requirement
+    - obligation
+    - provision
+    - section
+    - clause
+    - defined
+    - applies
+    - subject
+
+  # A conventional English closed-class list. Short and boring on purpose: a stop
+  # list is a claim about which words carry no information, and a long one quietly
+  # deletes evidence.
+  stopwords:
+    - the
+    - and
+    - for
+    - with
+    - that
+    - this
+    - from
+    - are
+    - was
+    - were
+    - has
+    - have
+    - been
+    - not
+    - any
+    - all
+    - its
+    - their
+    - which
+    - what
+    - when
+    - where
+    - who
+    - how
+  min_term_chars: 3
+
+extract:
+  native:
+    running_page_share: 0.5
+  # ! Its text boxes, examples and running titles are larger type too: only numbers head.
+  trust_typography: false
+
+pipeline:
+  chunk:
+    # The standard budget, in the embedder's tokens (docs/pipeline/STANDARD.md §2).
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    max_row_tokens: 8192
+    oversize_share: 0.001
