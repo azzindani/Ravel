@@ -148,6 +148,57 @@ Not bulk: Australia's Federal Register of Legislation has a free OpenAPI, no bul
 download confirmed.
 
 
+## Small global rules and official guidance, checked 2026-12-26
+
+For a small addition beside the national laws: treaties, labour standards, tax and visa guidance. Each official site was asked once
+or a few times (`ravel-fetch/1.0`): does it answer, what do its `robots.txt` and terms allow, how much is there. ✗ Nothing is
+fetched as a corpus. **Chunks** are an estimate, characters measured on a sample / 1,500, ✗ a build's count. "Publish" is what the
+site's own terms say of redistributing the text, as we do on Hugging Face; ✗ legal advice.
+
+**Can be taken, and published:**
+
+| # | Source | What is there | Access, format | Terms | Chunks, est. |
+|---|---|---|---|---|---|
+| S1 | **ILO**, Conventions and Recommendations | the compendium, 1,047 pages, 3.4M characters; NORMLEX counts 191 Conventions, 6 Protocols, 208 Recommendations | one PDF on `www.ilo.org`, with a text layer; NORMLEX itself answers `403` | CC BY 4.0 for publications since 2023-05-03; ! the compendium may be older: its date, its licence and the instruments after it to confirm | 2,300 |
+| S2 | **UK**, Immigration Rules (GOV.UK) | 157 parts and appendices, 9,800 characters each on 8 sampled | Content API, JSON, the `uk_hmrc` route | Open Government Licence v3 | 1,000 |
+| S3 | **UK**, tax treaties (GOV.UK) | 172 entries, one or more texts each, about 60,000 characters | Content API: HTML, some PDF and ODT; texts no longer in force among them | Open Government Licence v3 | 13,000 at most |
+| S4 | **Hague Conference** (HCCH) | 24 full texts, child abduction 26,000 characters | HTML, `Crawl-delay: 10` | reproduction allowed with the source named, ✗ commercial | 400 |
+| S5 | **US**, Internal Revenue Manual (row 68) | 1,178 zips, one a section, 14-136 KB of XML on 5 sampled | `irs.gov/pub/irm`, XML | US government work | 28,000 at most |
+| S6 | **EU Data Protection Board**, guidelines | tens of documents; ✗ counted exactly | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | ✗ sized |
+| S7 | **Basel Framework** (BIS) | the banking standards, about 150 chapter links | HTML | redistribution allowed, ✗ commercial | ✗ sized |
+| S8 | **European Convention on Human Rights** (the Court) | the Convention and protocols, 34 pages, 76,000 characters | one PDF | reproduction allowed free of charge with the source named | 50 |
+| S9 | **Ireland**, Acts as enacted (row 33) | 5 Acts sampled, 2,500 to 2.8M characters; all since 1922 | XML per Act, `Crawl-delay: 5` | CC BY 4.0 as reported in row 33, ✗ confirmed. ! As enacted, ✗ as amended | ✗ sized |
+
+**Can be read, terms to clear before publishing:**
+
+| # | Source | What is there | Access, format | What stands in the way |
+|---|---|---|---|---|
+| S10 | **UN Treaty Collection** (G3) | 419 multilateral treaties in 29 chapters (38 on human rights); Geneva Conventions and older texts in the UNTS volumes | PDF, `Crawl-delay: 2` | the UN's site terms allow copying for personal, non-commercial use |
+| S11 | **UN Charter** · **Law of the Sea** | 60,000 · 535,000 characters | HTML · PDF, `Crawl-delay: 10` | the same terms |
+| S12 | **UNCITRAL** | 47 conventions, model laws and guides: sales, arbitration, e-commerce, insolvency | PDF | terms page not found |
+| S13 | **WIPO treaties** (G2) | 26 treaties: Berne, Paris, Madrid and others | HTML on WIPO Lex | mostly Creative Commons; the licence of each text to confirm |
+| S14 | **WTO agreements** | 52 pages, 1.5M characters: GATT, TRIPS, GATS, dispute settlement | HTML | reuse terms not found |
+| S15 | **WHO**, International Health Regulations | 104 pages, 293,000 characters | PDF | terms page not found |
+| S16 | **Switzerland**, Fedlex (row 12) | 5,116 acts in force, in German, French and Italian each | SPARQL answers | `robots.txt` closes `/filestore/*`, where the texts are: ask first |
+
+**Not to be taken** (the site refuses, or its rules say no; ✗ worked around):
+
+| Source | Why |
+|---|---|
+| **ICRC**, Geneva Conventions database | `robots.txt` shuts out AI training and dataset crawlers; the same treaties are in S10 |
+| **African Union**, 94 treaties | `robots.txt` signals `ai-train=no, use=reference`, and a published dataset can be trained on |
+| **InforMEA**, 68 environmental treaties (G4) | `robots.txt` closes the API (misspelt, `Disalow: /`), and the terms allow personal use only. Its treaty list gives titles and links |
+| **UN Security Council** resolutions (G6) | `documents.un.org` closes the address that gives the text; `digitallibrary.un.org` closes its search. ! Five resolutions were read from the first before its `robots.txt` was |
+| **FATF** · **International Court of Justice** (C16) · **Council of Europe** treaties · **UN human rights office** · **UNHCR** · **UN tax model** · **USCIS Policy Manual** | `403` |
+| **ASEAN** agreements | redirects without end |
+| **Estonia** (row 23) | a web app; no text without running it, open-data path not found |
+| **Virginia** (row 61) | the host has no DNS entry from here, as on 2026-11-28 |
+
+**Order proposed**, by use to a person asking and by how clear the terms are: S2, S3, S1, S4 with S8, then S5. Together at most
+about 45,000 chunks, less than half of Finland's 102,148, which embedded in 33 minutes. ! Treaties and guidance speak in broad words
+and can push the law itself down, as HMRC's manuals did: each needs its question set and Vera's `set_back` rule tried before it is
+served.
+
 ## Beyond regulations: courts, bills, rulemaking, governance
 
 Surveyed 2026-11-28 by web search, ✗ fetched. A different document kind each, so each
