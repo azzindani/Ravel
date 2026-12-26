@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from chunk import Builder, ChunkConfig, get
+from extract.base import ExtractionEmpty
 from extract.structure import Structurer
 from extract.xml import XmlExtractor
 from sources.fetch import Fetcher, _newest
@@ -151,3 +152,44 @@ def test_a_basel_paragraph_is_cited_with_its_standards_letters(tmp_path: Path) -
     cited = next(c for c in chunks if "must perform" in c.body)
     assert cited.identifier == "CRE20.4"
     assert "See the guidance." in cited.body
+
+
+def _irm(section: str) -> str:
+    return (
+        '<?xml version="1.0"?><manual xmlns="urn:us:gov:treasury:irs:irm-1.0"><mt>'
+        "<mtdate>March 29, 2017</mtdate></mt><irm><part partno='4'><parttitle>Examining"
+        "</parttitle><chapter chapno='8'><chaptertitle>Services</chaptertitle>"
+        f"<section sectno='11'>{section}</section></chapter></part></irm></manual>"
+    )
+
+
+def test_a_table_inside_a_paragraph_of_the_irs_manual_stays_a_table(tmp_path: Path) -> None:
+    path = tmp_path / "irm.xml"
+    path.write_text(
+        _irm(
+            "<sectiontitle>Fraud Program</sectiontitle><subsection1><date>(03-29-2017)</date>"
+            "<title>Terms</title><para>The table defines: <table><tgroup cols='2'><tbody><row>"
+            "<entry>Record</entry><entry>Kept on ERCS</entry></row></tbody></tgroup></table>"
+            "</para></subsection1>"
+        ),
+        encoding="utf-8",
+    )
+    raw, chunks = _chunks(path, "us_irm@1.0")
+    assert not raw.extraction.warnings
+    assert {c.identifier for c in chunks} == {"IRM 4.8.11, Terms"}
+    text = "\n".join(c.body for c in chunks)
+    assert "RecordKept" not in text and "Record Kept" not in text
+    assert "The table defines:" in text
+
+
+def test_a_withdrawn_section_of_the_irs_manual_is_left_out(tmp_path: Path) -> None:
+    path = tmp_path / "irm.xml"
+    path.write_text(
+        _irm(
+            "<sectiontitle>Pre-contact Procedures</sectiontitle><subsection1>"
+            "<date>(01-31-2024)</date><title>OBSOLETE</title><para> </para></subsection1>"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ExtractionEmpty):
+        _chunks(path, "us_irm@1.0")

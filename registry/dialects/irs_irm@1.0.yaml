@@ -18,6 +18,11 @@ document:
   # `(01-01-2023)` in the transmittal, or its printed date.
   date: ['mt/mtdate']
   dated_unit: section
+  # An obsolete section keeps its number and its title over no text.
+  empty_when_bare: [irm/part/chapter/section]
+  exclude:
+    # `This IRM is obsolete.`, or a title over a date and no text.
+    irm/part/chapter/section: '(?si).{0,400}\bThis IRM (?:section )?is obsolete\.\s*|.{0,300}\(\d\d-\d\d-\d{4}\)\s*(?:obsolete\.?|reserved\.?)?\s*'
 
 units:
   tags:
@@ -34,7 +39,7 @@ units:
     exhibit: exhibit
   attrs:
     section:
-      number: ['+{/irm/part@partno}.{/irm/part/chapter@chapno}.{/irm/part/chapter/section@sectno}']
+      number: ['/+{irm/part@partno}.{irm/part/chapter@chapno}.{irm/part/chapter/section@sectno}']
 
 headings:
   section: {path: [sectiontitle]}
@@ -46,10 +51,14 @@ labels:
     pattern: '^(?P<marker>)(?P<name>.*)$'
 
 skip: [metadata, mt, toc, parttitle, chaptertitle, sectiontitle, title, date, exhibitnumber, signature,
-       atict.info, atict.user, colspec, sectioninfo]
+       atict.info, atict.user, colspec, sectioninfo,
+       index, index1]
 graphics: [graphic]
-leaves: [para, blockpara]
+leaves: [blockpara, caption]
 containers:
+  # ! A paragraph holds its table (`<para>The table below … <table>`): read as one line of
+  # text, its cells would run together.
+  para: ""
   note: ""
   example: ""
   caution: ""
@@ -62,7 +71,9 @@ containers:
   li: ""
   legalnotice: ""
   agencyaddress: ""
-inline: [emphasis, citation, seealso, a, br, superscript, subscript, restrict, dotlead, fillin]
+  figure: ""
+  text: ""
+inline: [emphasis, citation, seealso, a, br, superscript, subscript, restrict, dotlead, fillin, fraction]
 
 text:
   superscript: [superscript]

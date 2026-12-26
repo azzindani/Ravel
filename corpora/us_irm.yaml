@@ -23,7 +23,8 @@ fetch:
   files: https://www.irs.gov/
   edition: "20261226"
   paths: ["*.xml"]
-  documents: ["*.xml"]
+  # One zip holds a working file beside its section (`36869.xml`, DocBook).
+  documents: ["irm*--*.xml"]
   # ! 29 sections are listed twice, with the text the IRS withholds marked (`…r.zip`) and
   # without, each with an edition of its own: the newer is the section as it stands.
   newest: '^irm(?P<group>[\d-]+?)--(?P<edition>\d{4}-\d{2}-\d{2})\.xml$'
