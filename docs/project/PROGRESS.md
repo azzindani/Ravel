@@ -52,7 +52,7 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | corpus | what | stage |
 |---|---|---|
 | `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); 1,536,952 chunks, embedding |
-| `at_judikatur` | Austria, case law | built (2,571,122 chunks); published text only (`AT_CASELAW_2612`), ✗ embedded: held out of the queue (2026-12-26). Its raw files: `RAW_AT_JUDIKATUR`. To embed it from the dataset: `ravel pull-dataset at_judikatur --from Azzindani/AT_CASELAW_2612 -w work/std`, `ravel sparse`, `ravel queue add` |
+| `at_judikatur` | Austria, case law | built (2,571,122 chunks); published text only (`AT_CASELAW_2612`), ✗ embedded: held out of the queue (2026-12-26). Pulled back whole with `ravel pull-dataset` on 2026-12-27: identical, chunk by chunk. Its raw files: `RAW_AT_JUDIKATUR`. To embed it from the dataset: `ravel pull-dataset at_judikatur --from Azzindani/AT_CASELAW_2612 -w work/std`, `ravel sparse`, `ravel queue add` |
 | `de_rii` | Germany, federal case law | closed 2026-12-26: the site's `robots.txt` shuts our fetcher out (`SOURCES_NEXT.md`) |
 
 The order of new sources and why: `SOURCES_NEXT.md`.
