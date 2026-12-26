@@ -159,20 +159,20 @@ site's own terms say of redistributing the text, as we do on Hugging Face; ✗ l
 
 | # | Source | What is there | Access, format | Terms | Chunks, est. |
 |---|---|---|---|---|---|
-| S1 | **ILO**, Conventions and Recommendations | the compendium, 1,047 pages, 3.4M characters; NORMLEX counts 191 Conventions, 6 Protocols, 208 Recommendations | one PDF on `www.ilo.org`, with a text layer; NORMLEX itself answers `403` | CC BY 4.0 for publications since 2023-05-03; ! the compendium may be older: its date, its licence and the instruments after it to confirm | 2,300 |
-| S2 | **UK**, Immigration Rules (GOV.UK) | 157 parts and appendices, 9,800 characters each on 8 sampled | Content API, JSON, the `uk_hmrc` route | Open Government Licence v3 | 1,000 |
-| S3 | **UK**, tax treaties (GOV.UK) | 172 entries, one or more texts each, about 60,000 characters | Content API: HTML, some PDF and ODT; texts no longer in force among them | Open Government Licence v3 | 13,000 at most |
+| S2 | **UK**, Immigration Rules (GOV.UK) | 100 parts and appendices, 2.85M characters | Content API, JSON, the `uk_hmrc` route | Open Government Licence v3 | `uk_immigration`, 2,414 chunks, queued (`SOURCE_UK_IMMIGRATION.md`) |
+| S3 | **UK**, tax treaties (GOV.UK) | 172 entries: 169 texts in force as web pages, 113 as PDF only | web pages | Open Government Licence v3 | `uk_tax_treaties`, the web pages: 4,506 chunks (`SOURCE_UK_TAX_TREATIES.md`) |
 | S4 | **Hague Conference** (HCCH) | 24 full texts, child abduction 26,000 characters | HTML, `Crawl-delay: 10` | reproduction allowed with the source named, ✗ commercial | 400 |
-| S5 | **US**, Internal Revenue Manual (row 68) | 1,178 zips, one a section, 14-136 KB of XML on 5 sampled | `irs.gov/pub/irm`, XML | US government work | 28,000 at most |
+| S5 | **US**, Internal Revenue Manual (row 68) | 1,185 zips, one a section; the 562 of parts 4, 5, 8, 20, 21 and 25 deal with taxpayers | `irs.gov/pub/irm`, XML | US government work | `us_irm`, those six parts, being fetched |
 | S6 | **EU Data Protection Board**, guidelines | tens of documents; ✗ counted exactly | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | ✗ sized |
 | S7 | **Basel Framework** (BIS) | the banking standards, about 150 chapter links | HTML | redistribution allowed, ✗ commercial | ✗ sized |
 | S8 | **European Convention on Human Rights** (the Court) | the Convention and protocols, 34 pages, 76,000 characters | one PDF | reproduction allowed free of charge with the source named | 50 |
-| S9 | **Ireland**, Acts as enacted (row 33) | 5 Acts sampled, 2,500 to 2.8M characters; all since 1922 | XML per Act, `Crawl-delay: 5` | CC BY 4.0 as reported in row 33, ✗ confirmed. ! As enacted, ✗ as amended | ✗ sized |
 
 **Can be read, terms to clear before publishing:**
 
 | # | Source | What is there | Access, format | What stands in the way |
 |---|---|---|---|---|
+| S1 | **ILO**, Conventions and Recommendations | the compilation of 2015, 1,047 pages, 3.4M characters; NORMLEX counts 191 Conventions, 6 Protocols, 208 Recommendations | one PDF on `www.ilo.org`; NORMLEX answers `403` | CC BY 4.0 only for publications since 2023-05-03: this one needs the ILO's written permission to reproduce (a form on `ilo.org/rights-and-permissions`, answered in 10 working days) |
+| S9 | **Ireland**, Acts as enacted (row 33) | 5 Acts sampled, 2,500 to 2.8M characters; all since 1922 | XML per Act, `Crawl-delay: 5` | the site states a disclaimer and no licence; the CC BY 4.0 of row 33 ✗ confirmed. ! As enacted, ✗ as amended |
 | S10 | **UN Treaty Collection** (G3) | 419 multilateral treaties in 29 chapters (38 on human rights); Geneva Conventions and older texts in the UNTS volumes | PDF, `Crawl-delay: 2` | the UN's site terms allow copying for personal, non-commercial use |
 | S11 | **UN Charter** · **Law of the Sea** | 60,000 · 535,000 characters | HTML · PDF, `Crawl-delay: 10` | the same terms |
 | S12 | **UNCITRAL** | 47 conventions, model laws and guides: sales, arbitration, e-commerce, insolvency | PDF | terms page not found |
@@ -194,8 +194,7 @@ site's own terms say of redistributing the text, as we do on Hugging Face; ✗ l
 | **Estonia** (row 23) | a web app; no text without running it, open-data path not found |
 | **Virginia** (row 61) | the host has no DNS entry from here, as on 2026-11-28 |
 
-**Order proposed**, by use to a person asking and by how clear the terms are: S2, S3, S1, S4 with S8, then S5. Together at most
-about 45,000 chunks, less than half of Finland's 102,148, which embedded in 33 minutes. ! Treaties and guidance speak in broad words
+**Order**, smallest first, all of the first table (the user, 2026-12-26: "put all in the queue"). ! Treaties and guidance speak in broad words
 and can push the law itself down, as HMRC's manuals did: each needs its question set and Vera's `set_back` rule tried before it is
 served.
 

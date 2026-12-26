@@ -1,0 +1,67 @@
+id: govuk_page
+version: "1.0"
+title: A document published as a web page on GOV.UK (HTML publication)
+description: >
+  One page per document, inside the site's header, menus and feedback form
+  (docs/sources/SOURCE_UK_TAX_TREATIES.md): its first `<h1>` names it, `<h2>` to `<h4>` its articles
+  and parts. Read by the `xml` extractor; an element not named here is still read for its text
+  and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^html$'}
+  top: './/div[@class="govspeak"]'
+  compose: ['.//h1~^\s*(?P<value>.*?)\s*$']
+
+units:
+  by_attr:
+    tag: '^div$'
+    attr: class
+    values: {govspeak: document}
+  flat:
+    tag: '^h[2-4]$'
+    path: '.'
+    match: regex
+    values:
+      # `Article 1 — Persons covered`, `Article 1: Persons Covered`, `Article 1`.
+      '(?si)\s*article\s+\d+[a-z]?\b.*': article
+      '(?s).*\S.*': division
+  attrs:
+    document:
+      number: ['/.//h1~^\s*(?P<value>.*?)\s*$']
+
+headings:
+  document: {first: []}
+  default: {path: ['.']}
+
+labels:
+  article:
+    pattern: '^(?P<marker>(?i:article)\s+\d+[A-Za-z]?)\b[\s.:—–-]*(?P<name>.*)$'
+    number: '\s(?P<number>\d+[A-Za-z]?)$'
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [script, style, head, hr]
+graphics: [img, svg]
+leaves: [p, h1, h5, h6]
+containers:
+  div: ""
+  section: ""
+  article: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+  dl: ""
+  dt: ""
+  dd: ""
+  pre: ""
+  address: ""
+inline: [a, b, i, u, s, em, strong, span, sup, sub, br, abbr, small, font, cite, q, code, ins, del]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: html}

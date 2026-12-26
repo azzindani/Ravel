@@ -1,0 +1,71 @@
+id: govuk_rules
+version: "1.0"
+title: A part of a rulebook on GOV.UK (content API, JSON with the text as HTML)
+description: >
+  One part or appendix per file (docs/sources/SOURCE_UK_IMMIGRATION.md): a JSON object read as
+  elements, whose `title` names it and whose `details/body` holds the text as HTML, `<h2>` to
+  `<h4>` its headings and list items its numbered paragraphs. Read by the `xml` extractor; an
+  element not named here is still read for its text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^json$'}
+  top: details/body
+  ignore: [analytics_identifier, base_path, content_id, description, details, document_type,
+           first_published_at, links, locale, phase, public_updated_at, publishing_app,
+           publishing_request_id, publishing_scheduled_at, rendering_app,
+           scheduled_publishing_delay_seconds, schema_name, title, updated_at, withdrawn_notice]
+  date: ['public_updated_at~^(?P<value>\d{4}-\d{2}-\d{2})']
+  dated_unit: section
+  compose: [title]
+  embedded_html: [details/body]
+  blank_lines: false
+  empty_when_bare: [details/body]
+
+units:
+  tags:
+    body: section
+  flat:
+    tag: '^h[2-4]$'
+    attr: '#element'
+    match: regex
+    values:
+      '(?s)h2 .*': division1
+      '(?s)h3 .*': division2
+      '(?s)h4 .*': division3
+  attrs:
+    section:
+      number: ['/title~^\s*(?P<value>.*?)\s*$']
+
+headings:
+  section: {first: []}
+  default: {path: ['.']}
+
+labels:
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [script, style, head, hr]
+graphics: [img, svg]
+leaves: [p, h1, h5, h6]
+containers:
+  div: ""
+  section: ""
+  article: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+  dl: ""
+  dt: ""
+  dd: ""
+  pre: ""
+  address: ""
+inline: [a, b, i, u, s, em, strong, span, sup, sub, br, abbr, small, font, cite, q, code, ins, del]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: html}

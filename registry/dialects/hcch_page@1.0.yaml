@@ -1,0 +1,72 @@
+id: hcch_page
+version: "1.0"
+title: The full text of a Hague convention (web page of the HCCH)
+description: >
+  One page per instrument, inside the site's menus (docs/sources/SOURCE_HCCH.md): `<h2>` its
+  number and title, then centred paragraphs that are its chapters and articles
+  (`<p align="center">Article 3</p>`). Read by the `xml` extractor; an element not named here is
+  still read for its text and named in `extraction.warnings`.
+
+document:
+  detect: {root: '^html$'}
+  top: './/div[@id="maincontent"]'
+  # Links to the PDF and the outline.
+  drop: ['.//div[@class="downloads"]']
+
+units:
+  by_attr:
+    tag: '^div$'
+    attr: id
+    values: {maincontent: document}
+  flat:
+    tag: '^p$'
+    path: '.'
+    match: regex
+    values:
+      '(?si)\s*article\s+(?:\d+|[ivxl]+)(?:\s*(?:bis|ter))?\.?\s*': article
+      # `Article 1 Scope`, `Article 7  Measures of protection`, ✗ a paragraph that begins
+      # `Article 5 shall apply`.
+      '(?si)\s*article\s+\d+(?:\s*(?:bis|ter))?[\s–-]+(?!.*\b(?:shall|appl(?:y|ies)|does|may|this convention)\b)[^.;:]{2,110}\s*': article
+      '(?si)\s*(?:chapter|part|title|section)\s+(?:[ivxl]+|\d+|one|two|three|four|five)\b.{0,160}': chapter
+      '(?si)\s*(?:annex|protocol|preamble)\b.{0,80}': chapter
+
+headings:
+  document: {first: [h2]}
+  default: {path: ['.']}
+
+labels:
+  document:
+    # `28: Convention of 25 October 1980 on the Civil Aspects of International Child Abduction`.
+    pattern: '^(?P<marker>\d+):\s*(?P<name>.*)$'
+    number: '^(?P<number>\d+)$'
+  article:
+    pattern: '^(?P<marker>(?i:article)\s+[^\s.]+(?:\s*(?:bis|ter)\b)?)\.?[\s–-]*(?P<name>.*)$'
+    number: '\s(?P<number>\S+(?:\s*(?:bis|ter))?)$'
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [script, style, head, hr]
+graphics: [img, svg]
+leaves: [p, h1, h2, h3, h4, h5, h6]
+containers:
+  div: ""
+  section: ""
+  article: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+  dl: ""
+  dt: ""
+  dd: ""
+  pre: ""
+  address: ""
+inline: [a, b, i, u, s, em, strong, span, sup, sub, br, abbr, small, font, cite, q, code, ins, del]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true
+
+tables:
+  elements: {table: html}

@@ -51,7 +51,7 @@ MANIFEST = "fetch.jsonl"
 #: Letters may be any script's: RIS names an OGH decision `JJR_19290115_OGH0002_000RÄS00547_…`.
 #: `\w` excludes every separator and reserved character a path or a Windows name forbids.
 #: One space inside is a name too (the Riksdag files `sfs-1905-38 s.1`), ✗ at its end.
-_SAFE_ID = re.compile(r"[^\W_](?:[\w.-]| (?=[\w.-])){0,127}")
+_SAFE_ID = re.compile(r"-?[^\W_](?:[\w.-]| (?=[\w.-])){0,127}")
 _PROLOGUE = re.compile(r"\s*(PREFIX|BASE)\b", re.IGNORECASE)
 READ_BLOCK = 1 << 20
 #: The longest `Retry-After` a retry waits out.
@@ -772,15 +772,20 @@ class Fetcher:
         urls = sorted(found)
         if not urls:
             raise ValueError(f"{self.spec.listing}: no file matches {self.spec.links!r}")
+        # ! Saved under a name every file system holds, cited at its own address: the Hague
+        # Conference serves `full-text/?cid=24`, and `?` is no Windows file name.
         wanted = [
             Wanted(
-                path=f"{edition}/{self._relative(url)}{self.spec.suffix}",
+                path=f"{edition}/{self._safe(url)}{self.spec.suffix}",
                 url=url,
                 group="files",
             )
             for url in urls
         ]
         return wanted, {"listing": edition}
+
+    def _safe(self, url: str) -> str:
+        return _UNSAFE_NAME.sub("_", self._relative(url))
 
     def _listing_pages(self, edition: str) -> Iterator[str]:
         """The listing, then every page `follow` names from it, each read once.

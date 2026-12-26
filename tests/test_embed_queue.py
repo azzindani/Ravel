@@ -175,3 +175,16 @@ def test_a_side_corpus_is_queued_once(tmp_path: Path) -> None:
     q.to_side("fr_juri")
     with pytest.raises(Busy), q.prepare("fr_juri", {}):
         pass
+
+
+def test_each_corpus_is_run_with_the_registry_as_it_stands_then(tmp_path: Path) -> None:
+    from spec.loader import default_registry
+
+    q = Queue(tmp_path)
+    for corpus in ("es_boe", "eu_lex"):
+        with q.prepare(corpus, {}):
+            pass
+    seen: list[int] = []
+    q.drain(lambda _e: seen.append(id(default_registry())) or None)
+    assert default_registry.cache_info().misses == 1
+    assert len(seen) == 2

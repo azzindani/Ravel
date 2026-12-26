@@ -80,6 +80,8 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`SOURCE_EU_TREATIES.md`](sources/SOURCE_EU_TREATIES.md) | `eu_treaties`: TEU, TFEU, protocols and Charter, Formex via the Cellar | `EU_TREATIES_2612` |
 | [`SOURCE_FR_BOFIP.md`](sources/SOURCE_FR_BOFIP.md) | `fr_bofip`: France's official tax commentary, one JSON export, withdrawn pages left out | `FR_TAX_2612` |
 | [`SOURCE_UK_HMRC.md`](sources/SOURCE_UK_HMRC.md) | `uk_hmrc`: HMRC's internal manuals, GOV.UK content API | `UK_TAX_2612` |
+| [`SOURCE_UK_IMMIGRATION.md`](sources/SOURCE_UK_IMMIGRATION.md) | `uk_immigration`: the Immigration Rules, GOV.UK content API | |
+| [`SOURCE_UK_TAX_TREATIES.md`](sources/SOURCE_UK_TAX_TREATIES.md) | `uk_tax_treaties`: the UK's tax treaties in force, GOV.UK web pages | |
 | [`SOURCE_HK_ELEGISLATION.md`](sources/SOURCE_HK_ELEGISLATION.md) | `hk_elegislation`: Hong Kong's legislation in force, in English, e-Legislation HKLM XML in four ZIPs | `HK_LAWS_2612` |
 | [`SOURCE_UK_LEGISLATION.md`](sources/SOURCE_UK_LEGISLATION.md) | `uk_legislation`: UK Public General Acts, revised, legislation.gov.uk API at `Crawl-delay: 5` | `UK_LAWS_2612` |
 | [`SOURCE_ID_REG_MARKDOWN.md`](sources/SOURCE_ID_REG_MARKDOWN.md) | `id_reg_markdown`: Indonesian regulations, Markdown | `ID_REG_RAG_2611` |

@@ -38,6 +38,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from spec.loader import default_registry
+
 LOCK_ENV = "RAVEL_EMBED_LOCK"
 """Overrides where the machine's embed lock lives (default `~/.ravel/embed.lock`)."""
 
@@ -362,6 +364,10 @@ class Queue:
             waiting_told = False
             entry = entries[0]
             on_event(f"start {entry.corpus}" + (" (side lane)" if side else ""))
+            # ! A worker runs for days, and a corpus is added while it does: with the registry
+            # it read at its start, the first new profile was embedded and then refused at the
+            # bundle, "no profile 'uk_immigration@1.0'" (2026-12-26).
+            default_registry.cache_clear()
             started = time.time()
             token = YIELD_WHEN.set((lambda: bool(self.ready())) if side else None)
             try:

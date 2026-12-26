@@ -543,7 +543,10 @@ class XmlDialect(_Base):
         for name in (*self.reserved.never, self.document.dated_unit):
             if name is not None and name not in units:
                 raise ValueError(f"{self.ref}: names unknown unit {name!r}")
-        if self.document.top and self.document.top.rpartition("/")[2] not in self.units.tags:
+        # `div[@class="govspeak"]` opens a unit through `by_attr`: a page is full of divs.
+        top = re.sub(r"\[.*?\]", "", self.document.top or "").rpartition("/")[2]
+        by_attr = self.units.by_attr
+        if top and not (top in self.units.tags or (by_attr and re.search(by_attr.tag, top))):
             raise ValueError(f"{self.ref}: document.top {self.document.top} is not a unit tag")
         if stray := set(self.items) - set(self.containers):
             raise ValueError(f"{self.ref}: item lists must be containers: {sorted(stray)}")

@@ -1,0 +1,51 @@
+id: uk_tax_treaties
+title: The United Kingdom's double taxation treaties in force (GOV.UK)
+description: >
+  The treaties by which the United Kingdom and another country share the taxing of a person or
+  company tied to both (docs/sources/SOURCE_UK_TAX_TREATIES.md), as HM Revenue and Customs
+  publishes them on GOV.UK: every text it gives as a web page and titles "in force". Fetched
+  by `ravel sources fetch uk_tax_treaties`; sources are read-only and not in git.
+
+sources:
+  root: sources/UK_TAX_TREATIES
+  include: ["**/*.html"]
+  snapshot: current.txt
+
+fetch:
+  kind: listing
+  # The collection links a page per country, which links its texts.
+  listing: https://www.gov.uk/government/collections/tax-treaties
+  follow: ['href="(?P<url>/government/publications/[^"/]*(?:tax|treat|agreement|convention)[^"/]*)"']
+  # ! By the text's title, ✗ its address: Andorra's convention is in force under an address
+  # that ends `not-in-force`. The PDF texts are left out (113, 2026-12-26).
+  links: 'href="(?P<url>/government/publications/[^"/]+/[^"#?]+)"[^>]*>(?:(?!not (?:yet )?in force)[^<])*\bin force\s*(?:</span>\s*)?</a>'
+  files: https://www.gov.uk/
+  # The day of the snapshot: the index's pages are kept under it, so a rerun resumes.
+  edition: "20261226"
+  suffix: .html
+  # GOV.UK allows 10 requests a second: half of it.
+  delay_s: 0.5
+  concurrency: 3
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://www.gov.uk/
+  url_map: url_map.jsonl
+  note: >
+    HM Revenue and Customs, tax treaties, GOV.UK. Contains public sector information licensed
+    under the Open Government Licence v3.0. A "synthesised text" is HMRC's own reading aid,
+    joining a treaty with the Multilateral Instrument that changed it; the signed texts are the
+    law.
+
+extract:
+  profile: uk_tax_treaties@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

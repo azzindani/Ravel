@@ -1,0 +1,58 @@
+id: uk_immigration
+title: The United Kingdom's Immigration Rules (GOV.UK)
+description: >
+  Every part and appendix of the Immigration Rules the Home Office publishes on GOV.UK
+  (docs/sources/SOURCE_UK_IMMIGRATION.md): who may enter, work, study, join family and settle.
+  Listed by GOV.UK's search API, each part fetched from the content API as JSON and cited at
+  its page. Fetched by `ravel sources fetch uk_immigration`; sources are read-only and not in
+  git.
+
+sources:
+  root: sources/UK_IMMIGRATION
+  include: ["**/*.json"]
+  snapshot: current.txt
+
+fetch:
+  kind: json_api
+  listing: https://www.gov.uk/api/search.json?filter_format=manual_section&filter_manual=/guidance/immigration-rules&fields=link&order=public_timestamp
+  files: https://www.gov.uk/
+  # The day of the snapshot: the listing's pages are kept under it, so a rerun resumes.
+  edition: "20261226"
+  items: results
+  id_field: link
+  id_pattern: '^/guidance/immigration-rules/(?P<id>[^/]+)$'
+  # A table of links to the other parts.
+  item_skip: '/immigration-rules-index$'
+  limit_param: count
+  offset_param: start
+  page_size: 1000
+  item_url: "https://www.gov.uk/api/content/guidance/immigration-rules/{id}"
+  item_page: "https://www.gov.uk/guidance/immigration-rules/{id}"
+  item_path: "20261226/{id}.json"
+  accept: application/json
+  # GOV.UK allows 10 requests a second: half of it.
+  delay_s: 0.5
+  concurrency: 3
+  timeout_s: 60
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://www.gov.uk/
+  url_map: url_map.jsonl
+  note: >
+    Home Office, Immigration Rules, GOV.UK content API. Contains public sector information
+    licensed under the Open Government Licence v3.0. The Rules are laid before Parliament under
+    the Immigration Act 1971; the text is the one in force on the day of the snapshot.
+
+extract:
+  profile: uk_immigration@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

@@ -1,0 +1,105 @@
+"""Rules and treaties on GOV.UK: the Immigration Rules (content API JSON, `govuk_rules`) and the
+tax treaties (web pages, `govuk_page`): `docs/sources/SOURCE_UK_IMMIGRATION.md`,
+`docs/sources/SOURCE_UK_TAX_TREATIES.md`."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from chunk import Builder, ChunkConfig, get
+from extract.structure import Structurer
+from extract.xml import XmlExtractor
+from sources.fetch import Fetcher
+from spec import default_registry
+from spec.corpus import CorpusSpec
+
+
+def _chunks(path: Path, ref: str) -> tuple[Any, list[Any]]:
+    profile = default_registry().get(ref)
+    raw = XmlExtractor().extract(path, title="x", url="u", profile=profile)
+    doc = Structurer(profile).apply(raw)
+    e = get("markup")
+    config = ChunkConfig(
+        max_tokens=1024, min_tokens=0, params=profile.spec.pipeline.chunk.params
+    )
+    b = Builder(doc=doc, chunker=e.id, version=e.version, config=config, profile=profile)
+    return raw, list(e.fn(doc, b))
+
+
+def test_a_part_of_the_immigration_rules_is_cited_by_its_heading(tmp_path: Path) -> None:
+    body = (
+        '<h2 id="a">Family life with a partner</h2><h3>Financial requirements</h3>'
+        '<div class="legislative-list-wrapper"><ol><li>E-ECP.3.1. The applicant must provide'
+        "<ol><li>(a) a gross annual income</li></ol></li></ol></div>"
+    )
+    path = tmp_path / "fm.json"
+    path.write_text(
+        json.dumps(
+            {
+                "title": " Immigration Rules Appendix FM: family members",
+                "public_updated_at": "2026-12-10T15:00:12+00:00",
+                "details": {
+                    "body": body,
+                    "manual": {"base_path": "/guidance/immigration-rules"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    raw, chunks = _chunks(path, "uk_immigration@1.0")
+    assert not raw.extraction.warnings
+    got = [c for c in chunks if "gross annual income" in c.body]
+    assert got[0].identifier == (
+        "Immigration Rules Appendix FM: family members, Financial requirements"
+    )
+    assert "Family life with a partner" in got[0].heading_path
+
+
+def test_a_treaty_page_is_read_without_the_site_around_it(tmp_path: Path) -> None:
+    path = tmp_path / "t.html"
+    path.write_text(
+        "<!DOCTYPE html><html><head><title>x - GOV.UK</title></head><body><nav>Menu</nav><main>"
+        "<h1>2008 UK-Netherlands Double Taxation Convention — in force</h1>"
+        "<div class='govspeak'>"
+        "<h2>Article 10 — Dividends</h2><p>Dividends paid by a company.</p>"
+        "<h2>Protocol</h2><p>Agreed as follows.</p></div></main><p>Is this page useful?</p>"
+        "</body></html>",
+        encoding="utf-8",
+    )
+    _, chunks = _chunks(path, "uk_tax_treaties@1.0")
+    treaty = "2008 UK-Netherlands Double Taxation Convention — in force"
+    assert [c.identifier for c in chunks] == [f"{treaty}, Article 10", f"{treaty}, Protocol"]
+    assert not any("useful" in c.body or "Menu" in c.body for c in chunks)
+
+
+def test_only_texts_titled_in_force_are_listed() -> None:
+    links = CorpusSpec.load(Path("corpora/uk_tax_treaties.yaml")).fetch.links
+    a = '<a class="x" href="/government/publications/{0}">{1}</a>'
+    page = "".join(
+        a.format(*x)
+        for x in [
+            ("andorra-tax-treaties/convention-not-in-force", "Andorra Convention — in force"),
+            ("brazil-tax-treaties/convention", "Brazil Convention — not in force"),
+            ("germany-tax-treaties/bank-levy", "Bank Levy Agreement — terminated"),
+        ]
+    )
+    assert re.findall(links or "", page) == [
+        "/government/publications/andorra-tax-treaties/convention-not-in-force"
+    ]
+
+
+def test_an_address_with_a_query_is_saved_under_a_safe_name(tmp_path: Path) -> None:
+    corpus = CorpusSpec.load(Path("corpora/hcch.yaml"))
+    corpus.sources.root = str(tmp_path)
+    page = b'<a href="/en/instruments/conventions/full-text/?cid=24">Full text</a>'
+    fetcher = Fetcher(corpus, opener=lambda *_a, **_k: io.BytesIO(page), sleep=lambda _: None)
+    fetcher.run()
+    saved = "20261226/en/instruments/conventions/full-text/_cid=24.html"
+    assert (tmp_path / saved).is_file()
+    cited = json.loads((tmp_path / "url_map.jsonl").read_text(encoding="utf-8"))
+    assert cited["path"] == saved
+    assert cited["url"] == "https://www.hcch.net/en/instruments/conventions/full-text/?cid=24"

@@ -1,0 +1,64 @@
+id: hcch
+version: "1.0"
+title: The Hague Conventions (HCCH)
+description: >
+  Conventions read by the `xml` extractor in the `hcch_page` dialect and chunked by `markup`
+  (docs/sources/SOURCE_HCCH.md). Each article is a chunk, cited by its convention.
+
+match:
+  mime: [text/html, application/xhtml+xml, text/plain]
+  content: ['HCCH', 'maincontent', 'conventions.text']
+  min_hits: 2
+
+extract:
+  xml:
+    dialects: [hcch_page@1.0]
+
+structure:
+  # ! The `xml` extractor gives each unit's heading the level declared here.
+  from_markup: true
+  units:
+    - {name: document, level: 1, pattern: '^.'}
+    - {name: chapter, level: 2, pattern: '^.', role: chapter}
+    - {name: article, level: 3, pattern: '^.', role: article}
+
+identity:
+  markup:
+    scope: document
+    facts:
+      regulation_type: "Hague Convention"
+      regulation_number: "{document.number}"
+      about: "{document.name}"
+      enacting_body: "Hague Conference on Private International Law"
+    identifier:
+      article: "{document.name}, Article {article.number}"
+      chapter: "{document.name}, {chapter.name}"
+      document: "{document.name}"
+
+pipeline:
+  chunk:
+    chunker: markup
+    # One chunk per article; a longer one splits into `part n of m`. The budget is
+    # the standard's, in the embedder's own tokens (docs/pipeline/STANDARD.md §2); a profile
+    # states it and never another.
+    max_tokens: 4096
+    min_tokens: 8
+  derive:
+    embed_text:
+      separator: "\n"
+      context:
+        - "Citation: {identifier}"
+        - "Location: {heading_path}"
+  expected:
+    coverage:
+      identifier: 0.99
+      regulation_number: 0.99
+      heading_path: 0.99
+    max_row_tokens: 8192
+    oversize_share: 0.001
+
+signals:
+  lists:
+    # `Article 10 of this Convention`, `Articles 10 and 11`.
+    article_references:
+      - {pattern: '\bArticles?\s+(?P<n>\d+[A-Z]?)\b', format: 'Article {n}'}

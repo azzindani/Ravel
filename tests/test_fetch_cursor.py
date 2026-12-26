@@ -189,3 +189,12 @@ def test_a_refusal_is_waited_out_as_long_as_it_asks(
     fetcher = Fetcher(_corpus(tmp_path / "src", delay_s=1.0), opener=opener, sleep=slept.append)
     assert fetcher.get_json(f"{API}/list") == {}
     assert slept == [waited]
+
+
+def test_an_id_may_begin_with_a_dash_but_never_climbs() -> None:
+    # GOV.UK serves `/guidance/immigration-rules/-immigration-rules-appendix-ecaa-settlement`.
+    from sources.fetch import _SAFE_ID
+
+    assert _SAFE_ID.fullmatch("-immigration-rules-appendix")
+    for bad in ("-", "--x", "..", "-../x", ".x", "_x"):
+        assert not _SAFE_ID.fullmatch(bad)

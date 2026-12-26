@@ -1,0 +1,48 @@
+id: hcch
+title: The Hague Conventions on private international law (HCCH)
+description: >
+  The conventions, protocols and principles of the Hague Conference on Private International
+  Law in full (docs/sources/SOURCE_HCCH.md): child abduction and protection, adoption, divorce,
+  maintenance, wills, service and evidence abroad, apostille, judgments. Fetched by
+  `ravel sources fetch hcch`; sources are read-only and not in git.
+
+sources:
+  root: sources/HCCH
+  include: ["**/*.html"]
+  snapshot: current.txt
+
+fetch:
+  kind: listing
+  listing: https://www.hcch.net/en/instruments/conventions
+  # The index links the full text of the older ones; those in wide use (child abduction,
+  # adoption, apostille) have a section of their own, which links it.
+  follow: ['href="(?P<url>/en/instruments/conventions/specialised-sections/[a-z-]+)"']
+  links: 'href="(?P<url>/en/instruments/conventions/full-text/\?cid=\d+)"'
+  files: https://www.hcch.net/
+  edition: "20261226"
+  suffix: .html
+  # robots.txt: `Crawl-delay: 10`.
+  delay_s: 10.0
+  concurrency: 1
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://www.hcch.net/
+  url_map: url_map.jsonl
+  note: >
+    Hague Conference on Private International Law (HCCH), www.hcch.net. Reproduction is
+    authorised, except for commercial purposes, with the source acknowledged. The depositary's
+    signed texts are the authentic ones.
+
+extract:
+  profile: hcch@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0
