@@ -17,7 +17,9 @@ fetch:
   listing: https://www.wto.org/english/docs_e/legal_e/legal_e.htm
   # The amended TRIPS is one page a part: its contents page links the annex, and the
   # annex the parts but the preamble, which part I links.
-  follow: ['href="(?P<url>(?:/english/docs_e/legal_e/)?31bis_trips_(?:01|annex|03)_e\.htm)"']
+  # ! Part II is four pages, each linking only the next (04, 04b, 04c, 04d): read from the annex
+  # alone, Articles 22 to 40 (wine names, patents, trade secrets) were not fetched.
+  follow: ['href="(?P<url>(?:/english/docs_e/legal_e/)?31bis_trips_(?:01|annex|03|04|04b|04c)_e\.htm)"']
   # ! ✗ Taken: texts no longer in force or replaced (textiles, bovine meat, dairy, the TRIPS,
   # procurement agreement and review mechanism before their amendment), and pages that only
   # list others.
@@ -39,7 +41,7 @@ provenance:
     authentic ones.
 
 extract:
-  profile: wto@1.0
+  profile: wto@1.1
   extractors: [xml]
   failure_tolerance: 0.0
 

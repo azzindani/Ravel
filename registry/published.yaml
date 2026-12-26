@@ -227,3 +227,9 @@ published:
     files:
       registry/dialects/bis_framework@1.0.yaml: 08437336d8a65abe10c05b5d2250c70401ed23432ee44027e2157d3b9db6a63e
       registry/profiles/basel@1.0.yaml: 866ad52ebe5fd16f4233dc2e4a3701e87fdef3c20b890a95e3c2221330f044ef
+  # Corrected 2026-12-27 (data commit 5ae88ba): wto, with TRIPS Articles 22 to 40.
+  - dataset: Azzindani/WTO_AGREEMENTS_2612
+    commit: 5ae88ba
+    files:
+      registry/dialects/wto_legal@1.1.yaml: 65737e37bb202c22c55182a3f7b283382292959ac823413dc6bfdfe45fb6fe93
+      registry/profiles/wto@1.1.yaml: 870bb9661cc185114e6cb0ca4a63f5f9a612c415f7c00ac35519c31c74d557ab

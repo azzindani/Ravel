@@ -46,3 +46,31 @@ def test_replaced_agreements_are_not_fetched() -> None:
     )
     found = [m["url"].rsplit("/", 1)[-1] for m in re.finditer(links, page)]
     assert found == ["sg_e.htm", "gpa_e.htm"]
+
+
+def test_every_page_of_the_amended_trips_is_followed_to() -> None:
+    # Part II is four pages, each linking only the next. Articles 22 to 40 were once lost.
+    follow = CorpusSpec.load(Path("corpora/wto.yaml")).fetch.follow
+    for page in ("01", "annex", "03", "04", "04b", "04c"):
+        link = f'<a href="31bis_trips_{page}_e.htm">'
+        assert any(re.search(pattern, link) for pattern in follow), page
+
+
+def test_every_page_of_trips_is_cited_alike(tmp_path: Path) -> None:
+    for name, kicker in (
+        ("a", "AMENDED TRIPS AGREEMENT"),
+        ("b", "URUGUAY ROUND AGREEMENT: TRIPS"),
+    ):
+        page = PAGE.replace("THE WTO AGREEMENTS: X", kicker)
+        (tmp_path / f"{name}_e.htm.html").write_text(page, encoding="utf-8")
+    cited = [
+        f'{{"path": "{n}_e.htm.html", "url": "https://www.wto.org/{n}_e.htm"}}'
+        for n in ("a", "b")
+    ]
+    (tmp_path / "url_map.jsonl").write_text("\n".join(cited), encoding="utf-8")
+    corpus = CorpusSpec.load(Path("corpora/wto.yaml"))
+    here = corpus.sources.model_copy(update={"root": tmp_path})
+    corpus = corpus.model_copy(update={"sources": here})
+    for page in ("a_e.htm.html", "b_e.htm.html"):
+        found = [c.identifier for c in trial(corpus, [page], show=99).first]
+        assert "TRIPS, Article 2" in found, page

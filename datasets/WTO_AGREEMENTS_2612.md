@@ -36,7 +36,7 @@ The rules of world trade: goods, services, patents and copyright, food safety, t
 | **jurisdiction** | International |
 | **language** | English |
 | **as of** | 2026-12-26 |
-| **size** | 551 passages from 40 pages: the agreements, understandings and annexes in force |
+| **size** | 579 passages from 43 pages: the agreements, understandings and annexes in force |
 | **one row is** | one article or annex, or one part of a long one, with its citation, a link to its page and its embedding. A passage is one chunk |
 | **embeddings** | Qwen3-Embedding-0.6B, 1,024 dimensions, float16 (see Embeddings) |
 | **official text?** | No: a copy of the published pages |
@@ -55,7 +55,8 @@ The rules of world trade: goods, services, patents and copyright, food safety, t
 
 **Good to know**
 
-- TRIPS is given as amended and cited as `AMENDED TRIPS, Article 31`.
+- TRIPS is given as amended and cited as `TRIPS, Article 31`. ! Article 31bis is not in it, only the annex on it: the site gives the article in its Word and PDF files alone.
+- **Corrected 2026-12-27**: the first version (551 passages, 2026-12-26) lacked TRIPS Articles 22 to 40 and called it `AMENDED TRIPS`. If you took that one, take this one.
 - The originals kept by the WTO Secretariat in Geneva are the authentic ones.
 - It is a snapshot and not legal advice.
 
@@ -66,8 +67,8 @@ The rules of world trade: goods, services, patents and copyright, food safety, t
 | `identifier` | `Agreement on Safeguards, Article 6` | agreement and article (100%) |
 | `regulation_type` | `WTO agreement` |  |
 | `about`, `regulation_number` | `General Agreement on Tariffs and Trade (GATT 1947 )` | the agreement (100%) |
-| `chapter` | `PART III` | (59.7%) |
-| `article`, `locator_section` | `Article XXVIII bis` | (74.0%, 100%) |
+| `chapter` | `PART III` | (60.6%) |
+| `article`, `locator_section` | `Article XXVIII bis` | (73.7%, 100%) |
 | `enacting_body` | `World Trade Organization` |  |
 | `heading_path` | | where the passage stands, joined by ` › ` (100%) |
 | `body` | | the text, verbatim |
@@ -77,14 +78,14 @@ The rules of world trade: goods, services, patents and copyright, food safety, t
 | `source_sha256` | | SHA-256 of the source file |
 | `attrs` | `{"unit": "article"}` | JSON: the kind of unit |
 | `id`, `doc_id`, `seq`, `block_ids`, `token_count` | | deterministic passage id, source hash, order and blocks within the document, token count (Qwen3's tokenizer) |
-| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `wto@1.0` | how it was built |
+| `chunker`, `chunker_version`, `config_hash`, `profile` | `markup`, `1.2`, ..., `wto@1.1` | how it was built |
 | `year`, `effective_date`, `locator_page` | | empty: not read from this source |
 
 ### Signals
 
 | column | type | example | share of passages |
 |---|---|---|---|
-| `article_references` | list | `["Article XIV"]`: articles a passage names | 59.2% |
+| `article_references` | list | `["Article XIV"]`: articles a passage names | 59.6% |
 
 ## Embeddings
 
@@ -114,9 +115,9 @@ can hold them all.
 
 | | |
 |---|---|
-| build | chunks `e5bfcf83870a`; chunker `markup 1.2`, profile `wto@1.0`, dialect `wto_legal@1.0` |
-| size | 551 passages, 236,250 tokens (Qwen3) |
-| passage length (Qwen3 tokens) | median 263 · p90 1,044 · p99 2,330 · max 4,073 |
+| build | chunks `0adf6c69d544`; chunker `markup 1.2`, profile `wto@1.1`, dialect `wto_legal@1.1` |
+| size | 579 passages, 241,284 tokens (Qwen3) |
+| passage length (Qwen3 tokens) | median 253 · p90 1,022 · p99 2,317 · max 4,073 |
 | files | `data/train-*.parquet` |
 
 `sources/` lists every file used (URL, bytes, SHA-256). The files themselves are in
@@ -128,13 +129,13 @@ Built with [Ravel](https://github.com/azzindani/Ravel):
 
 ```
 ravel sources fetch wto
-ravel build wto --no-fetch -w work/std --queue   # extract · chunk (markup, wto@1.0) · signals · sparse
+ravel build wto --no-fetch -w work/std --queue   # extract · chunk (markup, wto@1.1) · signals · sparse
 ravel queue run -w work/std        # embed (vLLM) · bundle
 ravel publish wto -w work/std --repo Azzindani/WTO_AGREEMENTS_2612   # this dataset
 ```
 
-There is no code specific to this source: element names are in `registry/dialects/wto_legal@1.0.yaml`, citation
-forms and signal patterns in `registry/profiles/wto@1.0.yaml`.
+There is no code specific to this source: element names are in `registry/dialects/wto_legal@1.1.yaml`, citation
+forms and signal patterns in `registry/profiles/wto@1.1.yaml`.
 
 Source: World Trade Organization, www.wto.org, fetched on 2026-12-26. © World Trade Organization.
 

@@ -40,7 +40,7 @@ reads it back; the data is not re-exported.
 | `SE_PARLIAMENT_2612` | `se_riksdagen` | published, text only, no embeddings (2026-12-10, data commit 4c388de) |
 | `AT_CASELAW_2612` | `at_judikatur` | published, text only, no embeddings (2026-12-26, data commit a8505bb) |
 | `US_TAX_2612` | `us_irm` | published, with embeddings (2026-12-26, data commit c729470) |
-| `WTO_AGREEMENTS_2612` | `wto` | published, with embeddings (2026-12-26, data commit fa57e08) |
+| `WTO_AGREEMENTS_2612` | `wto` | published, with embeddings (2026-12-27, data commit 5ae88ba: the first lacked TRIPS Articles 22 to 40) |
 | `UK_IMMIGRATION_2612` | `uk_immigration` | published, with embeddings (2026-12-26, data commit 5766759) |
 | `UK_TAX_TREATIES_2612` | `uk_tax_treaties` | published, with embeddings (2026-12-26, data commit 6646ff3) |
 | `HAGUE_CONVENTIONS_2612` | `hcch` | published, with embeddings (2026-12-26, data commit 11df991) |
