@@ -33,8 +33,6 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `se_sfs` | `SE_LAWS_2612` | 125,171 |
 | `fr_bofip` | `FR_TAX_2612` | 95,092 |
 | `uk_hmrc` | `UK_TAX_2612` | 70,802 |
-| `us_irm` | `US_TAX_2612` | 41,552 |
-| `wto` | `WTO_AGREEMENTS_2612` | 551 |
 | `us_code` | `US_CODE_2612` | 53,274 |
 | `eu_treaties` | `EU_TREATIES_2612` | 809 |
 | `us_constitution` | `US_CONSTITUTION_2612` | 102 |
@@ -49,6 +47,8 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 |---|---|---|
 | `se_riksdagen` | Sweden, Riksdag documents | published text only (`SE_PARLIAMENT_2612`); 1,536,952 chunks, embedding |
 | `at_judikatur` | Austria, case law | built (2,571,122 chunks); published text only (`AT_CASELAW_2612`), ✗ embedded: held out of the queue (2026-12-26). Its raw files: `RAW_AT_JUDIKATUR`. To embed it from the dataset: `ravel pull-dataset at_judikatur --from Azzindani/AT_CASELAW_2612 -w work/std`, `ravel sparse`, `ravel queue add` |
+| `us_irm` | United States, the Internal Revenue Manual | 41,552 chunks, published with embeddings (`US_TAX_2612`); ✗ loaded in Vera |
+| `wto` | the WTO agreements | 551 chunks, published with embeddings (`WTO_AGREEMENTS_2612`); ✗ loaded in Vera |
 | `de_rii` | Germany, federal case law | fetch stopped 2026-12-13, to be retried |
 
 The order of new sources and why: `SOURCES_NEXT.md`.
