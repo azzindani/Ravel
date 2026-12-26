@@ -31,7 +31,7 @@ had a third-party route now names the official one, even where that is a web cra
 | 12 | **Switzerland**, Fedlex | Classified Compilation (~17,000 acts), DE/FR/IT | SPARQL `fedlex.data.admin.ch/sparqlendpoint`; AKN only from 2022-05-30, opendata.swiss AKN set 1948-2018 | Akoma Ntoso XML, HTML, PDF | open data | candidate |
 | 13 | **Poland**, Sejm ELI API | Dziennik Ustaw, Monitor Polski | `api.sejm.gov.pl/eli/acts/{DU}/{year}` | metadata JSON, text HTML/PDF | public | candidate; text mostly PDF |
 | 14 | **Italy**, Normattiva | state legislation | Normattiva Open Data portal `dati.normattiva.it` (async API) | Akoma Ntoso XML | IODL 2.0 | candidate |
-| 15 | **Netherlands**, BWB | ~40,000 national regulations | SRU service + KOOP repository, per-regulation `toestand` XML | BWB XML | CC0 | candidate; bulk path to confirm |
+| 15 | **Netherlands**, BWB | ~40,000 national regulations | SRU service + KOOP repository, per-regulation `toestand` XML | BWB XML | CC0 | closed 2026-12-26: see "Closed" |
 | 16 | **South Korea**, law.go.kr | all statutes, article by article | Open API (OC key), data.go.kr | XML | free use | candidate; no dump, list + detail |
 | 17 | **EU**, Cellar SPARQL | EUR-Lex acts, all languages | `publications.europa.eu/webapi/rdf/sparql` lists item URLs, no EU Login reported | Formex XML, XHTML | free reuse | 29,396 English Formex packages, 290,367 chunks; published with embeddings as `Azzindani/EU_LAWS_2611` (`SOURCE_EU_LEX.md`) |
 | 18 | **Brazil**, LexML / Normas.leg.br | federal norms since the Empire | Senate open data, LexML sitemap | LexML XML | open | candidate; bulk text to confirm |
@@ -42,7 +42,7 @@ had a third-party route now names the official one, even where that is a web cra
 | 23 | **Estonia**, Riigi Teataja | gazette + consolidated acts, XML from 2010-11 | `riigiteataja.ee/avaandmed/` open-data directory; the Act requires API + bulk | XML | open data by law | candidate |
 | 24 | **Czechia**, e-Sbírka | consolidated acts, legally binding e-edition since 2024 | open data + public API (vendor-stated) | to confirm | | candidate; docs to find |
 | 25 | **Sweden**, Riksdagen SFS | consolidated statutes (SFS) + parliamentary documents | data.riksdagen.se API, per-document `sfs-YYYY-NNN`; dataset catalogue | XML, JSON | open data | `se_sfs`, 5,376 statutes in force, 125,171 chunks (2026-12-25), published as `Azzindani/SE_LAWS_2612` (`SOURCE_SE_SFS.md`) |
-| 26 | **Denmark**, Retsinformation (Civilstyrelsen) | acts, executive orders, circulars | REST API `api.retsinformation.dk`, 1 call per 10 s | JSON, XML | retsinformation.dk terms | candidate |
+| 26 | **Denmark**, Retsinformation (Civilstyrelsen) | acts, executive orders, circulars | REST API `api.retsinformation.dk`, 1 call per 10 s | JSON, XML | retsinformation.dk terms | **next, when more data is wanted**: see "Kept for later" |
 | 27 | **Ukraine**, Verkhovna Rada | legislation + draft laws, > 110 parliament data sets | data.rada.gov.ua | CSV, JSON, XML | open data | candidate |
 | 28 | **China**, NPC national law database | national laws and regulations | flk.npc.gov.cn, Word download per document | DOCX | | candidate; crawl only |
 | 29 | **Australia (NSW)** | in-force and repealed legislation | per-title XML, `/export/day` and `/export/week` | XML (ExchangeXml) | | candidate; run outside NSW business hours |
@@ -179,6 +179,15 @@ site's own terms say of redistributing the text, as we do on Hugging Face; ✗ l
 | S13 | **WIPO treaties** (G2) | CC BY 4.0 covers new content under WIPO's name; the licence of the treaty texts is not stated |
 | S16 | **Switzerland**, Fedlex (row 12) | `robots.txt` closes `/filestore/*`, where the texts are |
 | | **Canada**, the Constitution | the official site answers `403` |
+| C3 | **Germany**, federal court decisions (rechtsprechung-im-internet.de) | `robots.txt`: `Disallow: /` for all but the EU's `DG_JUSTICE_CRAWLER`. ! 1,673 of 85,384 were fetched before it was read; never published |
+| 15 | **Netherlands**, BWB | `zoekservice.overheid.nl` (the SRU index) closes everything, and `wetten.overheid.nl` shuts out AI crawlers |
+
+**Kept for later** (the user, 2026-12-26: no more data now). Allowed by the sites' `robots.txt`, ✗ fetched:
+
+| # | Source | What is there | Fetch | What it would cost |
+|---|---|---|---|---|
+| 26 | **Denmark**, Retsinformation: laws and regulations (Lovtidende A) | 62,375 documents since 1852 in the sitemap; of 60 sampled, 15 in force (`<Status>Valid`) | `retsinformation.dk/sitemap.xml?page=1..21`, then `<address>/xml`: LexDania XML, no limit stated | about 8 GB of XML, since only the file says whether it is in force; then about 15,000 texts, 190,000 chunks (18,100 characters a text in force). ! No licence found on the site: to clear before publishing |
+| 2 | **UK**, statutory instruments | 109,499 | the `uk_legislation` route, `Crawl-delay: 5` | about 6 days of fetching; Open Government Licence v3.0 |
 
 **Not to be taken** (the site refuses, or its rules say no; ✗ worked around):
 
@@ -206,7 +215,7 @@ needs its own profile (a judgment is not chunked like a statute).
 |---|---|---|---|---|---|---|
 | C1 | **US**, federal court opinions (GovInfo USCOURTS) | opinions of federal appellate, district and bankruptcy courts | GovInfo collection + API | PDF, XML metadata | public domain | to confirm coverage |
 | C2 | **France**, Judilibre (Cour de cassation) | ~534K Cassation rulings + appeal/first-instance courts | PISTE API (free key) | JSON | Licence Ouverte 2.0 | same language as fr_legi |
-| C3 | **Germany**, rechtsprechung-im-internet | 7 federal courts (BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG) | per-decision XML zip, XML from 2010 | XML | free reuse | portal to be replaced by the new federal system |
+| C3 | **Germany**, rechtsprechung-im-internet | 7 federal courts (BVerfG, BGH, BVerwG, BFH, BAG, BSG, BPatG) | per-decision XML zip, XML from 2010 | XML | free reuse | portal to be replaced by the new federal system; closed 2026-12-26, see "Closed" |
 | C4 | **EU**, CJEU via Cellar | judgments, orders, AG opinions | Cellar SPARQL + REST | XHTML, Formex | free reuse | no CURIA bulk |
 | C5 | **ECHR**, HUDOC (European Court of Human Rights) | judgments, decisions, communicated cases | hudoc.echr.coe.int search | HTML, PDF | | no official bulk |
 | C6 | **UK**, Find Case Law (TNA) | judgments + tribunal decisions | API + Atom feeds; bulk on request | LegalDocML XML | Open Justice Licence; computational use needs a licence | |
