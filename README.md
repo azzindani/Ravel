@@ -15,7 +15,7 @@ citations), then weave them into one searchable fabric.
 
 ## What it has built · 2026-12-26 · v0.1.0
 
-27 corpora of 15 jurisdictions, **11,001,501 chunks**, each published as `Azzindani/<NAME>`
+33 corpora of 15 jurisdictions and three international bodies, **11,056,615 chunks**, each published as `Azzindani/<NAME>`
 with embeddings and loaded in one Vera database:
 
 | | | | |
