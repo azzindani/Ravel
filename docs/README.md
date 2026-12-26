@@ -86,6 +86,7 @@ name alone (`PROFILES.md` §7) is unambiguous; this page says where it lives.
 | [`SOURCE_BASEL.md`](sources/SOURCE_BASEL.md) | `basel`: the Basel Framework for banks, web pages of the BIS | |
 | [`SOURCE_US_IRM.md`](sources/SOURCE_US_IRM.md) | `us_irm`: the Internal Revenue Manual, six parts, IRS XML | |
 | [`SOURCE_EDPB.md`](sources/SOURCE_EDPB.md) | `edpb`: the EU Data Protection Board's guidelines, PDF | |
+| [`SOURCE_WTO.md`](sources/SOURCE_WTO.md) | `wto`: the WTO agreements in force, web pages | |
 | [`SOURCE_HK_ELEGISLATION.md`](sources/SOURCE_HK_ELEGISLATION.md) | `hk_elegislation`: Hong Kong's legislation in force, in English, e-Legislation HKLM XML in four ZIPs | `HK_LAWS_2612` |
 | [`SOURCE_UK_LEGISLATION.md`](sources/SOURCE_UK_LEGISLATION.md) | `uk_legislation`: UK Public General Acts, revised, legislation.gov.uk API at `Crawl-delay: 5` | `UK_LAWS_2612` |
 | [`SOURCE_ID_REG_MARKDOWN.md`](sources/SOURCE_ID_REG_MARKDOWN.md) | `id_reg_markdown`: Indonesian regulations, Markdown | `ID_REG_RAG_2611` |

@@ -1,0 +1,75 @@
+id: wto_legal
+version: "1.0"
+title: The full text of a WTO agreement (web page of wto.org)
+description: >
+  One page per agreement (docs/sources/SOURCE_WTO.md): its name in `<h1>` above the text, then
+  `<h1>` parts and `<h2>` articles; the amended TRIPS has one page a part, whose `<h1>` is the
+  part. Read by the `xml` extractor; an element not named here is still read for its text and
+  named in `extraction.warnings`.
+
+document:
+  detect: {root: '^html$'}
+  top: './/div[@id="mainContainer"]'
+  # The path to the page, its own contents list, the download box and the site's logo.
+  drop:
+    - './/*/div[@id="breadcrumbsDiv"]'
+    - './/*/div[@class="leftCol"]'
+    - './/*/div[@class="rightCol"]'
+    - './/*/div[@class="introImgDiv"]'
+
+units:
+  by_attr:
+    tag: '^div$'
+    attr: id
+    values: {mainContainer: document}
+  flat:
+    tag: '^h[1-4]$'
+    path: '.'
+    match: regex
+    values:
+      '(?si)\s*article\s+(?:\d+|[ivxl]+)\b.*': article
+      '(?si)\s*(?:part|section|annex|appendix|attachment|preamble|schedule|ad\s+article)\b.*': chapter
+  attrs:
+    document:
+      agreement:
+        - '/.//p[@class="kickertext"]~^\s*(?P<value>AMENDED TRIPS) AGREEMENT'
+        - '/.//div[@class="introTextDiv"]/h1'
+
+headings:
+  document: {path: ['.//div[@class="introTextDiv"]/h1']}
+  default: {path: ['.']}
+
+labels:
+  article:
+    pattern: '^(?P<marker>(?i:article)\s+(?:\d+|[IVXL]+)(?:\s*(?:bis|ter)\b)?)[\s*:.–—-]*(?P<name>.*)$'
+    number: '^\S+\s+(?P<number>.+)$'
+  default:
+    pattern: '^(?P<marker>)(?P<name>.*)$'
+
+skip: [script, style, head, hr, noscript, button, form, input]
+graphics: [img, svg]
+# ! GATT and GATS lay their paragraphs out in tables (`1.` · `(a)` · the text): a row is a
+# paragraph, ✗ a table's row, or the paragraphs of an article leave their order.
+leaves: [p, h1, h2, h3, h4, h5, h6, tr]
+containers:
+  table: ""
+  tbody: ""
+  thead: ""
+  div: ""
+  section: ""
+  article: ""
+  blockquote: ""
+  ul: ""
+  ol: ""
+  li: ""
+  dl: ""
+  dt: ""
+  dd: ""
+  pre: ""
+  address: ""
+inline: [a, b, i, u, s, em, strong, span, sup, sub, br, abbr, small, font, cite, q, code, ins, del]
+
+text:
+  superscript: [sup]
+  breaks: [br]
+  mixed: true

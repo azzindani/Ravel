@@ -1,0 +1,52 @@
+id: wto
+title: The WTO agreements in force
+description: >
+  The legal texts of the World Trade Organization in force, from its website
+  (docs/sources/SOURCE_WTO.md): the Marrakesh Agreement, GATT, the agreements on agriculture,
+  sanitary measures, technical barriers, anti-dumping, subsidies, safeguards, customs, GATS,
+  TRIPS as amended, dispute settlement, trade facilitation, procurement. Fetched by
+  `ravel sources fetch wto`; sources are read-only and not in git.
+
+sources:
+  root: sources/WTO
+  include: ["**/*.html"]
+  snapshot: current.txt
+
+fetch:
+  kind: listing
+  listing: https://www.wto.org/english/docs_e/legal_e/legal_e.htm
+  # The amended TRIPS is one page a part: its contents page links the annex, and the
+  # annex the parts but the preamble, which part I links.
+  follow: ['href="(?P<url>(?:/english/docs_e/legal_e/)?31bis_trips_(?:01|annex|03)_e\.htm)"']
+  # ! ✗ Taken: texts no longer in force or replaced (textiles, bovine meat, dairy, the TRIPS,
+  # procurement agreement and review mechanism before their amendment), and pages that only
+  # list others.
+  links: >-
+    href="(?P<url>(?:/english/docs_e/legal_e/)?(?!legal_e|05-anx1a|16-tex|27-trips|31bis_trips_01|trips_e|gpr-94|ibma|ida-94|tprm_e|schedlegal|prewto|othuruguay|depositary|marrakesh_decl|abbrev|ursum|tripsenote)[\w-]+_e\.htm)(?:#[^"]*)?"
+  files: https://www.wto.org/english/docs_e/legal_e/
+  edition: "20261226"
+  suffix: .html
+  delay_s: 2.0
+  concurrency: 1
+  user_agent: ravel-fetch/1.0
+
+provenance:
+  base_url: https://www.wto.org/english/docs_e/legal_e/
+  url_map: url_map.jsonl
+  note: >
+    World Trade Organization, www.wto.org. "Unrestricted official WTO documents and legal texts
+    are free for public use." The originals kept by the WTO Secretariat in Geneva are the
+    authentic ones.
+
+extract:
+  profile: wto@1.0
+  extractors: [xml]
+  failure_tolerance: 0.0
+
+chunk:
+  chunker: markup
+
+embed:
+  # The one vector space every regulation corpus shares, declared once
+  # (registry/embedders/): one Vera build and one index serve them all.
+  use: qwen3-embedding-0.6b@1.0

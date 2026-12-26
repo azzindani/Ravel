@@ -4,7 +4,8 @@
 say). Without `--vectors` it carries no embedding; with it, each row also carries the dense
 vector `ravel embed` wrote for that chunk (`embedding`, float16 x dim, as stored):
 
-    DIR/data/train-0000N-of-0000M.parquet   every chunk column, then every signal column
+    DIR/data/train-0000N-of-0000M.parquet   every chunk column, then every signal column;
+                                            small neighbouring chunk shards in one file
     DIR/sources/manifest.jsonl              one line per source: path, url, bytes, sha256
     DIR/sources/<snapshot>                  the snapshot list, when the corpus declares one
 
@@ -37,6 +38,26 @@ from runtime.shards import newest_generation
 # showed nothing; FR (343 MB) and DE (275 MB) were at the edge. Sized by bytes, ✗ rows: a
 # row's size runs from a short German paragraph to a Japanese article with its vector.
 ROW_GROUP_BYTES = 64 * 1024 * 1024
+
+
+# ! A chunk shard is what one extraction worker wrote, and a corpus of short documents has
+# thousands: at_judikatur's 4,686 average 1.2 MB, one request each to download. Neighbours are
+# written as one file up to this size, in the same order. A shard already larger stays alone.
+FILE_BYTES = 256 * 1024 * 1024
+
+
+def grouped(shards: list[Path], target: int = FILE_BYTES) -> list[list[Path]]:
+    """Neighbouring shards, in order, each group at most `target` bytes on disk."""
+    groups: list[list[Path]] = []
+    size = 0
+    for shard in shards:
+        bytes_ = shard.stat().st_size
+        if not groups or size + bytes_ > target:
+            groups.append([])
+            size = 0
+        groups[-1].append(shard)
+        size += bytes_
+    return groups
 
 
 def row_group_rows(table: pa.Table, target: int = ROW_GROUP_BYTES) -> int:
@@ -74,6 +95,7 @@ def export_dataset(
     with_signals: bool = True,
     vector_dir: Path | None = None,
     chunk_dir: Path | None = None,
+    file_bytes: int = FILE_BYTES,
 ) -> ExportReport:
     """Write the dataset. `source_root` makes manifest paths relative, as the corpus states
     them; `snapshot` is copied beside the manifest.
@@ -86,7 +108,7 @@ def export_dataset(
         chunk_dir = newest_generation(workspace / "chunks" / corpus_id / variant)
     if chunk_dir is None:
         raise ExportError(f"no chunks for {corpus_id}/{variant} in {workspace}")
-    shards = sorted(chunk_dir.glob("part-*.parquet"))
+    groups = grouped(sorted(chunk_dir.glob("part-*.parquet")), file_bytes)
 
     signals: pa.Table | None = None
     report = ExportReport()
@@ -117,8 +139,9 @@ def export_dataset(
     for old in data.glob(f"{split}-*.parquet"):
         old.unlink()
     offset = 0
-    for index, shard in enumerate(shards):
-        table = pq.read_table(shard)
+    for index, group in enumerate(groups):
+        shard = group[0]
+        table = pa.concat_tables(pq.read_table(part) for part in group)
         if signals is not None:
             part = signals.slice(offset, table.num_rows)
             if part.num_rows != table.num_rows or not part["chunk_id"].equals(table["id"]):
@@ -140,7 +163,7 @@ def export_dataset(
             rows = pa.array([vectors[cid] for cid in ids], type=pa.int64())
             table = table.append_column("embedding", embedding.take(rows))
         offset += table.num_rows
-        name = f"{split}-{index:05d}-of-{len(shards):05d}.parquet"
+        name = f"{split}-{index:05d}-of-{len(groups):05d}.parquet"
         # ! A page index too, so a reader can seek inside a row group (the viewer's advice).
         pq.write_table(
             table,

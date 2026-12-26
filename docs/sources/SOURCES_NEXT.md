@@ -165,21 +165,20 @@ site's own terms say of redistributing the text, as we do on Hugging Face; ✗ l
 | S5 | **US**, Internal Revenue Manual (row 68) | 1,185 zips, one a section; parts 4, 5, 8, 20, 21 and 25 deal with taxpayers | `irs.gov/pub/irm`, XML | US government work | `us_irm`, those six parts, 41,552 chunks (`SOURCE_US_IRM.md`) |
 | S6 | **EU Data Protection Board**, guidelines | 66 guidelines and recommendations, 53 taken; drafts left out | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | `edpb` (`SOURCE_EDPB.md`) |
 | S7 | **Basel Framework** (BIS) | 124 chapters | HTML | redistribution allowed, ✗ commercial | `basel`, 4,745 chunks (`SOURCE_BASEL.md`) |
+| S14 | **WTO agreements** | 40 pages: the agreements in force | HTML | "legal texts are free for public use" | `wto`, 551 chunks (`SOURCE_WTO.md`) |
 | S8 | **European Convention on Human Rights** (the Court) | 34 pages, 76,000 characters | one PDF | reproduction allowed free of charge with the source named | ✗ taken: `uk_legislation` holds its rights articles, Schedule 1 of the Human Rights Act 1998 |
 
-**Can be read, terms to clear before publishing:**
+**Closed 2026-12-26** (the user: close what needs permission). Reopened only if its reason goes:
 
-| # | Source | What is there | Access, format | What stands in the way |
-|---|---|---|---|---|
-| S1 | **ILO**, Conventions and Recommendations | the compilation of 2015, 1,047 pages, 3.4M characters; NORMLEX counts 191 Conventions, 6 Protocols, 208 Recommendations | one PDF on `www.ilo.org`; NORMLEX answers `403` | CC BY 4.0 only for publications since 2023-05-03: this one needs the ILO's written permission to reproduce (a form on `ilo.org/rights-and-permissions`, answered in 10 working days) |
-| S9 | **Ireland**, Acts as enacted (row 33) | 5 Acts sampled, 2,500 to 2.8M characters; all since 1922 | XML per Act, `Crawl-delay: 5` | the site states a disclaimer and no licence; the CC BY 4.0 of row 33 ✗ confirmed. ! As enacted, ✗ as amended |
-| S10 | **UN Treaty Collection** (G3) | 419 multilateral treaties in 29 chapters (38 on human rights); Geneva Conventions and older texts in the UNTS volumes | PDF, `Crawl-delay: 2` | the UN's site terms allow copying for personal, non-commercial use |
-| S11 | **UN Charter** · **Law of the Sea** | 60,000 · 535,000 characters | HTML · PDF, `Crawl-delay: 10` | the same terms |
-| S12 | **UNCITRAL** | 47 conventions, model laws and guides: sales, arbitration, e-commerce, insolvency | PDF | terms page not found |
-| S13 | **WIPO treaties** (G2) | 26 treaties: Berne, Paris, Madrid and others | HTML on WIPO Lex | mostly Creative Commons; the licence of each text to confirm |
-| S14 | **WTO agreements** | 52 pages, 1.5M characters: GATT, TRIPS, GATS, dispute settlement | HTML | reuse terms not found |
-| S15 | **WHO**, International Health Regulations | 104 pages, 293,000 characters | PDF | terms page not found |
-| S16 | **Switzerland**, Fedlex (row 12) | 5,116 acts in force, in German, French and Italian each | SPARQL answers | `robots.txt` closes `/filestore/*`, where the texts are: ask first |
+| # | Source | Why |
+|---|---|---|
+| S1 | **ILO**, Conventions and Recommendations | the 2015 compilation needs the ILO's written permission (`ilo.org/rights-and-permissions`); NORMLEX answers `403` |
+| S9 | **Ireland**, Acts as enacted (row 33) | no licence stated, and the text is as enacted, ✗ as amended |
+| S10 S11 | **UN Treaty Collection** (G3) · **UN Charter**, Law of the Sea | the UN's site terms: personal, non-commercial use "without any right to resell or redistribute" |
+| S12 S15 | **UNCITRAL** · **WHO** health regulations | PDF, and no reuse terms found |
+| S13 | **WIPO treaties** (G2) | CC BY 4.0 covers new content under WIPO's name; the licence of the treaty texts is not stated |
+| S16 | **Switzerland**, Fedlex (row 12) | `robots.txt` closes `/filestore/*`, where the texts are |
+| | **Canada**, the Constitution | the official site answers `403` |
 
 **Not to be taken** (the site refuses, or its rules say no; ✗ worked around):
 

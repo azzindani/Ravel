@@ -1873,6 +1873,49 @@ def publish_cmd(
     out.print(f"published {repo} · {info}")
 
 
+@app.command(name="pull-dataset")
+def pull_dataset_cmd(
+    corpus_id: CorpusArg,
+    source: Annotated[
+        str,
+        typer.Option("--from", help="The dataset: owner/name on the hub, or a directory."),
+    ],
+    workspace: WORKSPACE = Path("."),
+    generation: Annotated[
+        str,
+        typer.Option("--generation", help="Its chunk generation. Default: the card's."),
+    ] = "",
+) -> None:
+    """Put a published dataset's chunks and signals back into the workspace, to embed them.
+
+    For a corpus published without embeddings and dropped from this disk. Then `ravel sparse`
+    and `ravel queue add`. Refuses a chunk generation the workspace already holds.
+    """
+    from bundle.pull import PullError, pull_dataset
+
+    spec = CorpusSpec.find(corpus_id)
+    local = Path(source)
+    if not local.is_dir():
+        from huggingface_hub import snapshot_download
+
+        local = Path(workspace) / "pulled" / source.rsplit("/", 1)[-1]
+        snapshot_download(
+            source,
+            repo_type="dataset",
+            local_dir=str(local),
+            allow_patterns=["data/*", "README.md"],
+        )
+    try:
+        report = pull_dataset(local, workspace, spec.id, generation=generation or None)
+    except PullError as exc:
+        err.print(f"[red]{spec.id}: {exc}[/red]")
+        raise typer.Exit(1) from None
+    out.print(
+        f"{spec.id} {report.generation}: {report.rows:,} chunks in {report.shards:,} files · "
+        f"signals {', '.join(report.signals) or 'none'} · next: ravel sparse, ravel queue add"
+    )
+
+
 @app.command(name="publish-card")
 def publish_card_cmd(
     repos: Annotated[list[str], typer.Argument(help="Dataset repositories, owner/name.")],

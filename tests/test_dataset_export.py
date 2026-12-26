@@ -31,11 +31,23 @@ def _workspace(tmp_path: Path, signal_ids: list[str]) -> Path:
 
 def test_signals_join_each_shard(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, ["a", "b", "c"])
-    report = export_dataset(ws, "c", tmp_path / "out")
+    report = export_dataset(ws, "c", tmp_path / "out", file_bytes=1)
     assert (report.rows, report.shards) == (3, 2)
     second = pq.read_table(tmp_path / "out" / "data" / "train-00001-of-00002.parquet")
     assert second.column_names == ["id", "body", "refs"]
     assert second.to_pylist() == [{"id": "c", "body": "z", "refs": ["2 CFR 2.2"]}]
+
+
+def test_small_neighbouring_shards_are_one_file_in_order(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, ["a", "b", "c"])
+    report = export_dataset(ws, "c", tmp_path / "out")
+    assert (report.rows, report.shards) == (3, 1)
+    rows = pq.read_table(tmp_path / "out" / "data" / "train-00000-of-00001.parquet").to_pylist()
+    assert [(r["id"], r["refs"]) for r in rows] == [
+        ("a", ["1 CFR 1.1"]),
+        ("b", []),
+        ("c", ["2 CFR 2.2"]),
+    ]
 
 
 def test_signals_out_of_order_fail(tmp_path: Path) -> None:
@@ -70,7 +82,7 @@ def _vectors(tmp_path: Path, ids: list[str]) -> Path:
 def test_vectors_join_by_id(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, ["a", "b", "c"])
     report = export_dataset(
-        ws, "c", tmp_path / "out", vector_dir=_vectors(tmp_path, ["a", "b", "c"])
+        ws, "c", tmp_path / "out", vector_dir=_vectors(tmp_path, ["a", "b", "c"]), file_bytes=1
     )
     first = pq.read_table(tmp_path / "out" / "data" / "train-00000-of-00002.parquet")
     assert first.column_names == ["id", "body", "refs", "embedding"]
