@@ -163,7 +163,7 @@ site's own terms say of redistributing the text, as we do on Hugging Face; ✗ l
 | S3 | **UK**, tax treaties (GOV.UK) | 172 entries: 169 texts in force as web pages, 113 as PDF only | web pages | Open Government Licence v3 | `uk_tax_treaties`, the web pages: 4,506 chunks, published as `Azzindani/UK_TAX_TREATIES_2612` (`SOURCE_UK_TAX_TREATIES.md`) |
 | S4 | **Hague Conference** (HCCH) | 40 instruments in full | HTML, `Crawl-delay: 10` | reproduction allowed with the source named, ✗ commercial | `hcch`, 1,321 chunks, published as `Azzindani/HAGUE_CONVENTIONS_2612` (`SOURCE_HCCH.md`) |
 | S5 | **US**, Internal Revenue Manual (row 68) | 1,185 zips, one a section; parts 4, 5, 8, 20, 21 and 25 deal with taxpayers | `irs.gov/pub/irm`, XML | US government work | `us_irm`, those six parts, 41,552 chunks, published as `Azzindani/US_TAX_2612` (`SOURCE_US_IRM.md`) |
-| S6 | **EU Data Protection Board**, guidelines | 66 guidelines and recommendations, 53 taken; drafts left out | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | `edpb` (`SOURCE_EDPB.md`) |
+| S6 | **EU Data Protection Board**, guidelines | 66 guidelines and recommendations, 53 taken; drafts left out | PDF, listed in the sitemap | reuse allowed, commercial too, with the source named | `edpb` (`SOURCE_EDPB.md`): ✗ taken after all, since it is PDF (the user, 2026-12-26); its files are deleted, never published |
 | S7 | **Basel Framework** (BIS) | 124 chapters | HTML | redistribution allowed, ✗ commercial | `basel`, 4,742 chunks, published as `Azzindani/BASEL_FRAMEWORK_2612` (`SOURCE_BASEL.md`) |
 | S14 | **WTO agreements** | 40 pages: the agreements in force | HTML | "legal texts are free for public use" | `wto`, 551 chunks, published as `Azzindani/WTO_AGREEMENTS_2612` (`SOURCE_WTO.md`) |
 | S8 | **European Convention on Human Rights** (the Court) | 34 pages, 76,000 characters | one PDF | reproduction allowed free of charge with the source named | ✗ taken: `uk_legislation` holds its rights articles, Schedule 1 of the Human Rights Act 1998 |
@@ -179,7 +179,7 @@ site's own terms say of redistributing the text, as we do on Hugging Face; ✗ l
 | S13 | **WIPO treaties** (G2) | CC BY 4.0 covers new content under WIPO's name; the licence of the treaty texts is not stated |
 | S16 | **Switzerland**, Fedlex (row 12) | `robots.txt` closes `/filestore/*`, where the texts are |
 | | **Canada**, the Constitution | the official site answers `403` |
-| C3 | **Germany**, federal court decisions (rechtsprechung-im-internet.de) | `robots.txt`: `Disallow: /` for all but the EU's `DG_JUSTICE_CRAWLER`. ! 1,673 of 85,384 were fetched before it was read; never published |
+| C3 | **Germany**, federal court decisions (rechtsprechung-im-internet.de) | `robots.txt`: `Disallow: /` for all but the EU's `DG_JUSTICE_CRAWLER`. ! 1,673 of 85,384 were fetched before it was read; never published, deleted 2026-12-26 |
 | 15 | **Netherlands**, BWB | `zoekservice.overheid.nl` (the SRU index) closes everything, and `wetten.overheid.nl` shuts out AI crawlers |
 
 **Kept for later** (the user, 2026-12-26: no more data now). Allowed by the sites' `robots.txt`, ✗ fetched:

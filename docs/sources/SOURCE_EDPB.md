@@ -4,6 +4,9 @@ Guidelines and recommendations of the European Data Protection Board: corpus `ed
 `edpb@1.0`, read by the `native` PDF extractor. How the authorities read the GDPR, ✗ the law,
 which `eu_lex` holds.
 
+> **Set aside 2026-12-26** (the user: no PDF sources). Set up and tried, ✗ embedded, ✗ published; its
+> files are deleted. `ravel sources fetch edpb` gets them again.
+
 ## 1. The source
 
 | | |
