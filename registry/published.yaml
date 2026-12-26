@@ -191,3 +191,15 @@ published:
     commit: a0c75f1
     files:
       registry/embedders/qwen3-embedding-0.6b@1.0.yaml: aa28cd0cb8d104970c0145cfb37ebbad7b0e617bb70329a184ae2bfbb0e70d37
+  # Published 2026-12-26 with vectors (data commit c729470): us_irm.
+  - dataset: Azzindani/US_TAX_2612
+    commit: c729470
+    files:
+      registry/dialects/irs_irm@1.0.yaml: ee1b1056216a42240a1ff887041513823d2f839ded8c491f3b7571da16f429f8
+      registry/profiles/us_irm@1.0.yaml: 69339d6cdcdd950a3470e34f0a3483fd0317c396284f896d473c2a14697bf388
+  # Published 2026-12-26 with vectors (data commit fa57e08): wto.
+  - dataset: Azzindani/WTO_AGREEMENTS_2612
+    commit: fa57e08
+    files:
+      registry/dialects/wto_legal@1.0.yaml: f7e6d1f9658b87fc896408691dce9568dafc2eb694308865fd8f529b534e7fd5
+      registry/profiles/wto@1.0.yaml: 2caccc1966c8f9999b1f278a59829d5fafc258f8338ba17af6a8a63bd9e6f048

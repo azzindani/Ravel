@@ -33,6 +33,8 @@ with embeddings, every one built to the 1.0 standard (`STANDARD.md`):
 | `se_sfs` | `SE_LAWS_2612` | 125,171 |
 | `fr_bofip` | `FR_TAX_2612` | 95,092 |
 | `uk_hmrc` | `UK_TAX_2612` | 70,802 |
+| `us_irm` | `US_TAX_2612` | 41,552 |
+| `wto` | `WTO_AGREEMENTS_2612` | 551 |
 | `us_code` | `US_CODE_2612` | 53,274 |
 | `eu_treaties` | `EU_TREATIES_2612` | 809 |
 | `us_constitution` | `US_CONSTITUTION_2612` | 102 |
