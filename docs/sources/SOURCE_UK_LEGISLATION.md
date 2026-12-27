@@ -26,7 +26,7 @@ than a day, and resumed by running the same command again.
 
 ## 2. Fetch (`kind: listing`, `follow`)
 
-    ravel sources fetch uk_legislation      # rerun to resume; log: work/uk/fetch.log
+    ravel sources fetch uk_legislation      # rerun to resume
 
 **The index is paged.** The root feed stops after 13 pages (`<leg:morePages>12`), far short
 of 17,561 Acts, so it is read through the feed of each year, and each year's feed through

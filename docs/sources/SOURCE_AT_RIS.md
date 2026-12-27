@@ -23,7 +23,7 @@ used. `data.bka.gv.at`'s `robots.txt` names one crawler and disallows nothing el
 
 ## 2. Fetch (`kind: json_api`)
 
-    ravel sources fetch at_ris      # rerun to resume; log: work/at/fetch.log
+    ravel sources fetch at_ris      # rerun to resume
 
 The listing is the API's own search, read page by page. It needed four generic additions
 to `json_api`, which the BOE's paging (`limit`/`offset`) did not:

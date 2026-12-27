@@ -22,7 +22,7 @@ ravel db prepare <bundle> --dsn ... [--replace] [--rows-per-cluster 2000]
 | verify | asserted from the database against the manifest | 22 s |
 
 About 26 minutes end to end from parquet, into a schema of the shared `std` database beside
-the corpora already served (`work/std/db_id_reg.log`, 2026-12-05). France's 787,485 chunks
+the corpora already served (2026-12-05). France's 787,485 chunks
 took 15 minutes, Hong Kong's 93,523 about one. It reports ready only when `verify` says so.
 
 ## 2. What "ready" means
